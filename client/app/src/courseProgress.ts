@@ -10,6 +10,10 @@ export function isFirstClear(progress: { completed: number; unearnedLevels: numb
 /** Retain old unlocks and ratings while marking newly added levels as unearned. */
 export function migrateCourseProgress<T extends SavedCourse>(value: T) {
   if (value.courseVersion === COURSE_VERSION) return value
+  // An older build can be handed data written by a newer one (a rollback, or a
+  // tab left open across a deploy). This build cannot read that shape, so leave
+  // it alone instead of archiving it as the six-level course and wiping the path.
+  if (typeof value.courseVersion === 'number' && value.courseVersion > COURSE_VERSION) return value
   const stars = Array.isArray(value.stars) ? value.stars : []
   if (value.courseVersion === 2 || (value.courseVersion === 3 && value.previousCourse)) {
     const previous = value.courseVersion === 2 ? { completed: value.completed, stars } : value.previousCourse!
