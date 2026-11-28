@@ -1,3 +1,5 @@
+import { sanitizeStars } from './components/lesson/savedStars.ts'
+
 export const COURSE_VERSION = 4
 
 type SavedCourse = { completed: number; stars?: number[]; courseVersion?: number; previousCourse?: { completed: number; stars: number[] }; unearnedLevels?: number[] }
@@ -5,6 +7,29 @@ type SavedCourse = { completed: number; stars?: number[]; courseVersion?: number
 /** A level earns its first-clear reward only when it was never completed before. */
 export function isFirstClear(progress: { completed: number; unearnedLevels: number[] }, index: number) {
   return index >= progress.completed || progress.unearnedLevels.includes(index)
+}
+
+/** Keep a stored completion count inside the course instead of trusting it. */
+export function sanitizeCompleted(value: unknown, lessonCount: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
+  return Math.min(Math.max(0, Math.floor(value)), lessonCount)
+}
+
+/** Keep stored level indexes usable after an older build or a manual edit. */
+export function sanitizeUnearnedLevels(value: unknown, lessonCount: number): number[] {
+  if (!Array.isArray(value)) return []
+  return (value as unknown[]).filter((index): index is number => typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < lessonCount)
+}
+
+/** Former courses hold at most 39 levels; keep that summary readable. */
+const ARCHIVED_COURSE_LEVELS = 39
+
+/** Drop an archived course that is malformed instead of rendering it as fact. */
+export function sanitizeArchivedCourse(value: unknown): { completed: number; stars: number[] } | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const archived = value as { completed?: unknown; stars?: unknown }
+  if (typeof archived.completed !== 'number' || !Number.isFinite(archived.completed)) return undefined
+  return { completed: Math.max(0, Math.floor(archived.completed)), stars: sanitizeStars(archived.stars, ARCHIVED_COURSE_LEVELS) }
 }
 
 /** Retain old unlocks and ratings while marking newly added levels as unearned. */
