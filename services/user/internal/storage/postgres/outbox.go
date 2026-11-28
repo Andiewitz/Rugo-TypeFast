@@ -51,6 +51,18 @@ func (s *Store) MarkOutboxSent(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+// MarkOutboxDead retires a message that will never be delivered. It is marked
+// processed so the retention sweep removes it, while last_error keeps the cause
+// visible for the outbox window.
+func (s *Store) MarkOutboxDead(ctx context.Context, id uuid.UUID, reason string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE outbox_events
+		SET processed_at = now(), last_error = $2
+		WHERE id = $1
+	`, id, reason)
+	return err
+}
+
 func (s *Store) MarkOutboxFailed(ctx context.Context, id uuid.UUID, reason string, retryAfter time.Duration) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE outbox_events

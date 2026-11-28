@@ -22,6 +22,7 @@ type fakeStore struct {
 	sent   []uuid.UUID
 	failed map[uuid.UUID]string
 	retry  map[uuid.UUID]time.Duration
+	dead   map[uuid.UUID]string
 }
 
 func (f *fakeStore) ClaimOutbox(context.Context, int) ([]outbox.Message, error) {
@@ -30,6 +31,14 @@ func (f *fakeStore) ClaimOutbox(context.Context, int) ([]outbox.Message, error) 
 
 func (f *fakeStore) MarkOutboxSent(_ context.Context, id uuid.UUID) error {
 	f.sent = append(f.sent, id)
+	return nil
+}
+
+func (f *fakeStore) MarkOutboxDead(_ context.Context, id uuid.UUID, reason string) error {
+	if f.dead == nil {
+		f.dead = make(map[uuid.UUID]string)
+	}
+	f.dead[id] = reason
 	return nil
 }
 
@@ -175,7 +184,30 @@ func TestProcessOnceRejectsUnsupportedTopicAndPayload(t *testing.T) {
 	if err := worker.ProcessOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(store.failed) != 2 {
-		t.Fatalf("failed = %+v", store.failed)
+	if len(store.dead) != 2 {
+		t.Fatalf("dead = %+v", store.dead)
+	}
+	if len(store.failed) != 0 {
+		t.Fatalf("messages that can never succeed should not be retried: %+v", store.failed)
+	}
+}
+
+// A transient failure stops retrying once the message has used all its claims.
+func TestProcessOnceRetiresMessageAfterMaxAttempts(t *testing.T) {
+	t.Parallel()
+
+	exhausted := emailMessage(t, outbox.MaxAttempts)
+	remaining := emailMessage(t, outbox.MaxAttempts-1)
+	store := &fakeStore{messages: []outbox.Message{exhausted, remaining}}
+	worker := newWorker(store, &fakeMailer{err: errors.New("smtp down")})
+
+	if err := worker.ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if store.dead[exhausted.ID] == "" {
+		t.Fatal("the exhausted message should be retired")
+	}
+	if store.failed[remaining.ID] == "" || store.retry[remaining.ID] <= 0 {
+		t.Fatal("a message with attempts left should still be retried")
 	}
 }

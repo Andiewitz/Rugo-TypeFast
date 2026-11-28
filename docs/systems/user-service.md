@@ -210,6 +210,8 @@ Handlers write the message into `outbox_events` in the same transaction as the s
 
 The worker claims pending rows with `FOR UPDATE SKIP LOCKED`, sends through the configured mailer, then marks success or schedules a retry with backoff. Delivery is **at least once**: a crash between sending and updating can duplicate a message.
 
+A message with an unknown topic or unreadable payload is retired immediately, and a delivery that keeps failing is retired after 24 claims, so one poison row cannot be retried forever. Retired rows keep their error for `RETENTION_OUTBOX_WINDOW` and are then removed by the sweep.
+
 | Setting | Behaviour |
 | --- | --- |
 | `MAILER=log` | Records metadata only, never the body |
