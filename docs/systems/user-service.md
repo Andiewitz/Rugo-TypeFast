@@ -128,7 +128,7 @@ Rate limits are token buckets per client address: the refill rate and the burst.
 | `POST` | `/v1/auth/email/verify` | none | 1 per 3s, burst 10 |
 | `POST` | `/v1/auth/email/resend` | none | 1 per 12s, burst 5 |
 | `POST` | `/v1/auth/login` | none | 1 per 6s, burst 10, plus a per-account throttle |
-| `POST` | `/v1/auth/refresh` | refresh cookie | 1 per 2s, burst 30 |
+| `POST` | `/v1/auth/refresh` | refresh cookie | 1 per 1s, burst 30 |
 | `POST` | `/v1/auth/logout` | bearer | none |
 | `POST` | `/v1/auth/password/forgot` | none | 1 per 12s, burst 5 |
 | `POST` | `/v1/auth/password/reset` | none | 1 per 6s, burst 5 |
