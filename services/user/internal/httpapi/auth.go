@@ -56,7 +56,7 @@ func (s *Server) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err, s.logger)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "active", "user": newUserResponse(user)})
+	writeJSON(w, http.StatusOK, map[string]any{"status": string(user.Status), "user": newUserResponse(user)})
 }
 
 func (s *Server) handleResendVerification(w http.ResponseWriter, r *http.Request) {

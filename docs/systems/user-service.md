@@ -70,7 +70,7 @@ Two tokens do the work.
 2. The password is hashed with Argon2id; the user is stored as `pending`.
 3. A verification token is hashed and stored, and the email is queued in the same transaction.
 4. The email worker sends the link.
-5. Following the link consumes the token, activates the account, and records an audit event.
+5. Following the link consumes the token, activates a pending account, and records an audit event. If the account is suspended first, the link is refused and left unused.
 
 Registering an address that already exists returns the same `202` as a new one. Otherwise the endpoint would tell strangers which addresses have accounts.
 
