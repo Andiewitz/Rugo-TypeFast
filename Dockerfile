@@ -1,3 +1,5 @@
+# Service image for the API. CI, Compose, and Railway all build it from the
+# repository root, so the build context must stay the repository root.
 FROM golang:1.27.4-alpine AS build
 
 WORKDIR /src
@@ -28,8 +30,8 @@ USER 10001
 # 3001 is the API; 9091 is the metrics listener (METRICS_ADDR).
 EXPOSE 3001 9091
 
-# Override the URL when PORT or APP_ENV changes the listen address.
+# Follow PORT, which hosts such as Railway set to their own listen port.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD wget -qO- http://127.0.0.1:3001/healthz > /dev/null || exit 1
+    CMD wget -qO- "http://127.0.0.1:${PORT:-3001}/healthz" > /dev/null || exit 1
 
 ENTRYPOINT ["/app/api"]

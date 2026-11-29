@@ -54,6 +54,14 @@ Publishing an image is not deploying it. The deploy job it calls still waits for
 
 One machine runs three containers from [`compose.prod.yaml`](../../compose.prod.yaml): `db`, a one-shot `migrate`, and `user`, plus `redis` alongside the API. Images come from GHCR; the server never builds anything.
 
+### Railway
+
+Railway builds the API image from the repository root. The root [`Dockerfile`](../../Dockerfile) builds `services/user` and copies nothing else, so Railway finds it on its own with no build settings. Railway supplies `PORT`; the image healthcheck reads the same variable.
+
+Keep the builder on `DOCKERFILE`. Railpack cannot build this workspace: `go.work` lists the `tests` module, which `.dockerignore` keeps out of the build context, so `go mod download` fails before anything compiles.
+
+Apply migrations before the first boot, either as a one-off `/app/migrate up` or by setting `AUTO_MIGRATE=true` on the service.
+
 ### One-time server setup
 
 1. Create a small Linux VM with Docker and the Compose plugin (2 vCPU / 4 GB is plenty).

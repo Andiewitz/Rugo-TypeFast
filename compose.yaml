@@ -26,7 +26,7 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: services/user/Dockerfile
+      dockerfile: Dockerfile
     entrypoint: ["/app/migrate"]
     command: ["up"]
     environment:
@@ -38,7 +38,7 @@ services:
   user:
     build:
       context: .
-      dockerfile: services/user/Dockerfile
+      dockerfile: Dockerfile
     restart: unless-stopped
     environment:
       APP_ENV: development
