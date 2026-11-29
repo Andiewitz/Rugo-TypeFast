@@ -22,6 +22,7 @@ The product version comes from the root `package.json`, is injected at build tim
 - `src/pages/` - page-level orchestration
 - `src/components/` - reusable interface elements
 - `src/auth/` - Cognito sign-in, the session exchange, and the auth context
+- `motion` drives the micro-interactions (page entrances, hover lifts, menu springs); `MotionConfig` turns them off when the reader prefers reduced motion
 - `src/curriculum.ts` - chapters, levels, and authored lesson content
 - `src/courseProgress.ts`, `src/progress.ts`, `src/dailyProgress.ts` - progress, scoring, and streaks in local storage
 - `src/sound/` - Howler.js cues

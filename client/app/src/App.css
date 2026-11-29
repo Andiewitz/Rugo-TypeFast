@@ -57,3 +57,26 @@ button{cursor:pointer}.nav-item{width:100%;text-align:left;background:transparen
 .path-stars { color: #d89400; letter-spacing: 2px; font-size: 1rem; }
 .goals-note { margin: 4px 0 12px; color: #625b83; font-size: 12px; line-height: 1.4; }
 .storage-notice { position: fixed; z-index: 20; bottom: 12px; left: 50%; transform: translateX(-50%); width: min(90%, 500px); padding: 12px 16px; border-radius: 12px; background: #fff1cf; color: #663d00; text-align: center; font-weight: 700; }
+
+/* Small interactions shared by every screen. Kept in :where() so a component
+   that already animates its own transform keeps winning. */
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.learning, .activity { animation: page-in .3s ease-out both; }
+.lesson-focused { animation: page-in .22s ease-out both; }
+:where(button) { transition: transform .13s ease, background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .18s ease; }
+:where(button:active:not(:disabled)) { transform: scale(.97); }
+.card { transition: transform .2s ease, box-shadow .2s ease; }
+.card:hover { box-shadow: 0 12px 26px rgba(31, 26, 61, .08); }
+.progress-track { overflow: hidden; }
+.progress-fill { transition: width .5s cubic-bezier(.2, .9, .3, 1); }
+.level-circle { transition: transform .18s ease, box-shadow .18s ease; }
+.day-circle { transition: transform .15s ease; }
+.day-circle:hover { transform: scale(1.1); }
+@keyframes current-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+.current-level .level-circle { animation: current-pulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .learning, .activity, .lesson-focused { animation: none; }
+  .current-level .level-circle { animation: none; }
+  :where(button:active:not(:disabled)) { transform: none; }
+  .progress-fill { transition: none; }
+}
