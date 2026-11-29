@@ -10,6 +10,7 @@ import (
 
 	"typefast/services/user/internal/account"
 	"typefast/services/user/internal/authorization"
+	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/observability"
@@ -34,6 +35,7 @@ type Server struct {
 	account       *account.Service
 	recovery      *recovery.Service
 	authorization *authorization.Service
+	cognito       *cognito.Service
 	tokens        *session.TokenManager
 	revocations   *revocation.Registry
 	limiter       *Limiter
@@ -53,6 +55,7 @@ func New(
 	authorizationService *authorization.Service,
 	tokens *session.TokenManager,
 	revocations *revocation.Registry,
+	cognitoService *cognito.Service,
 ) *Server {
 	if metrics == nil {
 		metrics = observability.NoopMetrics{}
@@ -69,6 +72,7 @@ func New(
 		account:       accountService,
 		recovery:      recoveryService,
 		authorization: authorizationService,
+		cognito:       cognitoService,
 		tokens:        tokens,
 		revocations:   revocations,
 		limiter:       newLimiter(cfg.RateLimit),
@@ -90,6 +94,11 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /v1/auth/logout", s.requireAuth(http.HandlerFunc(s.handleLogout)))
 	mux.Handle("POST /v1/auth/password/forgot", s.rateLimit(rate.Every(12*time.Second), 5, http.HandlerFunc(s.handleForgotPassword)))
 	mux.Handle("POST /v1/auth/password/reset", s.rateLimit(rate.Every(6*time.Second), 5, http.HandlerFunc(s.handleResetPassword)))
+
+	// Sign-in through the identity provider. The id token is a credential, so
+	// these share the login limiter's shape rather than being unlimited.
+	mux.Handle("POST /v1/auth/cognito/session", s.rateLimit(rate.Every(6*time.Second), 10, http.HandlerFunc(s.handleCognitoSession)))
+	mux.Handle("POST /v1/auth/cognito/link", s.requireAuth(http.HandlerFunc(s.handleCognitoLink)))
 
 	mux.Handle("GET /v1/account", s.requirePermission(permissionAccountRead, http.HandlerFunc(s.handleGetAccount)))
 	mux.Handle("PATCH /v1/account", s.requirePermission(permissionAccountUpdate, http.HandlerFunc(s.handleUpdateAccount)))

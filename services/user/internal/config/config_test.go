@@ -15,6 +15,7 @@ var envKeys = []string{
 	"JWT_PRIVATE_KEY", "JWT_KEY_ID", "JWT_ISSUER", "JWT_AUDIENCE",
 	"ACCESS_TOKEN_TTL", "REFRESH_TOKEN_TTL", "COOKIE_SECURE", "COOKIE_DOMAIN",
 	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "INTERNAL_SERVICE_TOKEN",
+	"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID",
 	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
 	"REVOCATION_REFRESH_INTERVAL", "RETENTION_INTERVAL", "RETENTION_OUTBOX_WINDOW",
@@ -167,6 +168,42 @@ func TestLoadAllowsDisabledRetention(t *testing.T) {
 	}
 	if cfg.RetentionInterval != 0 {
 		t.Fatalf("retention interval = %s, want 0", cfg.RetentionInterval)
+	}
+}
+
+func TestLoadCognitoIsOptional(t *testing.T) {
+	clearEnv(t)
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CognitoEnabled() {
+		t.Fatal("sign-in through a user pool should be off by default")
+	}
+}
+
+func TestLoadCognitoNeedsEverySetting(t *testing.T) {
+	parts := []string{"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID"}
+	for _, key := range parts {
+		clearEnv(t)
+		t.Setenv(key, "only-one-setting")
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected a partial %s to be rejected", key)
+		}
+	}
+
+	clearEnv(t)
+	t.Setenv("COGNITO_REGION", "eu-west-2")
+	t.Setenv("COGNITO_USER_POOL_ID", "eu-west-2_example")
+	t.Setenv("COGNITO_CLIENT_ID", "exampleclientid")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.CognitoEnabled() {
+		t.Fatal("expected sign-in through a user pool to be enabled")
 	}
 }
 
