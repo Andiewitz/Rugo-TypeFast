@@ -1,0 +1,18 @@
+.auth-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(31,26,61,.45);backdrop-filter:blur(2px)}
+.auth-dialog{position:relative;width:min(100%,420px);max-height:calc(100vh - 40px);overflow-y:auto;padding:28px;background:#fff;border:2px solid #e3dffb;border-bottom-width:6px;border-radius:20px;box-shadow:0 24px 60px rgba(31,26,61,.25)}
+.auth-dialog h2{font:600 24px/1.2 Fredoka,sans-serif;color:#1f1a3d}
+.auth-lead{margin-top:8px;color:#5e5a80;font-size:14px;line-height:1.5}
+.auth-close{position:absolute;top:12px;right:12px;width:34px;height:34px;border:0;border-radius:10px;background:transparent;color:#5e5a80;font-size:22px;line-height:1}
+.auth-close:hover{background:#f0edff;color:#4a2fd1}
+.auth-dialog form{display:flex;flex-direction:column;gap:14px;margin-top:20px}
+.auth-field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#5e5a80}
+.auth-field input{height:48px;padding:0 14px;border:2px solid #dcd8f2;border-radius:12px;font:700 16px Nunito,sans-serif;color:#1f1a3d;text-transform:none;letter-spacing:normal}
+.auth-field input:disabled{background:#f4f2ff;color:#5e5a80}
+.auth-error{margin:0;color:#c83a3a;font-size:14px;font-weight:700}
+.auth-notice{margin:0;color:#0b7a4f;font-size:14px;font-weight:700}
+.auth-submit{height:50px;border:0;border-radius:14px;background:#6c4dff;border-bottom:4px solid #4a2fd1;color:#fff;font:600 15px Fredoka,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.auth-submit:disabled{opacity:.6;cursor:progress}
+.auth-links{display:flex;justify-content:space-between;gap:12px;margin-top:16px}
+.auth-links button{border:0;background:none;padding:0;color:#4a2fd1;font-weight:800;font-size:13px}
+.auth-links button:disabled{opacity:.5;cursor:progress}
+@media (max-width:480px){.auth-dialog{padding:22px}}
