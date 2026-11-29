@@ -38,6 +38,9 @@ type Config struct {
 	MailFrom              string
 	SMTPTLS               string
 	InternalToken         string
+	CognitoRegion         string
+	CognitoUserPoolID     string
+	CognitoClientID       string
 	RateLimit             bool
 	RevocationBus         string
 	RedisURL              string
@@ -72,6 +75,23 @@ func Load() (Config, error) {
 		SMTPAddr:      getenv("SMTP_ADDR", "localhost:1025"),
 		MailFrom:      getenv("MAIL_FROM", "no-reply@kit.local"),
 		InternalToken: strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN")),
+
+		CognitoRegion:     strings.TrimSpace(os.Getenv("COGNITO_REGION")),
+		CognitoUserPoolID: strings.TrimSpace(os.Getenv("COGNITO_USER_POOL_ID")),
+		CognitoClientID:   strings.TrimSpace(os.Getenv("COGNITO_CLIENT_ID")),
+	}
+
+	// Sign-in through a user pool needs all three settings; a partial set is
+	// almost always a deployment that lost one variable, so it stops startup
+	// instead of silently leaving sign-in off.
+	cognitoSettings := 0
+	for _, value := range []string{cfg.CognitoRegion, cfg.CognitoUserPoolID, cfg.CognitoClientID} {
+		if value != "" {
+			cognitoSettings++
+		}
+	}
+	if cognitoSettings != 0 && cognitoSettings != 3 {
+		return Config{}, errors.New("COGNITO_REGION, COGNITO_USER_POOL_ID, and COGNITO_CLIENT_ID must be set together")
 	}
 
 	// Metrics get their own listener so the internet-facing port exposes no
@@ -187,6 +207,12 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// CognitoEnabled reports whether identity tokens can be verified. Sign-in
+// through a user pool is off unless the pool and app client are configured.
+func (c Config) CognitoEnabled() bool {
+	return c.CognitoRegion != "" && c.CognitoUserPoolID != "" && c.CognitoClientID != ""
 }
 
 func getenv(key, fallback string) string {

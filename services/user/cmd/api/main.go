@@ -13,6 +13,7 @@ import (
 
 	"typefast/services/user/internal/account"
 	"typefast/services/user/internal/authorization"
+	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/httpapi"
 	"typefast/services/user/internal/login"
@@ -122,6 +123,23 @@ func run() error {
 	}
 
 	sessionService := session.NewService(store, tokens, cfg.RefreshTTL, store, logger)
+
+	// Identity-provider sign-in is optional: without a pool the two routes
+	// answer cognito_disabled and everything else works exactly as before.
+	var cognitoService *cognito.Service
+	if cfg.CognitoEnabled() {
+		verifier, err := cognito.NewVerifier(cognito.Config{
+			Region:     cfg.CognitoRegion,
+			UserPoolID: cfg.CognitoUserPoolID,
+			ClientID:   cfg.CognitoClientID,
+		})
+		if err != nil {
+			return err
+		}
+		cognitoService = cognito.NewService(store, verifier, sessionService, store, logger)
+		logger.Info("cognito sign-in enabled", "issuer", verifier.Issuer(), "client_id", cfg.CognitoClientID)
+	}
+
 	registerService := register.NewService(store, cfg.PublicAppURL, store, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
 	accountService := account.NewService(store, store, logger)
@@ -168,6 +186,7 @@ func run() error {
 		authorizationService,
 		tokens,
 		revocations,
+		cognitoService,
 	)
 
 	listenAddr := *addr

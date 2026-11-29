@@ -59,7 +59,13 @@ func (s *Store) CreateUserFromCognito(ctx context.Context, user identity.User, r
 		user.EmailVerifiedAt = &now
 	}
 
-	stored, err := scanUser(s.pool.QueryRow(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return identity.User{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	stored, err := scanUser(tx.QueryRow(ctx, `
 		INSERT INTO users (id, email, password_hash, status, display_name, email_verified_at, created_at, updated_at, cognito_sub)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING `+userColumns,
@@ -75,6 +81,25 @@ func (s *Store) CreateUserFromCognito(ctx context.Context, user identity.User, r
 		default:
 			return identity.User{}, fmt.Errorf("postgres: create user for cognito sub %q: %w", sub, err)
 		}
+	}
+
+	// The account means nothing without a role: registration grants the default
+	// one in its own transaction, and an account created here has to match or it
+	// signs in holding no permissions at all.
+	defaultRole, err := tx.Exec(ctx, `
+		INSERT INTO user_roles (user_id, role_id)
+		SELECT $1, id FROM roles WHERE name = 'user'
+		ON CONFLICT DO NOTHING
+	`, stored.ID)
+	if err != nil {
+		return identity.User{}, fmt.Errorf("postgres: grant default role to user %s: %w", stored.ID, err)
+	}
+	if defaultRole.RowsAffected() != 1 {
+		return identity.User{}, errors.New("default user role is missing")
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return identity.User{}, err
 	}
 	return stored, nil
 }

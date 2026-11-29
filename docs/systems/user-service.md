@@ -82,6 +82,20 @@ Registering an address that already exists returns the same `202` as a new one. 
 4. A session row is created holding a SHA-256 hash of the refresh token.
 5. `kit_refresh` is set for `/v1/auth`; the access token and user are returned in JSON.
 
+### Signing in with Cognito
+
+A user pool can prove identity instead of a password. It is off unless `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID` are all set, and it changes nothing about the account model: Cognito says who is signing in, this service still owns the account, its roles, and its session.
+
+1. The client app sends the browser to the pool's hosted UI with an authorization-code flow (PKCE, the app client's callback URL). Cognito returns an id token to the app, not to this API.
+2. The app posts it: `POST /v1/auth/cognito/session` with `{"id_token":"…"}`.
+3. The service verifies the token against the pool's JWKS. The signature method is pinned to RS256, so a token re-signed as HMAC with the public key, or one with `alg: none`, is rejected. Issuer, audience, expiry, `token_use=id`, and a verified email are all required.
+4. It finds the account by `sub`. On first sign-in it creates one, with the same default `user` role registration grants, provided the email is free.
+5. It answers with the same access token and `kit_refresh` cookie password sign-in issues.
+
+Cognito's own access and refresh tokens are never accepted on API routes. Only the id token is read, and only once, at the exchange. Suspending an account still stops it signing in through the pool, because the status check runs after verification.
+
+An existing local account is **not** linked automatically: an email claim alone would let whoever controls that address at the provider take over the local account. Sign in with the password first, then `POST /v1/auth/cognito/link` with the id token. The verified email has to match, and re-pointing an account at a different subject is refused.
+
 ### Refreshing
 
 The cookie looks like `<session-id>.<random-secret>`. Every refresh replaces the stored hash and issues a new access token, so a stolen cookie is only useful until the real client refreshes.
@@ -105,7 +119,7 @@ Suspending an account does three things in one transaction: sets `status = 'susp
 - The check is a map lookup, so it adds no database load and grows with banned accounts, not users.
 - Issued-at times have one-second resolution, so a token minted in the same second as a ban is allowed. The window is under a second, and the trade is deliberate: never lock out someone who just signed in.
 - A failed refresh keeps the previous snapshot, so a database hiccup cannot quietly un-ban anyone. A failed first load stops startup.
-- Bans apply to this API only. Cognito's `AdminUserGlobalSignOut` and `AdminDisableUser` are not called yet; doing so would also kill Cognito refresh tokens and add an AWS SDK dependency.
+- Bans apply to this API only. A suspended account cannot start a new session through Cognito, but Cognito's own tokens are untouched: `AdminUserGlobalSignOut` and `AdminDisableUser` are still not called, which is what would add an AWS SDK dependency.
 
 Users can also revoke one session from `/v1/account/sessions`, and signing out revokes the current one.
 
@@ -132,6 +146,8 @@ Rate limits are token buckets per client address: the refill rate and the burst.
 | `POST` | `/v1/auth/logout` | bearer | none |
 | `POST` | `/v1/auth/password/forgot` | none | 1 per 12s, burst 5 |
 | `POST` | `/v1/auth/password/reset` | none | 1 per 6s, burst 5 |
+| `POST` | `/v1/auth/cognito/session` | none, id token in the body | 1 per 6s, burst 10 |
+| `POST` | `/v1/auth/cognito/link` | bearer | none |
 | `GET` | `/v1/account` | `account.read` | none |
 | `PATCH` | `/v1/account` | `account.update` | none |
 | `GET` | `/v1/account/sessions` | `sessions.read` | none |
@@ -204,7 +220,9 @@ Cognito proves who someone is; this service still owns the account. The canonica
 - Linking the same subject twice is idempotent; re-pointing an account at a different subject is refused.
 - Soft-deleted accounts keep their `cognito_sub`. Signing in again returns `cognito_sub_taken` until an operator restores the account or clears the link, so a deleted identity cannot quietly become a second account.
 
-None of this calls AWS. There is no SDK dependency, no `COGNITO_*` setting, and no route that reaches these queries, so every sign-in today is local. The column is room reserved for moving identities to a hosted pool; [`aws-services.md`](aws-services.md) tracks the live inventory.
+- `POST /v1/auth/cognito/session` and `POST /v1/auth/cognito/link` are the only routes that reach these queries, and both require a verified id token.
+
+Setting the three `COGNITO_*` variables turns sign-in through a pool on; leaving them empty keeps the two routes answering `404 cognito_disabled`. No AWS SDK is involved, so the image is unchanged; [`aws-services.md`](aws-services.md) tracks the live inventory and what breaks when the pool is unreachable.
 
 ## Email
 
@@ -276,6 +294,9 @@ No tracing exporter is configured yet.
 | `MAIL_FROM` | `no-reply@kit.local` | Envelope sender |
 | `SMTP_TLS` | `none` in development, `starttls` in production | `starttls`, `opportunistic`, or `none` |
 | `INTERNAL_SERVICE_TOKEN` | empty | Enables the internal permission check |
+| `COGNITO_REGION` | empty | Region of the user pool; also part of the token issuer |
+| `COGNITO_USER_POOL_ID` | empty | Pool whose id tokens are accepted |
+| `COGNITO_CLIENT_ID` | empty | App client id, checked as the token audience |
 | `RATE_LIMIT_ENABLED` | `true` | In-memory limits |
 | `REVOCATION_REFRESH_INTERVAL` | `5s` | How often replicas reload the ban list |
 | `REVOCATION_BUS` | `none` | `none` keeps bans local; `redis` shares them between instances |

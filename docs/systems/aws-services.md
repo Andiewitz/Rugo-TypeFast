@@ -4,10 +4,11 @@ Every AWS service this repository depends on, where it is used, and what breaks 
 
 ## In use today
 
-**None.** No AWS SDK is declared in any module, no AWS endpoint is called, and no AWS credential, region, or account id is configured anywhere in the repository.
+One: **Cognito user pools**, and only to verify id tokens at sign-in. No AWS SDK is declared in any module — token verification is RS256 against the pool's published JWKS with the JWT library the service already used, so the image gains no dependency.
 
 | Concern | What it actually uses |
 | --- | --- |
+| Sign-in through a user pool | Cognito user pools, optional and off unless configured |
 | Runtime | Railway, one container built from the root `Dockerfile` |
 | Database | PostgreSQL 18 (Railway, or the Compose `db` service locally) |
 | Email | An SMTP relay, or `MAILER=log` in development |
@@ -16,36 +17,37 @@ Every AWS service this repository depends on, where it is used, and what breaks 
 | Container images | GHCR (`ghcr.io/andiewitz/type-fast-user`) |
 | CI | GitHub Actions |
 
-Sign-in is entirely first-party: Argon2id password hashes, Ed25519 access tokens signed by the service itself, and refresh sessions stored in PostgreSQL. See [`user-service.md`](user-service.md).
+Passwords remain first-party: Argon2id hashes, Ed25519 access tokens signed by the service itself, and refresh sessions stored in PostgreSQL. Cognito is a second way to prove who someone is, not a replacement for the account. See [`user-service.md`](user-service.md).
 
 ### How to confirm
 
-Run these from the repository root. All three should return nothing.
+Run these from the repository root. The first two should return nothing; the third shows every place Cognito is wired.
 
 ```bash
 grep -rn -E 'aws-sdk|@aws-sdk|amazonaws' services/user/go.mod tests/go.mod package-lock.json
-grep -rn -E 'COGNITO_|AWS_REGION|AWS_ACCESS|S3_BUCKET|SES_' --exclude-dir=node_modules .
 find . \( -name '*.tf' -o -name 'cdk.json' -o -name 'template.yaml' \) -not -path '*/node_modules/*'
+grep -rln -i 'cognito' services tests --include=*.go
 ```
 
-## Cognito: a seam, not an integration
+## Cognito
 
-`users.cognito_sub` and the queries around it exist. Nothing reads or writes them from an HTTP route, and nothing talks to AWS.
+Cognito proves identity; this service still owns the account. The canonical record is always a `users` row.
 
 What is in the repository:
 
-- Migration `services/user/internal/storage/migrations/0002_cognito_identity.sql` adds the nullable column and a partial unique index, so at most one account can hold a given subject while locally created accounts stay unlinked.
-- `services/user/internal/storage/postgres/cognito.go` exposes `CreateUserFromCognito`, `GetUserByCognitoSub`, and `LinkCognitoSub`, with errors that distinguish `cognito_sub_taken`, `cognito_sub_already_linked`, and `cognito_identity_not_found`.
-- `identity.PasswordHashExternal` marks an account whose credentials belong to an external provider, so local password login can never succeed for it.
+- Migration `0002_cognito_identity.sql` adds `users.cognito_sub` with a partial unique index, so at most one live account holds a subject and local accounts stay unlinked.
+- `internal/cognito` verifies id tokens: signature with RS256 pinned, issuer, audience, expiry, `token_use=id`, and a verified email. Signing keys are fetched from `https://cognito-idp.<region>.amazonaws.com/<pool>/.well-known/jwks.json`, cached for an hour, and refetched when an unknown key id appears.
+- `POST /v1/auth/cognito/session` exchanges a verified id token for this service's own access token and refresh cookie, creating the account with the default `user` role on first sign-in.
+- `POST /v1/auth/cognito/link` attaches a subject to an account the caller already owns, and only when the identity's verified email matches.
+- `internal/storage/postgres/cognito.go` holds the queries behind all of it.
 
-What is absent:
+What is deliberately absent:
 
-- No AWS SDK in `services/user/go.mod` or `tests/go.mod`.
-- No `COGNITO_*` settings in `internal/config`, so the service cannot be pointed at a user pool.
-- No HTTP handler calls those three store methods. Their only callers are the integration tests in `tests/int/user/cognito_store_test.go`. Until an endpoint exists, no request can reach Cognito-backed identity.
-- No `AdminDisableUser` or `AdminUserGlobalSignOut`, so suspending an account here does not end that account's Cognito sessions.
+- **No AWS SDK.** Nothing calls the Cognito API itself, so there is no `AdminDisableUser` or `AdminUserGlobalSignOut`. Suspending an account here stops it starting a *new* session through Cognito, because the status check runs after verification, but a Cognito session that already exists keeps its own tokens.
+- **No hosted UI served by us.** The client app performs the authorization-code redirect with PKCE and posts the resulting id token; the API never redirects a browser.
+- **No automatic email-based linking.** An email claim alone would let whoever controls that address at the provider take over a local account, so the link route exists and is explicit.
 
-Treat the column as room reserved for migrating identities later. Pages that say "Cognito proves identity" describe that intent, not today's routing.
+Configuration is three variables, all required together: `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID`. With none of them set, both routes answer `404 cognito_disabled` and everything else is unchanged.
 
 ## Adding an AWS service
 
@@ -55,13 +57,11 @@ Do all six in the pull request that introduces it, so this page never lags the c
 2. Take credentials from the environment or the host's instance role. Name the variable in the owning system page's Configuration table; never commit a value.
 3. Decide the failure behaviour before wiring it: fail startup, degrade like `MAILER=log`, or report through `/readyz`. Say which in the table below.
 4. Add one row per service to the inventory.
-5. Keep the call behind a small interface in the owning package, the way `mailer.Mailer` and the revocation bus do, so tests can run without AWS.
+5. Keep the call behind a small interface in the owning package, the way `mailer.Mailer`, `cognito.IdentityVerifier`, and the revocation bus do, so tests can run without AWS.
 6. Update the system page that owns the feature and the affected contributor guide.
 
 ## Inventory
 
-No rows yet. Add one per service in the pull request that adopts it.
-
 | Service | Purpose | Used from | Configuration | If AWS is unreachable |
 | --- | --- | --- | --- | --- |
-| _none_ | | | | |
+| Cognito user pools | Verify id tokens at sign-in; no admin API calls | `services/user/internal/cognito` | `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | The exchange answers `401 invalid_identity_token` once the cached key set expires (one hour). Password sign-in, existing sessions, and refresh keep working, because none of them consult AWS. |
