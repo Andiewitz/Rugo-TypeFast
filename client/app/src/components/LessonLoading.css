@@ -1,13 +1,22 @@
 .lesson-loading { min-height: 100vh; min-height: 100dvh; padding: 28px 32px; display: flex; justify-content: center; align-items: center; background: #f4f2ff; }
 .lesson-loading-card { width: 100%; max-width: 640px; padding: 36px 28px 40px; text-align: center; }
 .lesson-loading-art { width: 190px; margin: 0 auto 24px; }
-.walking-rugo .mascot { display: block; margin: 0 auto; }
-.walking-ground { width: 150px; height: 6px; margin: -5px auto 0; border-radius: 999px; background: #e3dffb; }
+.walk-lane { position: relative; height: 130px; overflow: hidden; }
+.walking-rugo { position: absolute; left: 0; bottom: 0; width: 110px; animation: rugo-travel 1.4s ease-in-out infinite alternate; }
+.walking-rugo .mascot { display: block; width: 110px; height: 110px; }
+.walking-ground { width: 150px; height: 6px; margin: 0 auto; border-radius: 999px; background: repeating-linear-gradient(90deg, #e3dffb 0 18px, #d5cff5 18px 26px); background-size: 26px 100%; animation: ground-scroll .6s linear infinite; }
 .lesson-loading-card h1 { margin: 0; font: 600 28px/1.2 Fredoka, sans-serif; }
-.lesson-loading-card p { min-height: 24px; margin: 12px 0 26px; color: #5e5a80; font-size: 16px; font-weight: 700; }
+.lesson-loading-message { display: grid; place-items: center; min-height: 48px; margin: 12px 0 22px; }
+.lesson-loading-message p { margin: 0; color: #5e5a80; font-size: 16px; font-weight: 700; }
 .lesson-loading-track { max-width: 360px; height: 14px; margin: 0 auto; overflow: hidden; border-radius: 999px; background: #e3dffb; }
-.lesson-loading-fill { width: 100%; height: 100%; border-radius: inherit; background: #6c4dff; transform-origin: left center; transition: transform 80ms linear; }
+.lesson-loading-fill { width: 100%; height: 100%; border-radius: inherit; background: #6c4dff; transform-origin: left center; transition: transform .18s cubic-bezier(.2, .9, .3, 1); }
 .lesson-loading-caption { display: block; margin-top: 12px; color: #5e5a80; font-size: 13px; font-weight: 800; }
+@keyframes rugo-travel { from { transform: translateX(0); } to { transform: translateX(80px); } }
+@keyframes ground-scroll { to { background-position: -26px 0; } }
 @media (max-width: 850px) { .lesson-loading { padding: 24px; } }
 @media (max-width: 600px) { .lesson-loading { flex: 1 1 100%; padding: 20px; } .lesson-loading-card { padding: 28px 20px; } .lesson-loading-card h1 { font-size: 24px; } }
-@media (prefers-reduced-motion: reduce) { .lesson-loading-fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .lesson-loading-fill { transition: none; }
+  .walking-rugo { animation: none; left: 40px; }
+  .walking-ground { animation: none; }
+}
