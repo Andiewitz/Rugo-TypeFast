@@ -54,7 +54,9 @@ go -C tests test ./int/user/... -count=1
 - CSRF origin rejection, content-type enforcement, weak passwords, invalid tokens.
 - Health and readiness, and the absence of a metrics route on the API port.
 - Bans: a suspended account is refused with `token_revoked` everywhere, other accounts keep working, reactivation leaves old tokens dead, another replica picks the ban up.
-- Cognito identity storage: creation from a subject, duplicate rejection, lookup, linking, re-point conflicts, soft-deleted accounts.
+- Cognito identity storage: creation from a subject, duplicate rejection, lookup, linking, re-point conflicts, soft-deleted accounts, and the default role a created account receives.
+- Cognito id tokens: signature, pinned RS256, issuer, audience, expiry, `token_use`, verified email, key caching, refetch on an unknown key id, and a stale cached key surviving a failing JWKS endpoint.
+- Cognito sign-in over HTTP: first sign-in creates the account and a working session plus refresh cookie, later sign-ins reuse it, a suspended account is refused, a local account with the same email is not taken over, linking reaches the same account, and the routes answer `cognito_disabled` without a pool.
 - Retention against real rows: expired tokens and sessions deleted; live and revoked-but-unexpired sessions kept; delivered outbox rows past the window deleted; a backlog larger than one batch fully drained.
 
 ## Load

@@ -62,6 +62,8 @@ Keep the builder on `DOCKERFILE`. Railpack cannot build this workspace: `go.work
 
 Apply migrations before the first boot, either as a one-off `/app/migrate up` or by setting `AUTO_MIGRATE=true` on the service.
 
+Variables go on the service, under **Variables**, not in the repository. The database comes from the Postgres service on the same project: add a variable with **Add Reference** → the Postgres service → `DATABASE_URL`, so Railway fills in its private host, port, and password instead of a public URL. Then set `APP_ENV=production`, `AUTO_MIGRATE=true` (or run the migrate binary once), `JWT_PRIVATE_KEY` from `go run ./services/user/cmd/keygen`, `APP_ORIGIN` and `PUBLIC_APP_URL` to the client's public origin, `COOKIE_SECURE=true`, `MAILER=smtp` with `SMTP_ADDR`, `MAIL_FROM`, and `SMTP_TLS`, plus a unique `INTERNAL_SERVICE_TOKEN`. Leave `PORT` alone — Railway injects it, and the container and its healthcheck both follow it. Add `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID` together only if sign-in through a user pool is wanted; two of the three stop startup on purpose.
+
 ### One-time server setup
 
 1. Create a small Linux VM with Docker and the Compose plugin (2 vCPU / 4 GB is plenty).
