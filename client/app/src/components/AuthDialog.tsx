@@ -5,7 +5,7 @@ import './AuthDialog.css'
 
 type Step = 'signin' | 'signup' | 'confirm'
 
-export function AuthDialog({ mode, onClose }: { mode: 'signin' | 'signup'; onClose: () => void }) {
+export function AuthDialog({ mode, message, onClose }: { mode: 'signin' | 'signup'; message?: string; onClose: () => void }) {
   const { signIn, signUp, confirmSignUp, resendCode } = useAuth()
   const [step, setStep] = useState<Step>(mode)
   const [email, setEmail] = useState('')
@@ -87,6 +87,7 @@ export function AuthDialog({ mode, onClose }: { mode: 'signin' | 'signup'; onClo
       <div className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button type="button" className="auth-close" aria-label="Close" onClick={onClose}>×</button>
         <h2 id="auth-title">{title}</h2>
+        {message && step !== 'confirm' && <p className="auth-message">{message}</p>}
         <p className="auth-lead">
           {step === 'confirm'
             ? 'Enter the six-digit code we sent to your address.'

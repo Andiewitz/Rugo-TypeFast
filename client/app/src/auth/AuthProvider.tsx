@@ -16,10 +16,17 @@ const STORAGE_KEY = 'rugo-identity-token'
 
 type Status = 'loading' | 'signed-out' | 'signed-in'
 
+// A prompt is an auth dialog opened by the app rather than the account menu,
+// so a blocked action (starting a level) can explain itself in the same form.
+export type AuthPrompt = { mode: 'signin' | 'signup'; message?: string }
+
 type AuthContextValue = {
   status: Status
   user: SessionUser | null
   accessToken: string | null
+  prompt: AuthPrompt | null
+  openAuthPrompt: (mode: 'signin' | 'signup', message?: string) => void
+  closeAuthPrompt: () => void
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<void>
   confirmSignUp: (email: string, code: string, password: string) => Promise<void>
@@ -50,6 +57,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading')
   const [user, setUser] = useState<SessionUser | null>(null)
   const [accessToken, setAccessToken] = useState<string | null>(null)
+  const [prompt, setPrompt] = useState<AuthPrompt | null>(null)
+
+  const openAuthPrompt = useCallback((mode: 'signin' | 'signup', message?: string) => {
+    setPrompt({ mode, message })
+  }, [])
+  const closeAuthPrompt = useCallback(() => setPrompt(null), [])
 
   const establish = useCallback(async (idToken: string) => {
     const session = await createSession(idToken)
@@ -86,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     storeToken(null)
     setUser(null)
     setAccessToken(null)
+    setPrompt(null)
     setStatus('signed-out')
   }, [])
 
@@ -113,8 +127,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [establish])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, accessToken, signIn, signUp, confirmSignUp, resendCode, signOut }),
-    [status, user, accessToken, signIn, signUp, confirmSignUp, resendCode, signOut],
+    () => ({
+      status,
+      user,
+      accessToken,
+      prompt,
+      openAuthPrompt,
+      closeAuthPrompt,
+      signIn,
+      signUp,
+      confirmSignUp,
+      resendCode,
+      signOut,
+    }),
+    [status, user, accessToken, prompt, openAuthPrompt, closeAuthPrompt, signIn, signUp, confirmSignUp, resendCode, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

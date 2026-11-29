@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
-import { AuthDialog } from './AuthDialog'
 import './AccountMenu.css'
 
 export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
-  const { status, user, signOut } = useAuth()
-  const [dialog, setDialog] = useState<'signin' | 'signup' | null>(null)
+  const { status, user, signOut, openAuthPrompt } = useAuth()
   const [open, setOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -32,9 +30,8 @@ export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
   if (status === 'signed-out' || !user) {
     return (
       <div className="account-menu">
-        <button type="button" className="account-link" onClick={() => setDialog('signin')}>Log in</button>
-        <button type="button" className="account-primary" onClick={() => setDialog('signup')}>Sign up</button>
-        {dialog && <AuthDialog mode={dialog} onClose={() => setDialog(null)} />}
+        <button type="button" className="account-link" onClick={() => openAuthPrompt('signin')}>Log in</button>
+        <button type="button" className="account-primary" onClick={() => openAuthPrompt('signup')}>Sign up</button>
       </div>
     )
   }
