@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -69,15 +70,18 @@ func (s signer) jwks() map[string]any {
 	}
 }
 
-func serveJWKS(t *testing.T, sets ...map[string]any) (*httptest.Server, *int) {
+// serveJWKS answers with each set in turn and then repeats the last one. The
+// request count is atomic because the handler runs on the server's goroutines
+// while parallel tests read it.
+func serveJWKS(t *testing.T, sets ...map[string]any) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
-	calls := 0
+	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		index := calls
+		index := int(calls.Load())
 		if index >= len(sets) {
 			index = len(sets) - 1
 		}
-		calls++
+		calls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(sets[index]); err != nil {
 			t.Error(err)
@@ -154,8 +158,8 @@ func TestVerifyFetchesKeysOncePerCacheWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if *calls != 1 {
-		t.Fatalf("jwks fetches = %d, want 1", *calls)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("jwks fetches = %d, want 1", got)
 	}
 }
 
@@ -173,8 +177,8 @@ func TestVerifyRefetchesForUnknownKey(t *testing.T) {
 	if _, err := verifier.Verify(context.Background(), rotated.token(t, idClaims(nil))); err != nil {
 		t.Fatal(err)
 	}
-	if *calls != 2 {
-		t.Fatalf("jwks fetches = %d, want 2", *calls)
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("jwks fetches = %d, want 2", got)
 	}
 }
 
@@ -348,9 +352,9 @@ func TestVerifyUsesCachedKeysWhenRefreshFails(t *testing.T) {
 	t.Parallel()
 
 	audience := newSigner(t, "key-1")
-	failing := false
+	var failing atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if failing {
+		if failing.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -370,7 +374,7 @@ func TestVerifyUsesCachedKeysWhenRefreshFails(t *testing.T) {
 
 	// Move past the cache window so the next sign-in needs a refresh, then
 	// break the endpoint. The old key is still published, so it must work.
-	failing = true
+	failing.Store(true)
 	now = now.Add(2 * time.Minute)
 	if _, err := verifier.Verify(context.Background(), audience.token(t, idClaims(nil))); err != nil {
 		t.Fatalf("expected the cached key to be used, got %v", err)
