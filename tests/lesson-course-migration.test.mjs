@@ -26,6 +26,10 @@ test('the current course does not get reset again', () => {
   const saved = { completed: 8, stars: [3], courseVersion: COURSE_VERSION }
   assert.deepEqual(migrateCourseProgress(saved), saved)
 })
+test('a newer course version is left alone instead of being archived', () => {
+  const saved = { completed: 20, stars: [3, 2], xp: 400, bestWpm: 55, courseVersion: COURSE_VERSION + 1 }
+  assert.deepEqual(migrateCourseProgress(saved), saved)
+})
 
 test('a completed previous course keeps all chapters open and the new levels unearned', () => {
   const next = migrateCourseProgress({ completed: 39, stars: Array(39).fill(2), xp: 780, courseVersion: 2 })

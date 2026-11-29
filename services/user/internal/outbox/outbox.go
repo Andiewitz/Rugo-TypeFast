@@ -14,6 +14,11 @@ import (
 
 const TopicEmailSend = "email.send"
 
+// MaxAttempts is how many claims a message gets before it is retired. Transient
+// failures keep retrying with backoff; a row that never succeeds is kept with
+// its error for inspection and then removed by the retention sweep.
+const MaxAttempts = 24
+
 type Message struct {
 	ID       uuid.UUID
 	Topic    string
@@ -25,6 +30,7 @@ type Store interface {
 	ClaimOutbox(ctx context.Context, limit int) ([]Message, error)
 	MarkOutboxSent(ctx context.Context, id uuid.UUID) error
 	MarkOutboxFailed(ctx context.Context, id uuid.UUID, reason string, retryAfter time.Duration) error
+	MarkOutboxDead(ctx context.Context, id uuid.UUID, reason string) error
 }
 
 type Worker struct {
@@ -62,17 +68,21 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 
 	for _, message := range messages {
 		if message.Topic != TopicEmailSend {
-			_ = w.Store.MarkOutboxFailed(ctx, message.ID, "unsupported topic", time.Hour)
+			w.retire(ctx, message, "unsupported topic")
 			continue
 		}
 
 		var payload mailer.Message
 		if err := json.Unmarshal(message.Payload, &payload); err != nil {
-			_ = w.Store.MarkOutboxFailed(ctx, message.ID, "invalid payload", time.Hour)
+			w.retire(ctx, message, "invalid payload")
 			continue
 		}
 
 		if err := w.Mailer.Send(ctx, payload); err != nil {
+			if message.Attempts >= MaxAttempts {
+				w.retire(ctx, message, err.Error())
+				continue
+			}
 			retryAfter := time.Duration(message.Attempts*message.Attempts) * 30 * time.Second
 			if retryAfter < 30*time.Second {
 				retryAfter = 30 * time.Second
@@ -91,4 +101,14 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// retire stops retrying a message that can never succeed and keeps its error
+// until the retention sweep removes the row.
+func (w *Worker) retire(ctx context.Context, message Message, reason string) {
+	if err := w.Store.MarkOutboxDead(ctx, message.ID, reason); err != nil {
+		w.Logger.Error("outbox message could not be retired", "outbox_id", message.ID, "error", err)
+		return
+	}
+	w.Logger.Warn("outbox message retired", "outbox_id", message.ID, "reason", reason)
 }

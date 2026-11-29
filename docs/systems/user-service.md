@@ -70,7 +70,7 @@ Two tokens do the work.
 2. The password is hashed with Argon2id; the user is stored as `pending`.
 3. A verification token is hashed and stored, and the email is queued in the same transaction.
 4. The email worker sends the link.
-5. Following the link consumes the token, activates the account, and records an audit event.
+5. Following the link consumes the token, activates a pending account, and records an audit event. If the account is suspended first, the link is refused and left unused.
 
 Registering an address that already exists returns the same `202` as a new one. Otherwise the endpoint would tell strangers which addresses have accounts.
 
@@ -128,7 +128,7 @@ Rate limits are token buckets per client address: the refill rate and the burst.
 | `POST` | `/v1/auth/email/verify` | none | 1 per 3s, burst 10 |
 | `POST` | `/v1/auth/email/resend` | none | 1 per 12s, burst 5 |
 | `POST` | `/v1/auth/login` | none | 1 per 6s, burst 10, plus a per-account throttle |
-| `POST` | `/v1/auth/refresh` | refresh cookie | 1 per 2s, burst 30 |
+| `POST` | `/v1/auth/refresh` | refresh cookie | 1 per 1s, burst 30 |
 | `POST` | `/v1/auth/logout` | bearer | none |
 | `POST` | `/v1/auth/password/forgot` | none | 1 per 12s, burst 5 |
 | `POST` | `/v1/auth/password/reset` | none | 1 per 6s, burst 5 |
@@ -209,6 +209,8 @@ Cognito proves who someone is; this service still owns the account. The canonica
 Handlers write the message into `outbox_events` in the same transaction as the state change, so a failed email never rolls back a registration and a rolled-back registration never sends mail.
 
 The worker claims pending rows with `FOR UPDATE SKIP LOCKED`, sends through the configured mailer, then marks success or schedules a retry with backoff. Delivery is **at least once**: a crash between sending and updating can duplicate a message.
+
+A message with an unknown topic or unreadable payload is retired immediately, and a delivery that keeps failing is retired after 24 claims, so one poison row cannot be retried forever. Retired rows keep their error for `RETENTION_OUTBOX_WINDOW` and are then removed by the sweep.
 
 | Setting | Behaviour |
 | --- | --- |

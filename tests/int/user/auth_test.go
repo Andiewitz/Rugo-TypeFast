@@ -117,6 +117,46 @@ func TestLogoutRevokesSession(t *testing.T) {
 	}
 }
 
+func TestVerificationRefusedForSuspendedAccount(t *testing.T) {
+	h := newHarness(t)
+	password := "correct horse battery staple"
+	email := "suspended-verify@example.com"
+
+	registered := h.request(t, http.MethodPost, "/v1/auth/register", map[string]string{
+		"email":    email,
+		"password": password,
+	}, "")
+	if registered.status != http.StatusAccepted {
+		t.Fatalf("register status = %d: %s", registered.status, registered.body)
+	}
+	rawToken := tokenFromMessage(t, h.latestEmail(t))
+
+	admin := h.adminToken(t, "verify-admin@example.com", password)
+
+	var userID string
+	if err := h.pool.QueryRow(t.Context(), `SELECT id::text FROM users WHERE email = $1`, email).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	suspend := h.request(t, http.MethodPatch, "/v1/admin/users/"+userID+"/status", map[string]string{"status": "suspended"}, admin.AccessToken)
+	if suspend.status != http.StatusOK {
+		t.Fatalf("suspend status = %d: %s", suspend.status, suspend.body)
+	}
+
+	// The first attempt must be refused, and the second must be refused the same
+	// way: an already-consumed token would answer "already been used" instead.
+	for attempt := 1; attempt <= 2; attempt++ {
+		verify := h.request(t, http.MethodPost, "/v1/auth/email/verify", map[string]string{"token": rawToken}, "")
+		if verify.status != http.StatusForbidden {
+			t.Fatalf("verify attempt %d status = %d: %s", attempt, verify.status, verify.body)
+		}
+		var problem problemPayload
+		decode(t, verify.body, &problem)
+		if problem.Code != "account_not_active" {
+			t.Fatalf("verify attempt %d code = %q", attempt, problem.Code)
+		}
+	}
+}
+
 func TestPasswordRecovery(t *testing.T) {
 	h := newHarness(t)
 	email := "recover@example.com"

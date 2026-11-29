@@ -135,12 +135,18 @@ func (s *Store) ConsumeVerification(ctx context.Context, tokenHash []byte) (iden
 	if _, err := tx.Exec(ctx, `UPDATE one_time_tokens SET consumed_at = $2 WHERE id = $1`, tokenID, now); err != nil {
 		return identity.User{}, err
 	}
-	if _, err := tx.Exec(ctx, `
+	activated, err := tx.Exec(ctx, `
 		UPDATE users
 		SET status = 'active', email_verified_at = COALESCE(email_verified_at, $2), updated_at = $2
 		WHERE id = $1 AND status = 'pending'
-	`, userID, now); err != nil {
+	`, userID, now)
+	if err != nil {
 		return identity.User{}, err
+	}
+	if activated.RowsAffected() != 1 {
+		// The token is real but the account is no longer waiting for it. Roll
+		// back instead of consuming the token and reporting a false activation.
+		return identity.User{}, apperr.Forbidden("account_not_active")
 	}
 
 	user, err := scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, userID))
