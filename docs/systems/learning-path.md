@@ -33,8 +33,10 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 - Opening an exercise from the path or Practice shows a brief full-screen preparation screen, then continues automatically. Retrying from results starts a fresh attempt directly.
 - Lessons use a focused layout; navigation and progress return when the learner goes back to the path.
 - Rugo is a reusable SVG character with independently animated head, eyes, eyebrows, mouth, body, arms, legs, and tail.
-- On the path he cycles through idle, happy, curious, thinking, surprised, proud, and celebration expressions, walks side-on during preparation, and reacts to results with distinct celebration, surprise, thought, and encouragement shapes.
-- Motion respects reduced-motion settings.
+- On the path he cycles through idle, happy, curious, thinking, surprised, proud, and celebration expressions, walks across a scrolling ground during preparation, and reacts to results with distinct celebration, surprise, thought, and encouragement shapes.
+- Typing answers every key: the newest character pops, the cursor blinks, a fresh mistake shakes the exercise, the combo pill increments, and the keyboard guide presses the key it names.
+- Results enter in sequence: Rugo, then overshooting stars, then the headline and counted stats, then the chart, which draws its line before the dots appear. Confetti falls once on a pass.
+- Motion respects reduced-motion settings, and page swaps slide in the direction of the navigation order.
 - On the learning path Rugo stays visible while scrolling; smaller screens use a compact corner placement with a smaller footprint.
 - Compact screens adapt the learning path, progress panels, keyboard guide, and results to the available width. Lesson and results action bars stay pinned to the bottom of the viewport while content scrolls.
 - The earlier Rive and illustrated experiments are retained as source material and are not used in the app.

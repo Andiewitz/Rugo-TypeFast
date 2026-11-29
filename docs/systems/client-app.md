@@ -8,18 +8,20 @@
 
 ## Rendering flow
 
-`App` wraps `LearnPage` in `SoundProvider`. `LearnPage` owns all page state and renders one of the screens, with the sidebar, progress panel, and storage notice around it.
+`App` sets the motion defaults and wraps `LearnPage` in the auth and sound providers. `LearnPage` owns all page state and renders one of the screens, with the sidebar, progress panel, and storage notice around it; `AuthDialogHost` sits beside it so any surface can open the shared sign-in form.
 
 ```
-App
-└── SoundProvider
-    └── LearnPage
+App (MotionConfig)
+└── AuthProvider
+    └── SoundProvider
+        ├── LearnPage
         ├── Sidebar            navigation, sound toggle, layout label
         ├── LearningPath       the 65-level path          (page = Learn)
         ├── PracticePage       warm-up exercise           (page = Practice)
         ├── SettingsPage       build version              (page = Settings)
         ├── InfoPage           Leagues, Quests, Profile   (other pages)
-        └── ProgressPanel      XP, streak, daily goals
+        ├── ProgressPanel      XP, streak, daily goals
+        └── AuthDialogHost     shared sign-in dialog
 ```
 
 ## Pages
@@ -37,7 +39,7 @@ Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navi
 
 ## State
 
-`LearnPage` holds `page`, `lesson`, `loadingLesson`, and `progress`. Lessons run `startLesson` -> `LessonLoading` -> `Lesson` -> `finish`, and `finish` is the only writer of scored progress: it raises the completed count, keeps the best stars, awards the 20 XP first-clear bonus, updates best WPM, and records today's totals and streak date.
+`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` -> `LessonLoading` -> `Lesson` -> `finish`, and `finish` is the only writer of scored progress: it raises the completed count, keeps the best stars, awards the 20 XP first-clear bonus, updates best WPM, and records today's totals and streak date.
 
 Progress is read once through `readProgress`, which migrates older stored shapes (`courseProgress.ts`) and sanitises star arrays before use.
 
@@ -50,6 +52,14 @@ Storage is per browser and origin; no account sync exists yet.
 ## Lesson internals
 
 `components/lesson` holds the typing engine: prompt rendering, per-character comparison, WPM and accuracy calculation, correction handling, star scoring, and the results screen. `curriculum.ts` supplies chapters, levels, and authored examples; `npm run test:lesson` covers those rules.
+
+## Motion
+
+`src/motion/` holds the timing system: `tokens.ts` defines the durations, one easing curve, three springs, and the page and list variants, and `AnimatedNumber` counts a value up. Every animation takes its numbers from there.
+
+The page body is a `motion.div.page-slot` keyed by page and swapped through `AnimatePresence mode="wait"`; the wrapper carries the column sizing that the screen used to own. Feedback animations (typing, combo, buttons) stay under 400 ms and animate only transform and opacity. Infinite ambient motion is limited to the current-level halo, the START bob, the streak flame, and Rugo.
+
+`MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. Nothing in CSS sets a `transform` transition on an element framer-motion drives.
 
 ## Sound
 
