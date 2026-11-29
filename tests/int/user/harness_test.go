@@ -26,6 +26,7 @@ import (
 
 	"typefast/services/user/internal/account"
 	"typefast/services/user/internal/authorization"
+	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/httpapi"
 	"typefast/services/user/internal/login"
@@ -160,10 +161,29 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func newHarness(t *testing.T) *harness {
+type harnessOptions struct {
+	cognitoVerifier cognito.IdentityVerifier
+}
+
+// harnessOption turns on a feature for one test without changing the default
+// harness every other test uses.
+type harnessOption func(*harnessOptions)
+
+// withCognito configures sign-in through an identity provider with the given
+// verifier, which is a fake in tests because no user pool is reachable.
+func withCognito(verifier cognito.IdentityVerifier) harnessOption {
+	return func(options *harnessOptions) { options.cognitoVerifier = verifier }
+}
+
+func newHarness(t *testing.T, options ...harnessOption) *harness {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test")
+	}
+
+	settings := harnessOptions{}
+	for _, option := range options {
+		option(&settings)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -230,6 +250,12 @@ func newHarness(t *testing.T) *harness {
 	}
 
 	sessionService := session.NewService(store, tokens, cfg.RefreshTTL, store, logger)
+
+	var cognitoService *cognito.Service
+	if settings.cognitoVerifier != nil {
+		cognitoService = cognito.NewService(store, settings.cognitoVerifier, sessionService, store, logger)
+	}
+
 	registerService := register.NewService(store, cfg.PublicAppURL, store, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
 	accountService := account.NewService(store, store, logger)
@@ -237,7 +263,7 @@ func newHarness(t *testing.T) *harness {
 	authorizationService := authorization.NewService(store, store, revocations, logger)
 
 	metrics := observability.NewPrometheus()
-	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, recoveryService, authorizationService, tokens, revocations)
+	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, recoveryService, authorizationService, tokens, revocations, cognitoService)
 	server := httptest.NewServer(api.Routes())
 
 	jar, err := cookiejar.New(nil)
