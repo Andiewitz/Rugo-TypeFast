@@ -17,7 +17,7 @@ Health checks for the user service: `GET /healthz` and `GET /readyz` on port `30
 - Client workspaces declare their own in `package.json`; npm hoists to the root `node_modules` and records versions in `package-lock.json`.
 - The Go service declares its own in `services/user/go.mod`; the test module in `tests/go.mod`.
 - `go.work` ties the Go modules together for local work.
-- Container images build from `services/user/Dockerfile`.
+- Container images build from the root `Dockerfile` with the repository root as the build context.
 
 ## Adding a system
 
