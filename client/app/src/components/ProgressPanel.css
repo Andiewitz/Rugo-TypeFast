@@ -1,0 +1,35 @@
+.stat-icon { display: inline-flex; transition: transform .2s cubic-bezier(.23, 1, .32, 1); }
+.stat:hover .stat-icon { transform: rotate(-10deg) scale(1.12); }
+.stat-flash { animation: stat-flash .9s ease; }
+@keyframes stat-flash {
+  0% { box-shadow: 0 0 0 0 rgba(255, 201, 60, .85); }
+  70% { box-shadow: 0 0 0 12px rgba(255, 201, 60, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 201, 60, 0); }
+}
+
+.day-circle .fire { animation: fire-flicker 1.6s ease-in-out infinite; transform-origin: center; }
+@keyframes fire-flicker {
+  0%, 100% { transform: scale(1) rotate(-2deg); }
+  50% { transform: scale(1.12) rotate(3deg); }
+}
+
+.progress-fill { position: relative; overflow: hidden; }
+.goal-complete .progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 15%, rgba(255, 255, 255, .75) 45%, transparent 75%);
+  transform: translateX(-100%);
+  animation: goal-shimmer 1.1s ease-out .2s;
+}
+@keyframes goal-shimmer { to { transform: translateX(100%); } }
+.goal-complete .progress-track { box-shadow: 0 0 0 2px rgba(61, 220, 151, .35); }
+.goal-check { display: inline-block; margin-left: 4px; color: #0b7a4f; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-icon { transition: none; }
+  .stat:hover .stat-icon { transform: none; }
+  .stat-flash { animation: none; }
+  .day-circle .fire { animation: none; }
+  .goal-complete .progress-fill::after { animation: none; display: none; }
+}
