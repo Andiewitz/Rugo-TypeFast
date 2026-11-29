@@ -204,6 +204,8 @@ Cognito proves who someone is; this service still owns the account. The canonica
 - Linking the same subject twice is idempotent; re-pointing an account at a different subject is refused.
 - Soft-deleted accounts keep their `cognito_sub`. Signing in again returns `cognito_sub_taken` until an operator restores the account or clears the link, so a deleted identity cannot quietly become a second account.
 
+None of this calls AWS. There is no SDK dependency, no `COGNITO_*` setting, and no route that reaches these queries, so every sign-in today is local. The column is room reserved for moving identities to a hosted pool; [`aws-services.md`](aws-services.md) tracks the live inventory.
+
 ## Email
 
 Handlers write the message into `outbox_events` in the same transaction as the state change, so a failed email never rolls back a registration and a rolled-back registration never sends mail.

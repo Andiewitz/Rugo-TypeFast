@@ -11,6 +11,7 @@ Find the task you are doing. Every page here answers one question.
 | Understand the typing course rules | [`systems/learning-path.md`](systems/learning-path.md) |
 | Understand the React app | [`systems/client-app.md`](systems/client-app.md) |
 | Watch metrics, logs, or traces | [`systems/observability.md`](systems/observability.md) |
+| Check which AWS services we depend on | [`systems/aws-services.md`](systems/aws-services.md) |
 | Write or run tests | [`tests-docs/README.md`](tests-docs/README.md) |
 | Get my change merged | [`contributor-guides/README.md`](contributor-guides/README.md) |
 | Cut a release or deploy | [`contributor-guides/ci-cd.md`](contributor-guides/ci-cd.md) |
