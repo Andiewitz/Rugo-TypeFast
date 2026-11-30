@@ -1,0 +1,126 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/progress"
+	"typefast/services/user/internal/session"
+)
+
+type progressLevelResponse struct {
+	Key            string    `json:"key"`
+	Stars          int       `json:"stars"`
+	BestWPM        int       `json:"best_wpm"`
+	Clears         int       `json:"clears"`
+	Seconds        int       `json:"seconds"`
+	FirstClearedAt time.Time `json:"first_cleared_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type progressSummaryResponse struct {
+	LevelsCleared int `json:"levels_cleared"`
+	Stars         int `json:"stars"`
+	XP            int `json:"xp"`
+	BestWPM       int `json:"best_wpm"`
+	Lessons       int `json:"lessons"`
+	Seconds       int `json:"seconds"`
+}
+
+func newProgressLevelResponse(level progress.Level) progressLevelResponse {
+	return progressLevelResponse{
+		Key:            level.Key,
+		Stars:          level.Stars,
+		BestWPM:        level.BestWPM,
+		Clears:         level.Clears,
+		Seconds:        level.Seconds,
+		FirstClearedAt: level.FirstClearedAt,
+		UpdatedAt:      level.UpdatedAt,
+	}
+}
+
+func (s *Server) handleGetProgress(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.accountID(w, r)
+	if !ok {
+		return
+	}
+
+	snapshot, err := s.progress.Snapshot(r.Context(), userID)
+	if err != nil {
+		writeError(w, r, err, s.logger)
+		return
+	}
+
+	levels := make([]progressLevelResponse, 0, len(snapshot.Levels))
+	for _, level := range snapshot.Levels {
+		levels = append(levels, newProgressLevelResponse(level))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"summary": progressSummaryResponse{
+			LevelsCleared: snapshot.Summary.LevelsCleared,
+			Stars:         snapshot.Summary.Stars,
+			XP:            snapshot.Summary.XP,
+			BestWPM:       snapshot.Summary.BestWPM,
+			Lessons:       snapshot.Summary.Lessons,
+			Seconds:       snapshot.Summary.Seconds,
+		},
+		"levels": levels,
+	})
+}
+
+func (s *Server) handleRecordProgress(w http.ResponseWriter, r *http.Request) {
+	if !s.checkOrigin(w, r) {
+		return
+	}
+	userID, ok := s.accountID(w, r)
+	if !ok {
+		return
+	}
+
+	var request struct {
+		LevelKey     string `json:"level_key"`
+		Stars        int    `json:"stars"`
+		WPM          int    `json:"wpm"`
+		Seconds      int    `json:"seconds"`
+		CompletionID string `json:"completion_id"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, r, err, s.logger)
+		return
+	}
+	completionID, err := uuid.Parse(request.CompletionID)
+	if err != nil {
+		writeError(w, r, apperr.Invalid("completion_id must be a UUID."), s.logger)
+		return
+	}
+
+	if _, err := s.progress.Record(r.Context(), userID, progress.Completion{
+		LevelKey: request.LevelKey,
+		Stars:    request.Stars,
+		WPM:      request.WPM,
+		Seconds:  request.Seconds,
+		ID:       completionID,
+	}); err != nil {
+		writeError(w, r, err, s.logger)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// accountID reads the signed-in account from the verified access token.
+func (s *Server) accountID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	claims, ok := session.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, r, apperr.Unauthorized("invalid_token"), s.logger)
+		return uuid.Nil, false
+	}
+	userID, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		writeError(w, r, apperr.Unauthorized("invalid_token"), s.logger)
+		return uuid.Nil, false
+	}
+	return userID, true
+}

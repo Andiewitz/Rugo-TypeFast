@@ -16,6 +16,8 @@ import { recordBestStars, starsFor } from '../components/lesson/stars'
 import { ROUNDS_PER_LEVEL } from '../components/lesson/rounds'
 import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
+import { levelKey, mergeServerProgress } from '../progressMerge'
+import { fetchServerProgress, sendCompletion } from '../progressSync'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Leagues', 'Quests', 'Profile', 'Settings']
@@ -34,7 +36,7 @@ function pressedOrigin(): LaunchPoint {
 
 export function LearnPage() {
   const { play } = useSound()
-  const { status: authStatus, openAuthPrompt } = useAuth()
+  const { status: authStatus, accessToken, openAuthPrompt } = useAuth()
   const reduceMotion = useReducedMotion()
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [page, setPage] = useState<Page>('Learn')
@@ -52,6 +54,17 @@ export function LearnPage() {
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
+  // Signing in pulls the account's saved levels and folds them in. Local
+  // progress is never lowered, because it can hold clears made before this
+  // device was signed in.
+  useEffect(() => {
+    if (authStatus !== 'signed-in' || !accessToken) return
+    let active = true
+    fetchServerProgress(accessToken).then(server => {
+      if (active && server) setProgress(old => mergeServerProgress(old, server))
+    })
+    return () => { active = false }
+  }, [authStatus, accessToken])
   useEffect(() => {
     if (!launch) return
     const timer = window.setTimeout(() => setLaunch(null), 1000)
@@ -85,8 +98,11 @@ export function LearnPage() {
     window.scrollTo(0, 0)
   }
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
+    const earnedStars = starsFor(true, accuracy)
     setJustCleared(index)
-    setProgress(old => { const today = todayKey(); const same = old.today === today; const firstClear = isFirstClear(old, index); return { ...old, completed: Math.max(old.completed, index + 1), stars: recordBestStars(old.stars, index, starsFor(true, accuracy)), unearnedLevels: old.unearnedLevels.filter(level => level !== index), xp: old.xp + (firstClear ? 20 : 0), bestWpm: Math.max(old.bestWpm, wpm), lessons: old.lessons + 1, seconds: old.seconds + seconds, dates: old.dates.includes(today) ? old.dates : [...old.dates, today], today, todayLessons: (same ? old.todayLessons : 0) + 1, todaySeconds: (same ? old.todaySeconds : 0) + seconds, todayBest: Math.max(same ? old.todayBest : 0, wpm) } })
+    setProgress(old => { const today = todayKey(); const same = old.today === today; const firstClear = isFirstClear(old, index); return { ...old, completed: Math.max(old.completed, index + 1), stars: recordBestStars(old.stars, index, earnedStars), unearnedLevels: old.unearnedLevels.filter(level => level !== index), xp: old.xp + (firstClear ? 20 : 0), bestWpm: Math.max(old.bestWpm, wpm), lessons: old.lessons + 1, seconds: old.seconds + seconds, dates: old.dates.includes(today) ? old.dates : [...old.dates, today], today, todayLessons: (same ? old.todayLessons : 0) + 1, todaySeconds: (same ? old.todaySeconds : 0) + seconds, todayBest: Math.max(same ? old.todayBest : 0, wpm) } })
+    const key = levelKey(index)
+    if (key && accessToken) void sendCompletion(accessToken, { level_key: key, stars: earnedStars, wpm: Math.round(wpm), seconds: Math.round(seconds), completion_id: crypto.randomUUID() })
   }
 
   const launchOverlay = <AnimatePresence>{launch && <LessonLaunch key="launch" eyebrow={launch.eyebrow} title={launch.title} detail={launch.detail} origin={launch.origin} />}</AnimatePresence>

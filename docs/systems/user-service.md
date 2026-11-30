@@ -10,7 +10,7 @@ The Go service behind accounts. It stores who a user is, proves who they are whe
 
 ## What it owns
 
-Accounts, passwords, sessions, roles and permissions, account audit history, verification and reset emails, and the trusted permission check other services call.
+Accounts, passwords, sessions, roles and permissions, account audit history, each account's learning progress, verification and reset emails, and the trusted permission check other services call.
 
 The client app holds no identity of its own. It sends a bearer token and the API decides.
 
@@ -46,6 +46,7 @@ cmd/api
    ├── internal/session        tokens, rotation, revocation
    ├── internal/recovery       password reset
    ├── internal/account        profile, sessions, audit history
+   ├── internal/progress       per-level learning progress
    ├── internal/authorization  admin users and roles, permission checks
    ├── internal/outbox         sends queued email
    ├── internal/retention      deletes rows nobody needs
@@ -153,6 +154,8 @@ Rate limits are token buckets per client address: the refill rate and the burst.
 | `GET` | `/v1/account/sessions` | `sessions.read` | none |
 | `DELETE` | `/v1/account/sessions/{id}` | `sessions.revoke` | none |
 | `GET` | `/v1/account/events` | `account.read` | none |
+| `GET` | `/v1/progress` | `progress.read` | none |
+| `POST` | `/v1/progress/completions` | `progress.write` | 1 per 2s, burst 10 |
 | `GET` | `/v1/admin/users` | `users.read` | none |
 | `PATCH` | `/v1/admin/users/{id}/status` | `users.manage` | none |
 | `POST` | `/v1/admin/users/{id}/roles` | `roles.manage` | none |
@@ -176,7 +179,7 @@ Errors use `application/problem+json` with `type`, `title`, `status`, `code`, `d
 
 | Role | Can |
 | --- | --- |
-| `user` | `account.read`, `account.update`, `sessions.read`, `sessions.revoke` |
+| `user` | `account.read`, `account.update`, `sessions.read`, `sessions.revoke`, `progress.read`, `progress.write` |
 | `admin` | everything above, plus `users.read`, `users.manage`, `roles.manage` |
 
 Permissions are baked into the access token, so a role change lands on the next sign-in or refresh. Middleware checks permissions on every route.
@@ -207,6 +210,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 | `one_time_tokens` | hashed verification and reset tokens |
 | `audit_events` | actor, subject, action, IP, metadata |
 | `outbox_events` | queued email with retry state |
+| `progress_levels` | one row per account and level: best stars and WPM, clears, seconds, first clear, update time |
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
@@ -223,6 +227,32 @@ Cognito proves who someone is; this service still owns the account. The canonica
 - `POST /v1/auth/cognito/session` and `POST /v1/auth/cognito/link` are the only routes that reach these queries, and both require a verified id token.
 
 Setting the three `COGNITO_*` variables turns sign-in through a pool on; leaving them empty keeps the two routes answering `404 cognito_disabled`. No AWS SDK is involved, so the image is unchanged; [`aws-services.md`](aws-services.md) tracks the live inventory and what breaks when the pool is unreachable.
+
+## Learning progress
+
+The browser is authoritative for progress: it can be offline, and it must never lose a clear. The API keeps a copy so a second device can catch up and an account's course is not tied to one browser.
+
+| Method | Path | Body |
+| --- | --- | --- |
+| `GET` | `/v1/progress` | — returns `summary` and `levels` |
+| `POST` | `/v1/progress/completions` | `{level_key, stars, wpm, seconds, completion_id}`; `204`, no body |
+
+`level_key` is `c<chapter>l<level>` (for example `c1l3`), checked against the course bounds. Stars, WPM, and seconds are range-checked before they reach storage; a bad body is `400 invalid_request`.
+
+- **One row, one write.** `progress_levels` has the primary key `(user_id, level_key)`, so recording a level is a single `INSERT … ON CONFLICT` with no outbox or audit row. This is the hottest write in the app, and it stays cheap: no secondary index, no history table.
+- **Retries are safe.** The client sends a `completion_id` with each clear. A repeated request keeps the stars and WPM maxima but does not add to `clears` or `seconds`, so a dropped response cannot double-count a lesson.
+- **Replays count.** `clears` and `seconds` accumulate, and the summary uses the sum, so XP (20 per level) and lesson totals match the client even when a level is replayed.
+- **The device merges, it does not replace.** On sign-in the client fetches the snapshot and keeps the larger of the two sides per level, for XP, best WPM, lessons, and seconds. A level present on the server stops counting as unearned. Daily totals and the streak stay local because the table stores levels, not activity days.
+
+### Splitting progress into its own database
+
+The table is built to leave:
+
+- No foreign keys, joins, or cascade to `users`, `sessions`, or roles. `user_id` is an opaque uuid the owning service reads from the access token, so copying the rows to another database keeps them valid.
+- All access goes through `progress.Store` (`ProgressLevels`, `RecordProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the table directly.
+- Moving out means pointing a second `postgres.Store` at the new database, copying `progress_levels`, and giving the store its own migration path. Until then, one database keeps the bill at one instance, and progress writes cannot pile up inside the identity tables' transactions.
+
+Migration `0005_progress.sql` creates the table and adds `progress.read` / `progress.write` to the `user` and `admin` roles.
 
 ## Email
 

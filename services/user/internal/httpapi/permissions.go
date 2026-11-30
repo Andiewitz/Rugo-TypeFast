@@ -5,6 +5,8 @@ const (
 	permissionAccountUpdate  = "account.update"
 	permissionSessionsRead   = "sessions.read"
 	permissionSessionsRevoke = "sessions.revoke"
+	permissionProgressRead   = "progress.read"
+	permissionProgressWrite  = "progress.write"
 	permissionUsersRead      = "users.read"
 	permissionUsersManage    = "users.manage"
 	permissionRolesManage    = "roles.manage"
