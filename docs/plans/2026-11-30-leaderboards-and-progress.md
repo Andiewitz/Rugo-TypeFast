@@ -1,6 +1,6 @@
 # Leaderboards, profiles, and progress sync
 
-- Status: draft
+- Status: in progress
 - Owner: Andrei Grace
 - Created: 2026-11-30
 - Target: hourly leaderboards and viewable profiles, built on server-owned progress data without breaking sync correctness or the one-database write budget
@@ -42,7 +42,7 @@ Two more gaps block the leaderboard and profile work:
   - Tests: anonymous adoption, same-owner re-sign-in, different-owner isolation, stash/restore, pre-owner-marker migration.
 - Validation: unit tests cover the switch; a two-account browser run still needs two real accounts (or Stage 5's development identity provider).
 
-### Stage 1 — daily progress rollup (`dev/progress-rollup`)
+### Stage 1 — daily progress rollup (`dev/progress-rollup`, implemented, pending review)
 
 - `Add daily progress rollup`
   - Migration `0007_progress_daily.sql`:
@@ -53,13 +53,15 @@ Two more gaps block the leaderboard and profile work:
       day       date    NOT NULL,
       lessons   integer NOT NULL DEFAULT 0 CHECK (lessons >= 0),
       seconds   integer NOT NULL DEFAULT 0 CHECK (seconds >= 0),
+      xp        integer NOT NULL DEFAULT 0 CHECK (xp >= 0),
       best_wpm  integer NOT NULL DEFAULT 0 CHECK (best_wpm BETWEEN 0 AND 400),
       PRIMARY KEY (user_id, day)
     );
     ```
-  - Upsert inside the existing completion transaction (`INSERT ... ON CONFLICT (user_id, day) DO UPDATE SET lessons = progress_daily.lessons + 1, ...`).
+  - The completion transaction locks the level row and upserts the day's `progress_daily` row alongside `progress_levels`. A replayed `completion_id` changes neither table. XP is added only on a first clear (the level row did not exist), so weekly XP cannot inflate from replays.
+  - The day is the server's UTC date, not a client-reported one. A completion just after local midnight can land on the previous UTC day; the client's streak and daily totals remain local and can differ.
   - Imports deliberately do not write daily rows: carried totals and backfilled levels have no date, and guessing one would corrupt weekly boards. Weekly activity starts at launch; all-time boards are unaffected.
-  - Tests: first completion of a day, repeat completion, day boundary, malformed WPM, idempotent completion replay does not double count.
+  - Tests: two completions accumulating in one row, a replay adding nothing, daily best WPM ignoring a replay's higher value, a previous UTC day untouched, and an import writing no daily rows.
 - Payoff: unlocks weekly XP/lessons boards, profile week stats, and a future server-side streak.
 
 ### Stage 2 — profiles (`dev/profiles`)
