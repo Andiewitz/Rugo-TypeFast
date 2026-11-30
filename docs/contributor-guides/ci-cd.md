@@ -2,7 +2,7 @@
 
 How code gets checked, released, and deployed.
 
-Three workflows do all of it: `ci.yml` for pull requests, `release.yml` for tags, `deploy.yml` for a server.
+Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway and is redeployed manually; see [Deploying](#deploying).
 
 ## On every pull request
 
@@ -48,15 +48,41 @@ git push origin main v1.1.0
 
 That publishes `ghcr.io/andiewitz/type-fast-user:v1.1.0` and a `sha-<commit>` tag of the same image.
 
-Publishing an image is not deploying it. The deploy job it calls still waits for `DEPLOY_ENABLED`.
+Publishing an image is not deploying it. The deploy job it calls is for the self-hosted server and still waits for `DEPLOY_ENABLED`; it does not deploy Railway.
 
 ## Deploying
 
-One machine runs three containers from [`compose.prod.yaml`](../../compose.prod.yaml): `db`, a one-shot `migrate`, and `user`, plus `redis` alongside the API. Images come from GHCR; the server never builds anything.
+Production currently runs on Railway. Merging to `main` does not deploy either service: `rugo-web` has no GitHub source, and `Rugo-TypeFast` has auto-deploy disabled. Both are released manually with the Railway CLI.
 
-### Railway
+The Compose path at the end of this section is a self-hosted alternative. It is not the current production deployment.
 
-Railway builds the API image from the repository root. The root [`Dockerfile`](../../Dockerfile) builds `services/user` and copies nothing else, so Railway finds it on its own with no build settings. Railway supplies `PORT`; the image healthcheck reads the same variable.
+### Railway production
+
+| Service | Role | Public URL | Source |
+| --- | --- | --- | --- |
+| `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | Local uploads; no GitHub repo |
+| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy off |
+| `Postgres` | PostgreSQL database | Private only | Railway Postgres |
+
+All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`. The frontend and API are separate services; redeploying one does not rebuild the other.
+
+#### API service
+
+`Rugo-TypeFast` builds the Go API from the repository root [`Dockerfile`](../../Dockerfile). The current deployment manifest uses `DOCKERFILE` at `/Dockerfile`. The image contains `api`, `migrate`, `admin`, and `keygen`, follows Railway's `PORT`, and exposes `/healthz` for liveness and `/readyz` for readiness. The root Dockerfile copies only `services/user`, not the frontend.
+
+The service is connected to the GitHub repository, but auto-deploy is disabled. A dashboard **Redeploy** repeats the existing deployment; it does not pick up a new commit.
+
+To deploy the current `main` after an API change:
+
+```bash
+commit=$(git rev-parse --short HEAD)
+railway link --project 54dd584a-bbb6-42b6-bae1-82e650915680 \
+  --environment production --service Rugo-TypeFast
+railway up --service Rugo-TypeFast --environment production --ci \
+  --message "Deploy API $commit"
+```
+
+Run both commands from the repository root. The build context must be the root because the Dockerfile copies `services/user` from there.
 
 Keep the builder on `DOCKERFILE`. Railpack cannot build this workspace: `go.work` lists the `tests` module, which `.dockerignore` keeps out of the build context, so `go mod download` fails before anything compiles.
 
@@ -64,7 +90,85 @@ Apply migrations before the first boot, either as a one-off `/app/migrate up` or
 
 Variables go on the service, under **Variables**, not in the repository. The database comes from the Postgres service on the same project: add a variable with **Add Reference** → the Postgres service → `DATABASE_URL`, so Railway fills in its private host, port, and password instead of a public URL. Then set `APP_ENV=production`, `AUTO_MIGRATE=true` (or run the migrate binary once), `JWT_PRIVATE_KEY` from `go run ./services/user/cmd/keygen`, `APP_ORIGIN` and `PUBLIC_APP_URL` to the client's public origin, `COOKIE_SECURE=true`, `MAILER=smtp` with `SMTP_ADDR`, `MAIL_FROM`, and `SMTP_TLS`, plus a unique `INTERNAL_SERVICE_TOKEN`. Leave `PORT` alone — Railway injects it, and the container and its healthcheck both follow it. Add `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID` together only if sign-in through a user pool is wanted; two of the three stop startup on purpose.
 
-### One-time server setup
+#### Frontend service
+
+`rugo-web` is a static Vite bundle served by nginx. It has no GitHub source and auto-deploy is unavailable (`NO_REPO` in Railway), so merging to `main` does not update production. Every release is a fresh upload of `client/app/dist`.
+
+The production build uses the API URL compiled into `client/app/src/auth/config.ts` unless `VITE_API_URL` is set at build time. That default is `https://rugo-typefast-production.up.railway.app`; leave it unset for the normal production build.
+
+#### Redeploy the frontend
+
+Run the build from the repository root, then upload a minimal context containing the built `dist` plus the Dockerfile and nginx template. Do not upload the repository root: its [`Dockerfile`](../../Dockerfile) builds the Go API, not the frontend.
+
+```bash
+npm run build --workspace @kit/app
+commit=$(git rev-parse --short HEAD)
+
+ctx=$(mktemp -d)
+mkdir "$ctx/dist"
+cp -r client/app/dist/. "$ctx/dist/"
+
+cat > "$ctx/nginx.conf.template" <<'EOF'
+server {
+  listen ${PORT};
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  location /assets/ {
+    try_files $uri =404;
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+  }
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}
+EOF
+
+cat > "$ctx/Dockerfile" <<'EOF'
+FROM nginx:alpine
+RUN rm -f /etc/nginx/conf.d/default.conf
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY dist /usr/share/nginx/html
+EOF
+
+cd "$ctx"
+railway link --project 54dd584a-bbb6-42b6-bae1-82e650915680 \
+  --environment production --service rugo-web
+railway up --service rugo-web --environment production --ci \
+  --message "Deploy web $commit"
+cd - >/dev/null
+```
+
+The temporary context can be removed after the upload. The nginx template listens on Railway's `PORT` and falls back to `index.html`, so client-side routes such as `/u/<handle>` resolve on a hard refresh. Only `COPY dist` is published; copying the whole context would expose the Dockerfile and nginx template as files.
+
+`railway up` prints a deployment URL and build logs, then exits after `Deploy complete` in CI mode. Wait for the service's deployment status to become `SUCCESS` before checking the site.
+
+#### Verify a Railway deploy
+
+```bash
+curl -sS https://rugo-web-production.up.railway.app/ | grep -o 'assets/index-[^"]*'
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' \
+  https://rugo-web-production.up.railway.app/u/<handle>
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  https://rugo-typefast-production.up.railway.app/healthz
+```
+
+The first command should show a new asset hash. The public-profile route returns `200 text/html`; a private or missing handle still returns the page with its unavailable state. The API health check should return `200`.
+
+#### Roll back a Railway deploy
+
+Open the service's **Deployments** tab and redeploy the last known-good deployment. That reuses its image; it does not rebuild from Git. For the frontend, re-upload the previous `dist` if the old deployment is no longer available.
+
+Migrations are forward-only. Rolling the API image back does not undo a schema change.
+
+### Self-hosted server (alternative)
+
+The self-hosted path runs `db`, a one-shot `migrate`, and `user` from [`compose.prod.yaml`](../../compose.prod.yaml), with `redis` alongside the API when enabled. Images come from GHCR; the server never builds anything. This path is not used by the current production deployment.
+
+#### One-time server setup
 
 1. Create a small Linux VM with Docker and the Compose plugin (2 vCPU / 4 GB is plenty).
 2. Create a deploy user and directory:
@@ -102,7 +206,7 @@ app.example.com {
 }
 ```
 
-### Connect GitHub to the server
+#### Connect GitHub to the server
 
 There is no key yet, so create one:
 
@@ -123,7 +227,7 @@ Then in **Settings → Secrets and variables → Actions**:
 
 Create an environment named `production` under **Settings → Environments** and add yourself as a required reviewer. That turns a tag into a deploy you approve, not one that happens.
 
-### What a deploy does
+#### What a deploy does
 
 Run **Deploy** from the Actions tab with an `image_tag`, or push a tag and approve it. On the server, the script:
 
@@ -134,7 +238,7 @@ Run **Deploy** from the Actions tab with an `image_tag`, or push a tag and appro
 5. polls `http://127.0.0.1:3001/readyz` for 60 seconds,
 6. records the tag in `.last-good-tag` — or rolls back to the previous tag and exits non-zero.
 
-### Turning on the revocation bus
+#### Turning on the revocation bus
 
 One API instance is enough until you run a second one. A single instance polls the database for bans, which costs nothing extra. With two or more, Redis carries each ban to the other instances immediately instead of leaving them to their next poll.
 
@@ -154,13 +258,13 @@ Confirmation is in the logs: startup prints `revocation bus enabled` with the ch
 
 The `admin` CLI uses the same variables. When you run `set-status` on the host with `REVOCATION_BUS=redis` and `REDIS_URL` set, other instances hear it immediately; without them the change reaches them on the next poll. `docker compose exec` passes the container's environment, so `docker compose -p type-fast -f compose.prod.yaml exec user /app/admin set-status …` broadcasts, while a bare shell on the host does not.
 
-### Rolling back
+#### Rolling back
 
 Dispatch **Deploy** with the tag you want. The image is still in GHCR and the script rewrites `.last-good-tag` after a healthy start.
 
 Migrations are forward-only. Rolling the API back does not undo a schema change; if a migration is the cause, restore the matching `backups/*.sql`.
 
-### Backups
+#### Backups
 
 `backups/kit-<timestamp>.sql` is written before each deploy. Copy it off the machine on a schedule — a backup on the same disk dies with the disk:
 
@@ -170,7 +274,7 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 
 ## Not automated
 
+- Production deploys are manual. `rugo-web` has no GitHub source and `Rugo-TypeFast` has auto-deploy disabled; `deploy.yml` only targets a self-hosted server and is inert without `DEPLOY_ENABLED`.
 - Browser end-to-end tests: no runner is configured.
 - Load tests: `tests/k6` is opt-in and needs a running API.
-- Alerting: Prometheus and Grafana run locally, not on the production server.
-- Nothing has been deployed to a real server yet.
+- Alerting: Prometheus and Grafana run locally, not on the Railway services.
