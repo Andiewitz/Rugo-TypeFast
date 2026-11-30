@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
-import { AnimatedNumber } from '../motion/AnimatedNumber'
+import { ProfileStats } from '../components/ProfileStats'
 import { EASE } from '../motion/tokens'
 import type { Progress } from '../progress'
 import { fetchOwnProfile, saveOwnProfile, type OwnProfile, type ProfileChanges } from '../profileApi'
+import { publicProfileURL } from '../publicProfile'
 import './ProfilePage.css'
 
 const emptyForm: ProfileChanges = {
@@ -49,7 +50,9 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
   const [loadError, setLoadError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [shareNotice, setShareNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const shareLink = profile && profile.visibility === 'public' ? publicProfileURL(profile.handle, window.location.origin) : null
 
   useEffect(() => {
     if (!signedIn || !accessToken) {
@@ -119,7 +122,18 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
     }
     setProfile(result.profile)
     setForm(formFrom(result.profile))
+    setShareNotice(null)
     setNotice('Profile saved.')
+  }
+
+  async function copyShareLink() {
+    if (!shareLink) return
+    try {
+      await navigator.clipboard.writeText(shareLink)
+      setShareNotice('Link copied.')
+    } catch {
+      setShareNotice('Copy the link from the field above.')
+    }
   }
 
   if (signedIn && loading && !profile) {
@@ -159,19 +173,18 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
 
       {loadError && <p className="profile-error" role="alert">{loadError}</p>}
 
-      <div className="profile-stat-grid">
-        {stats.map(stat => <div className="profile-stat" key={stat.label}>
-          <strong><AnimatedNumber value={stat.value}/></strong>
-          <span>{stat.label}</span>
-        </div>)}
-      </div>
+      <ProfileStats stats={stats} week={profile?.stats.week}/>
 
-      {profile && <div className="profile-week">
-        <span>This week</span>
-        <strong><AnimatedNumber value={profile.stats.week.lessons}/> lessons</strong>
-        <strong><AnimatedNumber value={profile.stats.week.xp}/> XP</strong>
-        <strong><AnimatedNumber value={profile.stats.week.best_wpm}/> best WPM</strong>
-      </div>}
+      {profile && <section className="profile-share" aria-labelledby="profile-share-title">
+        <h2 id="profile-share-title">Share profile</h2>
+        <p>{shareLink ? 'Anyone with this link can see your stats.' : 'Make your profile public to share a link to it.'}</p>
+        {shareLink && <div className="profile-share-row">
+          <input readOnly value={shareLink} aria-label="Public profile link" onFocus={event => event.currentTarget.select()}/>
+          <button className="profile-share-button" type="button" onClick={copyShareLink}>Copy link</button>
+          <a className="profile-share-open" href={shareLink} target="_blank" rel="noreferrer">View</a>
+        </div>}
+        {shareNotice && <p className="profile-notice" role="status">{shareNotice}</p>}
+      </section>}
 
       {!signedIn && <div className="profile-signin">
         <p>Sign in to claim a handle and keep these stats across your devices.</p>

@@ -34,6 +34,16 @@ export type ProfileChanges = {
   show_on_leaderboard: boolean
 }
 
+export type PublicProfile = {
+  handle: string
+  display_name: string
+  avatar_url: string
+  stats: ProfileStats
+  created_at: string
+}
+
+export type PublicProfileResult = { profile: PublicProfile } | { error: 'not_found' | 'unavailable' }
+
 type Problem = { code?: string; detail?: string }
 
 /** Read the signed-in account's profile. A signed-out or offline request is silent. */
@@ -46,6 +56,20 @@ export async function fetchOwnProfile(accessToken: string): Promise<OwnProfile |
     return await response.json() as OwnProfile
   } catch {
     return null
+  }
+}
+
+/** Read a public profile by handle. Private and missing profiles share a 404. */
+export async function fetchPublicProfile(handle: string): Promise<PublicProfileResult> {
+  try {
+    const response = await fetch(`${apiBaseURL}/v1/profiles/${encodeURIComponent(handle)}`, {
+      headers: { Accept: 'application/json' },
+    })
+    if (response.status === 404) return { error: 'not_found' }
+    if (!response.ok) return { error: 'unavailable' }
+    return { profile: await response.json() as PublicProfile }
+  } catch {
+    return { error: 'unavailable' }
   }
 }
 
