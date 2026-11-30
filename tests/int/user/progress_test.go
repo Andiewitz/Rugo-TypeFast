@@ -3,6 +3,7 @@ package userint
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -121,6 +122,133 @@ func TestProgressImport(t *testing.T) {
 	}, "")
 	if signedOut.status != http.StatusUnauthorized {
 		t.Fatalf("signed-out import status = %d: %s", signedOut.status, signedOut.body)
+	}
+}
+
+func TestProgressDailyRollup(t *testing.T) {
+	h := newHarness(t)
+	password := "correct horse battery staple"
+	user := h.registerAndVerify(t, "rollup@example.com", password)
+	token := h.login(t, user.Email, password)
+
+	completionID := uuid.Must(uuid.NewV7()).String()
+	first := h.request(t, http.MethodPost, "/v1/progress/completions", map[string]any{
+		"level_key":     "c1l1",
+		"stars":         3,
+		"wpm":           31,
+		"seconds":       60,
+		"completion_id": completionID,
+	}, token.AccessToken)
+	if first.status != http.StatusNoContent {
+		t.Fatalf("first completion = %d: %s", first.status, first.body)
+	}
+
+	// A replay keeps the stars and WPM maxima but must not add a second lesson,
+	// second of practice, or first-clear XP to the day.
+	replay := h.request(t, http.MethodPost, "/v1/progress/completions", map[string]any{
+		"level_key":     "c1l1",
+		"stars":         1,
+		"wpm":           99,
+		"seconds":       60,
+		"completion_id": completionID,
+	}, token.AccessToken)
+	if replay.status != http.StatusNoContent {
+		t.Fatalf("replay completion = %d: %s", replay.status, replay.body)
+	}
+
+	second := h.request(t, http.MethodPost, "/v1/progress/completions", map[string]any{
+		"level_key":     "c1l1",
+		"stars":         2,
+		"wpm":           44,
+		"seconds":       30,
+		"completion_id": uuid.Must(uuid.NewV7()).String(),
+	}, token.AccessToken)
+	if second.status != http.StatusNoContent {
+		t.Fatalf("second completion = %d: %s", second.status, second.body)
+	}
+
+	var day time.Time
+	var lessons, seconds, xp, bestWPM int
+	if err := h.pool.QueryRow(t.Context(), `
+		SELECT day, lessons, seconds, xp, best_wpm
+		FROM progress_daily
+		WHERE user_id = $1
+	`, uuid.MustParse(user.ID)).Scan(&day, &lessons, &seconds, &xp, &bestWPM); err != nil {
+		t.Fatalf("read daily rollup: %v", err)
+	}
+
+	today := time.Now().UTC().Format(time.DateOnly)
+	yesterday := time.Now().UTC().Add(-24 * time.Hour).Format(time.DateOnly)
+	if got := day.Format(time.DateOnly); got != today && got != yesterday {
+		t.Fatalf("day = %s, want %s or %s", got, today, yesterday)
+	}
+	if lessons != 2 || seconds != 90 || xp != 20 || bestWPM != 44 {
+		t.Fatalf("daily rollup = lessons %d, seconds %d, xp %d, best %d", lessons, seconds, xp, bestWPM)
+	}
+
+	// A row from an earlier UTC day is its own bucket; today's write must add
+	// to today instead of replacing or merging into yesterday.
+	previousDay := time.Now().UTC().AddDate(0, 0, -1)
+	if _, err := h.pool.Exec(t.Context(), `
+		INSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
+		VALUES ($1, $2, 7, 400, 140, 55)
+	`, uuid.MustParse(user.ID), previousDay); err != nil {
+		t.Fatalf("seed previous day: %v", err)
+	}
+
+	newLevel := h.request(t, http.MethodPost, "/v1/progress/completions", map[string]any{
+		"level_key":     "c1l2",
+		"stars":         3,
+		"wpm":           50,
+		"seconds":       20,
+		"completion_id": uuid.Must(uuid.NewV7()).String(),
+	}, token.AccessToken)
+	if newLevel.status != http.StatusNoContent {
+		t.Fatalf("new level completion = %d: %s", newLevel.status, newLevel.body)
+	}
+
+	if err := h.pool.QueryRow(t.Context(), `
+		SELECT lessons, seconds, xp, best_wpm
+		FROM progress_daily
+		WHERE user_id = $1 AND day = ($2 AT TIME ZONE 'UTC')::date
+	`, uuid.MustParse(user.ID), previousDay).Scan(&lessons, &seconds, &xp, &bestWPM); err != nil {
+		t.Fatalf("read previous day: %v", err)
+	}
+	if lessons != 7 || seconds != 400 || xp != 140 || bestWPM != 55 {
+		t.Fatalf("previous day changed to lessons %d, seconds %d, xp %d, best %d", lessons, seconds, xp, bestWPM)
+	}
+
+	if err := h.pool.QueryRow(t.Context(), `
+		SELECT lessons, seconds, xp, best_wpm
+		FROM progress_daily
+		WHERE user_id = $1 AND day = (now() AT TIME ZONE 'UTC')::date
+	`, uuid.MustParse(user.ID)).Scan(&lessons, &seconds, &xp, &bestWPM); err != nil {
+		t.Fatalf("read today: %v", err)
+	}
+	if lessons != 3 || seconds != 110 || xp != 40 || bestWPM != 50 {
+		t.Fatalf("today's rollup = lessons %d, seconds %d, xp %d, best %d", lessons, seconds, xp, bestWPM)
+	}
+
+	// Backfill is history, not activity: importing levels and totals must not
+	// put anything on today's board.
+	other := h.registerAndVerify(t, "rollup-import@example.com", password)
+	otherToken := h.login(t, other.Email, password)
+	imported := h.request(t, http.MethodPut, "/v1/progress", map[string]any{
+		"levels": []map[string]any{
+			{"key": "c1l1", "stars": 2, "best_wpm": 0},
+			{"key": "c1l2", "stars": 1, "best_wpm": 0},
+		},
+		"totals": map[string]any{"lessons": 5, "seconds": 200, "best_wpm": 45},
+	}, otherToken.AccessToken)
+	if imported.status != http.StatusNoContent {
+		t.Fatalf("import = %d: %s", imported.status, imported.body)
+	}
+	var rows int
+	if err := h.pool.QueryRow(t.Context(), `SELECT count(*) FROM progress_daily WHERE user_id = $1`, uuid.MustParse(other.ID)).Scan(&rows); err != nil {
+		t.Fatalf("count imported daily rows: %v", err)
+	}
+	if rows != 0 {
+		t.Fatalf("import wrote %d daily rows", rows)
 	}
 }
 

@@ -29,7 +29,7 @@ go -C tests test ./int/user/... -count=1
 ## How integration tests stay safe
 
 - They build the real router, real services, and a real store against PostgreSQL. The database is not mocked.
-- They create the database, apply migrations, and truncate `users`, `sessions`, `one_time_tokens`, `audit_events`, `outbox_events`, and `progress_levels` before each run. Roles and permissions seeded by migration survive.
+- They create the database, apply migrations, and truncate `users`, `sessions`, `one_time_tokens`, `audit_events`, `outbox_events`, `progress_levels`, `progress_totals`, and `progress_daily` before each run. Roles and permissions seeded by migration survive.
 - `DATABASE_URL` is ignored on purpose, so a development database cannot be truncated by accident. Set `TEST_DATABASE_URL` to choose another scratch database; its name must end in `_test`.
 - Email is never sent. The test reads the outbox payload directly to get verification and reset tokens.
 
@@ -59,6 +59,7 @@ go -C tests test ./int/user/... -count=1
 - Cognito sign-in over HTTP: first sign-in creates the account and a working session plus refresh cookie, later sign-ins reuse it, a suspended account is refused, a local account with the same email is not taken over, linking reaches the same account, and the routes answer `cognito_disabled` without a pool.
 - Progress over HTTP: empty read, recording a level, a replayed completion not double-counting, maxima and seconds accumulating, rejected level keys, signed-out `401`, and one account never seeing another's levels.
 - Progress backfill: local clears imported in one request, duplicate keys keeping the best stars, a repeat import leaving clears alone, a completion after import still counting, carried lessons/seconds/best WPM exact on a fresh device, totals-only imports, and out-of-range levels and totals rejected.
+- Daily rollup: two real completions adding lessons/seconds/XP to one UTC-day row, a replayed completion adding nothing, best WPM on the day limited to genuine clears, and an import writing no daily rows.
 - Retention against real rows: expired tokens and sessions deleted; live and revoked-but-unexpired sessions kept; delivered outbox rows past the window deleted; a backlog larger than one batch fully drained.
 
 ## Load

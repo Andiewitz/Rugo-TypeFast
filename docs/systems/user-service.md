@@ -213,6 +213,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 | `outbox_events` | queued email with retry state |
 | `progress_levels` | one row per account and level: best stars and WPM, clears, seconds, last completion id, first clear, update time |
 | `progress_totals` | one row per account: lessons and seconds the level rows cannot explain, plus the best WPM seen by a device |
+| `progress_daily` | one row per account and UTC day: lessons, seconds, first-clear XP, and best WPM for real completions |
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
@@ -242,12 +243,12 @@ The browser is authoritative for progress: it can be offline, and it must never 
 
 `level_key` is `c<chapter>l<level>` (for example `c1l3`), checked against the course bounds. Stars, WPM, and seconds are range-checked before they reach storage; a bad body is `400 invalid_request`.
 
-- **One row, one write.** `progress_levels` has the primary key `(user_id, level_key)`, so recording a level is a single `INSERT … ON CONFLICT` with no outbox or audit row. This is the hottest write in the app, and it stays cheap: no secondary index, no history table.
-- **Retries are safe.** The client sends a `completion_id` with each clear. A repeated request keeps the stars and WPM maxima but does not add to `clears` or `seconds`, so a dropped response cannot double-count a lesson.
+- **One transaction, two writes.** Recording a clear locks the level row, upserts `progress_levels`, and adds the same clear to `progress_daily` for the server's UTC day. The level row stays the account's all-time total; the daily row is the by-day slice weekly boards and profile activity read. Both are keyed upserts with no outbox or audit row, so the hot path stays two statements in one transaction rather than a write fan-out.
+- **Retries are safe.** The client sends a `completion_id` with each clear. A repeated request keeps the stars and WPM maxima but adds nothing to `clears`, `seconds`, or the daily rollup, so a dropped response cannot double-count a lesson.
 - **Replays count.** `clears` and `seconds` accumulate, and the summary uses the sum, so XP (20 per level) and lesson totals match the client even when a level is replayed.
 - **Signing in backfills.** A device that cleared levels while signed out uploads them with `PUT /v1/progress` instead of losing them. That statement inserts missing rows and only raises existing stars and WPM — it never touches `clears` or `seconds`, so re-importing (or importing from two devices at once) cannot double-count. Backfilled rows have `last_completion_id = NULL`, and per-level time stays 0 because the browser only stores totals.
 - **Totals the rows cannot hold are carried.** The browser knows how many lessons a device played and how long it spent, but not how a replay split across levels. Import therefore writes the residual, `totals.lessons - SUM(clears)` and `totals.seconds - SUM(seconds)`, to `progress_totals`, keeping the larger residual it already had. The summary adds those extras and takes the larger `best_wpm`, so a second device shows the same lessons and seconds as the device that imported. A later completion still adds to the sums on top of the carry. Only the per-level split stays approximate.
-- **The device merges, it does not replace.** On sign-in the client fetches the snapshot and keeps the larger of the two sides per level, for XP, best WPM, lessons, and seconds. A level present on the server stops counting as unearned. Daily totals and the streak stay local because the table stores levels, not activity days.
+- **The device merges, it does not replace.** On sign-in the client fetches the snapshot and keeps the larger of the two sides per level, for XP, best WPM, lessons, and seconds. A level present on the server stops counting as unearned. The client's daily totals and streak stay local. `progress_daily` only records completions made while signed in and never imports, so it starts at zero for an existing account and can differ from the browser's pre-sign-in history.
 
 ### Splitting progress into its own database
 
@@ -255,9 +256,9 @@ Both tables are built to leave:
 
 - No foreign keys, joins, or cascade to `users`, `sessions`, or roles. `user_id` is an opaque uuid the owning service reads from the access token, so copying the rows to another database keeps them valid.
 - All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly.
-- Moving out means pointing a second `postgres.Store` at the new database, copying `progress_levels` and `progress_totals`, and giving the store its own migration path. Until then, one database keeps the bill at one instance, and progress writes cannot pile up inside the identity tables' transactions.
+- Moving out means pointing a second `postgres.Store` at the new database, copying `progress_levels`, `progress_totals`, and `progress_daily`, and giving the store its own migration path. Until then, one database keeps the bill at one instance, and progress writes cannot pile up inside the identity tables' transactions.
 
-Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals.
+Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup.
 
 ## Email
 
