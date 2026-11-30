@@ -9,7 +9,7 @@ import { LessonLaunch, type LaunchPoint } from '../components/LessonLaunch'
 import { InfoPage } from './InfoPage'
 import { PracticePage } from './PracticePage'
 import { SettingsPage } from './SettingsPage'
-import { lessons, readProgress, todayKey, type Page } from '../progress'
+import { PROGRESS_STORAGE_KEY, lessons, readProgress, todayKey, type Page } from '../progress'
 import { useSound } from '../sound/SoundProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { recordBestStars, starsFor } from '../components/lesson/stars'
@@ -17,6 +17,7 @@ import { ROUNDS_PER_LEVEL } from '../components/lesson/rounds'
 import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
 import { levelKey, mergeServerProgress, progressToImport } from '../progressMerge'
+import { applyAccountSwitch } from '../progressAccounts'
 import { fetchServerProgress, importServerProgress, sendCompletion } from '../progressSync'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
@@ -36,7 +37,7 @@ function pressedOrigin(): LaunchPoint {
 
 export function LearnPage() {
   const { play } = useSound()
-  const { status: authStatus, accessToken, openAuthPrompt } = useAuth()
+  const { status: authStatus, accessToken, user, openAuthPrompt } = useAuth()
   const reduceMotion = useReducedMotion()
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [page, setPage] = useState<Page>('Learn')
@@ -50,21 +51,29 @@ export function LearnPage() {
 
   useEffect(() => { progressRef.current = progress }, [progress])
 
-  useEffect(() => { try { localStorage.setItem('rugo-progress', JSON.stringify(progress)); setStorageUnavailable(false) } catch { setStorageUnavailable(true) } }, [progress])
+  useEffect(() => { try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress)); setStorageUnavailable(false) } catch { setStorageUnavailable(true) } }, [progress])
   useEffect(() => {
     const refresh = () => setProgress(old => resetDailyTotals(old, todayKey()))
     const timer = window.setInterval(refresh, 60_000)
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  // Signing in pulls the account's saved levels, uploads anything this device
-  // cleared before it was signed in, and folds the result in. Local progress
-  // is never lowered, because it can hold unsynced clears.
+  // Signing in switches the device to that account's own progress, pulls the
+  // account's saved levels, uploads anything that account cleared on this
+  // device, and folds the result in. Anonymous progress is adopted by the
+  // first account that signs in; once a blob has an owner, a different
+  // account starts from its own saved copy instead of importing the outgoing
+  // account's clears. Merging still never lowers the signed-in account's copy.
   useEffect(() => {
-    if (authStatus !== 'signed-in' || !accessToken) return
+    if (authStatus !== 'signed-in' || !accessToken || !user) return
+    const account = applyAccountSwitch(user.id, progressRef.current)
+    progressRef.current = account.progress
+    setProgress(account.progress)
     let active = true
     fetchServerProgress(accessToken).then(server => {
       if (!active || !server) return
+      // Read the ref, not the snapshot taken before the fetch: a clear made
+      // while the request was in flight must still be in the import payload.
       const local = progressRef.current
       setProgress(old => mergeServerProgress(old, server))
       const totals = { lessons: local.lessons, seconds: Math.round(local.seconds), best_wpm: Math.round(local.bestWpm) }
@@ -73,7 +82,7 @@ export function LearnPage() {
       }
     })
     return () => { active = false }
-  }, [authStatus, accessToken])
+  }, [authStatus, accessToken, user])
   useEffect(() => {
     if (!launch) return
     const timer = window.setTimeout(() => setLaunch(null), 1000)
