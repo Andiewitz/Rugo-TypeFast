@@ -41,11 +41,13 @@ Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navi
 
 `LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` -> `LessonLoading` -> `Lesson` -> `finish`, and `finish` is the only writer of scored progress: it raises the completed count, keeps the best stars, awards the 20 XP first-clear bonus, updates best WPM, and records today's totals and streak date.
 
-Progress is read once through `readProgress`, which migrates older stored shapes (`courseProgress.ts`) and sanitises star arrays before use.
+Progress is read once through `readProgress`, which reads the active blob (`rugo-progress`), migrates older stored shapes (`courseProgress.ts`), and sanitises star arrays before use.
 
 ## Storage
 
 Local storage under `rugo-progress` stays the source of truth: completed levels, stars, XP, best WPM, activity dates, and daily totals. A failed write surfaces the "Progress could not be saved" notice. Daily totals reset when the calendar day changes, checked by a one-minute timer and on `visibilitychange`.
+
+A device holds one blob but can remember whose it is. `rugo-progress-owner` names the account that owns the active blob, and `rugo-progress:account:<user id>` stashes the other account's copy (`progressAccounts.ts`). Anonymous progress is adopted by the first account that signs in. Signing into a different account stashes the outgoing blob under its owner and starts from that account's own stash, so a shared device never uploads one account's clears to another; the stash is deleted once restored.
 
 Signed-in accounts also get a server copy. `finish` posts one completion (`progressSync.ts`) with a `completion_id`, and signing in fetches `/v1/progress` and folds it in with `mergeServerProgress` (`progressMerge.ts`). The merge only raises values: a device can hold clears the server has not seen, so totals take the larger side.
 
