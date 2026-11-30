@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
-import { AnimatedNumber } from '../motion/AnimatedNumber'
+import { ProfileStats } from '../components/ProfileStats'
 import { EASE } from '../motion/tokens'
 import type { Progress } from '../progress'
 import { fetchOwnProfile, saveOwnProfile, type OwnProfile, type ProfileChanges } from '../profileApi'
@@ -52,6 +52,7 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
   const [notice, setNotice] = useState<string | null>(null)
   const [shareNotice, setShareNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const shareLink = profile && profile.visibility === 'public' ? publicProfileURL(profile.handle, window.location.origin) : null
 
   useEffect(() => {
     if (!signedIn || !accessToken) {
@@ -155,7 +156,6 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
     { label: 'BEST WPM', value: progress.bestWpm },
   ]
   const initial = (profile?.display_name || 'Y').trim().charAt(0).toUpperCase() || 'Y'
-  const shareLink = profile && profile.visibility === 'public' ? publicProfileURL(profile.handle, window.location.origin) : null
 
   return <main className="activity">
     <motion.section className="activity-card profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
@@ -173,19 +173,7 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
 
       {loadError && <p className="profile-error" role="alert">{loadError}</p>}
 
-      <div className="profile-stat-grid">
-        {stats.map(stat => <div className="profile-stat" key={stat.label}>
-          <strong><AnimatedNumber value={stat.value}/></strong>
-          <span>{stat.label}</span>
-        </div>)}
-      </div>
-
-      {profile && <div className="profile-week">
-        <span>This week</span>
-        <strong><AnimatedNumber value={profile.stats.week.lessons}/> lessons</strong>
-        <strong><AnimatedNumber value={profile.stats.week.xp}/> XP</strong>
-        <strong><AnimatedNumber value={profile.stats.week.best_wpm}/> best WPM</strong>
-      </div>}
+      <ProfileStats stats={stats} week={profile?.stats.week}/>
 
       {profile && <section className="profile-share" aria-labelledby="profile-share-title">
         <h2 id="profile-share-title">Share profile</h2>

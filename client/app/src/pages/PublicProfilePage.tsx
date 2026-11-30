@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { Mascot } from '../components/Mascot'
-import { AnimatedNumber } from '../motion/AnimatedNumber'
+import { ProfileStats } from '../components/ProfileStats'
 import { EASE } from '../motion/tokens'
 import { fetchPublicProfile, type PublicProfile } from '../profileApi'
 import { publicProfilePath } from '../publicProfile'
@@ -40,7 +40,6 @@ export function PublicProfilePage({ handle }: { handle: string }) {
         <Mascot small/>
         <span>Rugo</span>
       </a>
-      <a className="public-profile-home" href="/">Practice typing</a>
     </header>
 
     <motion.section className="activity-card profile-card public-profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
@@ -72,24 +71,12 @@ export function PublicProfilePage({ handle }: { handle: string }) {
           </div>
         </header>
 
-        <div className="profile-stat-grid">
-          {[
-            { label: 'LEVELS', value: view.profile.stats.levels_cleared },
-            { label: 'TOTAL XP', value: view.profile.stats.xp },
-            { label: 'LESSONS', value: view.profile.stats.lessons },
-            { label: 'BEST WPM', value: view.profile.stats.best_wpm },
-          ].map(stat => <div className="profile-stat" key={stat.label}>
-            <strong><AnimatedNumber value={stat.value}/></strong>
-            <span>{stat.label}</span>
-          </div>)}
-        </div>
-
-        <div className="profile-week">
-          <span>This week</span>
-          <strong><AnimatedNumber value={view.profile.stats.week.lessons}/> lessons</strong>
-          <strong><AnimatedNumber value={view.profile.stats.week.xp}/> XP</strong>
-          <strong><AnimatedNumber value={view.profile.stats.week.best_wpm}/> best WPM</strong>
-        </div>
+        <ProfileStats stats={[
+          { label: 'LEVELS', value: view.profile.stats.levels_cleared },
+          { label: 'TOTAL XP', value: view.profile.stats.xp },
+          { label: 'LESSONS', value: view.profile.stats.lessons },
+          { label: 'BEST WPM', value: view.profile.stats.best_wpm },
+        ]} week={view.profile.stats.week}/>
 
         <footer className="public-profile-footer">
           <p>Want a profile of your own? Practice typing with Rugo.</p>

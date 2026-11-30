@@ -1,8 +1,6 @@
 .public-profile{min-height:100vh;padding:28px 20px 56px;background:#f4f2ff}
-.public-profile-top{max-width:720px;margin:0 auto 18px;display:flex;align-items:center;justify-content:space-between;gap:16px}
-.public-profile-brand{display:flex;align-items:center;gap:10px;color:#c4510a;font:700 30px/1 Fredoka,sans-serif;text-decoration:none}
-.public-profile-home{padding:10px 14px;border:2px solid #dcd8f2;border-radius:12px;background:#fff;color:#4a2fd1;text-decoration:none;font-size:13px;font-weight:800}
-.public-profile-home:hover{background:#ede9ff}
+.public-profile-top{max-width:720px;margin:0 auto 18px}
+.public-profile-brand{display:inline-flex;align-items:center;gap:10px;color:#c4510a;font:700 30px/1 Fredoka,sans-serif;text-decoration:none}
 .public-profile-card{width:100%;max-width:720px;min-height:240px;margin:0 auto}
 .public-profile-card>.profile-loading{margin:auto!important}
 .public-profile-empty{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:240px}
