@@ -15,3 +15,26 @@
 @media (max-width: 600px) { .chapter-levels .level, .chapter-levels .current-level { left: clamp(-35px, var(--node-offset), 35px); } }
 .chapter-levels .level-circle.available { background: #6c4dff; border-bottom: 7px solid #4a2fd1; color: white; }
 .chapter-section .unit.next strong { background: #c5bfdf; color: #251e3c; }
+
+/* Level node details: halo, check draw, cleared burst, locked wiggle, stars. */
+.level-node-stack { display: grid; place-items: center; gap: 6px; position: relative; }
+.level-node-stack > span:not(.level-burst):not(.level-halo) { font-size: 14px; font-weight: 800; color: #5e5a80; text-align: center; }
+.level-halo { position: absolute; top: -8px; left: 50%; width: 88px; height: 88px; margin-left: -44px; border-radius: 50%; border: 3px solid rgba(108, 77, 255, .45); animation: level-halo 2.4s ease-in-out infinite; pointer-events: none; }
+@keyframes level-halo { 0%, 100% { transform: scale(1); opacity: .7; } 50% { transform: scale(1.12); opacity: .15; } }
+.level-burst { position: absolute; top: -8px; left: 50%; width: 88px; height: 88px; margin-left: -44px; border-radius: 50%; border: 4px solid #3ddc97; pointer-events: none; }
+.level-circle.complete .level-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: level-check-draw .34s cubic-bezier(.23, 1, .32, 1) .1s forwards; }
+@keyframes level-check-draw { to { stroke-dashoffset: 0; } }
+.level-node-stack.is-nudging { animation: node-nudge .3s ease; }
+@keyframes node-nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 60% { transform: translateX(5px); } 85% { transform: translateX(-2px); } }
+.start-bob { display: block; animation: start-bob 2.2s ease-in-out infinite; }
+@keyframes start-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.path-stars .earned { color: #d89400; } .path-stars .empty { color: #bdb7e0; }
+.chapter-section .unit.unit-just-unlocked { position: relative; overflow: hidden; }
+.chapter-section .unit.unit-just-unlocked::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .38) 45%, transparent 70%); transform: translateX(-120%); animation: unit-sweep .9s ease-out .25s; pointer-events: none; }
+@keyframes unit-sweep { to { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) {
+  .level-halo, .start-bob { animation: none; }
+  .level-node-stack.is-nudging { animation: none; }
+  .chapter-section .unit.unit-just-unlocked::after { animation: none; display: none; }
+  .level-circle.complete .level-check path { stroke-dashoffset: 0; animation: none; }
+}

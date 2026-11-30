@@ -25,7 +25,7 @@
 .lesson-typing-input { position: absolute; inset: 55px 20px 20px; z-index: 2; width: calc(100% - 40px); height: calc(100% - 75px); resize: none; opacity: .01; border: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; cursor: text; }
 .lesson-typing-input:focus-visible { outline: none; }
 .lesson-paused { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border-radius: 24px; background: rgba(244,242,255,.96); font: 600 24px Fredoka,sans-serif; }
-.lesson-paused button { padding: 10px 18px; border: 0; border-radius: 12px; background: #6c4dff; color: white; font: 600 15px Fredoka,sans-serif; }
+.lesson-paused button { padding: 10px 18px; border: 0; border-radius: 12px; background: #c4510a; color: white; font: 600 15px Fredoka,sans-serif; }
 .lesson-complete-message { position: absolute; z-index: 3; bottom: 18px; right: 30px; margin: 0; color: #0b7a4f; font-size: 14px; font-weight: 800; }
 .typing-keyboard { margin: 24px auto 0; text-align: center; }
 .finger-hint { display: inline-block; padding: 8px 16px; color: #1f1a3d; background: #fff2c8; border: 2px solid #ffc93c; border-radius: 15px; font-size: 13px; font-weight: 800; }
@@ -36,7 +36,7 @@
 .keyboard-space { width: min(40%, 320px); margin: 5px auto 0; color: #6b668e; font-size: 11px; letter-spacing: .08em; }
 .lesson-actions { display: flex; justify-content: space-between; gap: 16px; padding: 18px max(24px, calc((100% - 1200px)/2)); background: #fff; border-top: 2px solid #e3dffb; }
 .lesson-pause-button, .lesson-finish-button { min-height: 46px; padding: 0 24px; border: 2px solid #e3dffb; border-bottom-width: 4px; border-radius: 14px; background: #fff; color: #5e5a80; font: 600 15px Fredoka,sans-serif; text-transform: uppercase; letter-spacing: .04em; }
-.lesson-finish-button { min-width: 190px; border-color: #4a2fd1; background: #6c4dff; color: #fff; }.lesson-finish-button:disabled, .lesson-pause-button:disabled { opacity: .5; cursor: not-allowed; }
+.lesson-finish-button { min-width: 190px; border-color: #9c3d05; background: #c4510a; color: #fff; }.lesson-finish-button:disabled, .lesson-pause-button:disabled { opacity: .5; cursor: not-allowed; }
 .screen-reader-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lesson-result-shell { max-width: 800px; min-height: 100vh; margin: 0 auto; padding: clamp(28px, 8vh, 80px) 32px; }
 @media (max-width: 900px) { .lesson-dashboard { align-items: flex-start; flex-direction: column; gap: 16px; }.lesson-stats { width: 100%; }.lesson-stat { flex: 1; width: auto; }.lesson-coach .mascot { width: 100px; height: 100px; }.lesson-exercise { min-height: 280px; } }
@@ -75,3 +75,53 @@
   .lesson-goals { justify-content: flex-start; text-align: left; }
 }
 .lesson-insert-tab { display: block; margin: 12px auto 0; padding: 9px 16px; border: 2px solid #dcd8f2; border-radius: 12px; background: white; color: #4a2fd1; font-weight: 800; }
+
+/* Typing feedback: only the newest printable character animates. */
+.char-pop { display: inline-block; animation: char-pop 130ms cubic-bezier(.23, 1, .32, 1); }
+@keyframes char-pop { from { transform: scale(1.45) translateY(-2px); } to { transform: scale(1) translateY(0); } }
+.lesson-text .just-mistyped { animation: mistype-pulse 260ms ease-out; }
+@keyframes mistype-pulse { 0% { background: #ffb3ba; } 100% { background: #ffd9dc; } }
+.lesson-text .typing-cursor { animation: cursor-blink 1s steps(1, end) infinite; box-shadow: 0 0 0 2px rgba(108, 77, 255, .18); }
+@keyframes cursor-blink { 0%, 55% { background: #6c4dff; } 56%, 100% { background: #b7a9ff; } }
+
+/* Progress bar milestones. */
+.lesson-progress { position: relative; }
+.progress-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(31, 26, 61, .12); }
+.progress-tick:first-of-type { margin-left: -2px; }
+.progress-sweep { position: absolute; inset: 0 50% 0 0; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .7), transparent); opacity: 0; pointer-events: none; }
+.lesson-progress.is-complete .progress-sweep { animation: lesson-sweep .6s ease-out; }
+@keyframes lesson-sweep { 0% { opacity: 1; transform: translateX(-100%); } 100% { opacity: 0; transform: translateX(220%); } }
+
+/* Combo pill and lesson coach details. */
+.lesson-combo { display: inline-flex; align-items: center; gap: 4px; transform-origin: center; }
+.combo-value { display: inline-block; min-width: 1ch; }
+.combo-flame { display: inline-block; animation: combo-flame 1.4s ease-in-out infinite; transform-origin: center; }
+.lesson-combo.combo-hot .combo-flame { animation-duration: .55s; }
+@keyframes combo-flame { 0%, 100% { transform: scale(1) rotate(-3deg); } 50% { transform: scale(1.18) rotate(3deg); } }
+.lesson-pb { position: fixed; top: 14px; left: 0; right: 0; z-index: 20; width: max-content; margin: 0 auto; padding: 7px 14px; border-radius: 999px; background: #fff2c8; border: 2px solid #ffc93c; color: #6a4400; font-size: 13px; font-weight: 800; }
+
+/* Paused overlay springs in over a blurred exercise. */
+.lesson-paused { backdrop-filter: blur(4px); animation: none; }
+.lesson-paused-card { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 34px; border-radius: 20px; background: #fff; border: 2px solid #e3dffb; border-bottom-width: 5px; box-shadow: 0 20px 40px rgba(31, 26, 61, .12); }
+
+/* The "keep typing" nudge only shows when the field loses focus. */
+.lesson-focus-hint { position: absolute; right: 18px; bottom: 14px; z-index: 2; margin: 0; padding: 6px 12px; border-radius: 10px; background: #ede9ff; border: 2px solid #c9c0f6; color: #3b2a8c; font-size: 12px; font-weight: 800; pointer-events: none; }
+
+/* The keyboard guide answers every key with a physical press. */
+.keyboard-key, .keyboard-space { transition: background-color .12s ease, border-color .12s ease, color .12s ease, transform .1s ease, box-shadow .12s ease; }
+.keyboard-key.active-key, .keyboard-space.active-key { transform: translateY(2px); box-shadow: 0 0 0 4px rgba(108, 77, 255, .18); }
+.finger-hint.is-error { background: #ffe4e6; border-color: #ff8a8a; color: #a33039; }
+.lesson-insert-tab { animation: insert-tab-pulse 1.6s ease-in-out infinite; }
+@keyframes insert-tab-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(108, 77, 255, .25); } 50% { box-shadow: 0 0 0 6px rgba(108, 77, 255, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .char-pop { animation: none; }
+  .lesson-text .just-mistyped { animation: none; }
+  .lesson-text .typing-cursor { animation: none; }
+  .lesson-progress.is-complete .lesson-sweep,
+  .lesson-progress.is-complete .progress-sweep { animation: none; }
+  .combo-flame { animation: none; }
+  .lesson-insert-tab { animation: none; }
+  .keyboard-key, .keyboard-space { transition: none; }
+  .keyboard-key.active-key, .keyboard-space.active-key { transform: none; }
+}

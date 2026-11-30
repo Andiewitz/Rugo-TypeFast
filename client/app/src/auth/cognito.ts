@@ -61,6 +61,19 @@ export async function resendConfirmationCode(email: string): Promise<void> {
   await cognitoRequest('ResendConfirmationCode', { ClientId: cognitoClientID, Username: email })
 }
 
+export async function forgotPassword(email: string): Promise<void> {
+  await cognitoRequest('ForgotPassword', { ClientId: cognitoClientID, Username: email })
+}
+
+export async function confirmForgotPassword(email: string, code: string, password: string): Promise<void> {
+  await cognitoRequest('ConfirmForgotPassword', {
+    ClientId: cognitoClientID,
+    Username: email,
+    ConfirmationCode: code.trim(),
+    Password: password,
+  })
+}
+
 export async function signIn(email: string, password: string): Promise<string> {
   const result = await cognitoRequest<{ AuthenticationResult?: { IdToken?: string } }>('InitiateAuth', {
     AuthFlow: 'USER_PASSWORD_AUTH',

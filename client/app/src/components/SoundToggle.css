@@ -11,3 +11,13 @@
 .result-sound { position:absolute; top:16px; right:20px; z-index:2; }
 .result-screen { position:relative; }
 
+
+/* Live equalizer: the bars only move while sound is on. */
+.sound-bars { display:flex; align-items:flex-end; gap:2px; height:14px; }
+.sound-bars i { width:3px; height:100%; border-radius:2px; background:currentColor; opacity:.35; transform:scaleY(.35); transform-origin:bottom; transition:transform 180ms ease, opacity 180ms ease; }
+.sound-bars.is-playing i { opacity:1; animation:sound-bar 900ms ease-in-out infinite; }
+.sound-bars.is-playing i:nth-child(2) { animation-delay:150ms; }
+.sound-bars.is-playing i:nth-child(3) { animation-delay:300ms; }
+.sound-toggle-compact .sound-bars { display:none; }
+@keyframes sound-bar { 0%,100% { transform:scaleY(.35); } 50% { transform:scaleY(1); } }
+@media (prefers-reduced-motion:reduce) { .sound-bars.is-playing i { animation:none; transform:scaleY(.7); } }

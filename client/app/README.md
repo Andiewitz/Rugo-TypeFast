@@ -22,7 +22,8 @@ The product version comes from the root `package.json`, is injected at build tim
 - `src/pages/` - page-level orchestration
 - `src/components/` - reusable interface elements
 - `src/auth/` - Cognito sign-in, the session exchange, and the auth context
-- `motion` drives the micro-interactions (page entrances, hover lifts, menu springs); `MotionConfig` turns them off when the reader prefers reduced motion
+- `src/motion/` - shared timing (`tokens.ts`: durations, one easing curve, three springs) and `AnimatedNumber`
+- `motion` drives the micro-interactions: page swaps, the gliding navigation pill, spring level nodes, per-keystroke typing feedback, counted-up stats, the results choreography, and auth step transitions. `MotionConfig` turns transforms off when the reader prefers reduced motion, and CSS-only effects carry their own media query
 - `src/curriculum.ts` - chapters, levels, and authored lesson content
 - `src/courseProgress.ts`, `src/progress.ts`, `src/dailyProgress.ts` - progress, scoring, and streaks in local storage
 - `src/sound/` - Howler.js cues

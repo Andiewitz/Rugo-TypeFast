@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
+  confirmForgotPassword as cognitoConfirmForgotPassword,
   confirmSignUp as cognitoConfirmSignUp,
   createSession,
+  forgotPassword as cognitoForgotPassword,
   readIdentity,
   resendConfirmationCode,
   signIn as cognitoSignIn,
@@ -31,6 +33,8 @@ type AuthContextValue = {
   signUp: (email: string, password: string) => Promise<void>
   confirmSignUp: (email: string, code: string, password: string) => Promise<void>
   resendCode: (email: string) => Promise<void>
+  requestPasswordReset: (email: string) => Promise<void>
+  resetPassword: (email: string, code: string, password: string) => Promise<void>
   signOut: () => void
 }
 
@@ -95,6 +99,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await resendConfirmationCode(email)
   }, [])
 
+  const requestPasswordReset = useCallback(async (email: string) => {
+    await cognitoForgotPassword(email)
+  }, [])
+
+  // A reset does not return tokens, so sign in with the new password right
+  // away instead of sending the user back to an empty form.
+  const resetPassword = useCallback(
+    async (email: string, code: string, password: string) => {
+      await cognitoConfirmForgotPassword(email, code, password)
+      await establish(await cognitoSignIn(email, password))
+    },
+    [establish],
+  )
+
   const signOut = useCallback(() => {
     storeToken(null)
     setUser(null)
@@ -138,9 +156,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       confirmSignUp,
       resendCode,
+      requestPasswordReset,
+      resetPassword,
       signOut,
     }),
-    [status, user, accessToken, prompt, openAuthPrompt, closeAuthPrompt, signIn, signUp, confirmSignUp, resendCode, signOut],
+    [status, user, accessToken, prompt, openAuthPrompt, closeAuthPrompt, signIn, signUp, confirmSignUp, resendCode, requestPasswordReset, resetPassword, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
