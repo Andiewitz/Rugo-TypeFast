@@ -1,0 +1,82 @@
+.launch {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 18% 12%, #4a2fd1 0%, #6c4dff 42%, #3a1f9c 100%),
+    #4a2fd1;
+  overflow: hidden;
+  /* Keep the oversized rings from widening the document while it is open. */
+  contain: paint;
+}
+.launch::after {
+  content: '';
+  position: absolute;
+  right: -18%;
+  bottom: -28%;
+  width: 62vmax;
+  height: 62vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(196, 81, 10, .55), rgba(196, 81, 10, 0) 62%);
+  pointer-events: none;
+}
+.launch-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 760px;
+  text-align: center;
+}
+.launch-eyebrow {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, .78);
+}
+.launch-content h1 {
+  margin: 0;
+  font: 600 clamp(34px, 6vw, 66px)/1.05 Fredoka, sans-serif;
+  letter-spacing: -.01em;
+}
+.launch-detail {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, .82);
+}
+.launch-bar {
+  width: min(280px, 56vw);
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb070, #ff8a3d);
+  transform-origin: left center;
+}
+.launch-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .18);
+  pointer-events: none;
+  animation: launch-ring 2.4s ease-out infinite;
+}
+.launch-ring-one { width: 44vmax; height: 44vmax; margin: -22vmax 0 0 -22vmax; animation-delay: .1s; }
+.launch-ring-two { width: 66vmax; height: 66vmax; margin: -33vmax 0 0 -33vmax; animation-delay: .5s; }
+@keyframes launch-ring {
+  0% { opacity: 0; transform: scale(.82); }
+  30% { opacity: .9; }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch-ring { animation: none; opacity: .25; }
+}
