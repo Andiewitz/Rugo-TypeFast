@@ -4,7 +4,7 @@
 - Package: `@kit/app`
 - Runtime: browser
 - Stack: React 19, Vite, TypeScript
-- Responsibility: the typing course interface, local progress, and sound
+- Responsibility: the typing course interface, local progress, public profile settings, and sound
 
 ## Rendering flow
 
@@ -18,8 +18,9 @@ App (MotionConfig)
         ├── Sidebar            navigation, sound toggle, layout label
         ├── LearningPath       the 65-level path          (page = Learn)
         ├── PracticePage       warm-up exercise           (page = Practice)
+        ├── ProfilePage        stats and public settings  (page = Profile)
         ├── SettingsPage       build version              (page = Settings)
-        ├── InfoPage           Leagues, Quests, Profile   (other pages)
+        ├── InfoPage           Leagues, Quests            (other pages)
         ├── ProgressPanel      XP, streak, daily goals
         └── AuthDialogHost     shared sign-in dialog
 ```
@@ -32,7 +33,7 @@ App (MotionConfig)
 | `Practice` | `PracticePage` | Home-row warm-up |
 | `Leagues` | `InfoPage` | League placeholder until a leaderboard exists |
 | `Quests` | `InfoPage` | Today's lessons, best speed, daily goals |
-| `Profile` | `InfoPage` | Totals, best speed, archived course history |
+| `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, archived course history |
 | `Settings` | `SettingsPage` | Build version |
 
 Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navigation.
@@ -50,6 +51,12 @@ Local storage under `rugo-progress` stays the source of truth: completed levels,
 Signed-in accounts also get a server copy. `finish` posts one completion (`progressSync.ts`) with a `completion_id`, and signing in fetches `/v1/progress` and folds it in with `mergeServerProgress` (`progressMerge.ts`). The merge only raises values: a device can hold clears the server has not seen, so totals take the larger side.
 
 Signing in also uploads those local-only clears: `progressToImport` lists levels the account lacks or has with fewer stars, and `PUT /v1/progress` stores them together with the device's `lessons`, `seconds`, and `best_wpm` in one request. The server carries the lessons and seconds its level rows cannot explain, so a second device shows the same totals as the device that imported instead of only its cleared-level count. Activity dates and today's totals stay local.
+
+## Profile
+
+`ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. A profile opened during sign-in also refreshes when the local-to-server backfill settles, so its stats do not keep the snapshot fetched before the import landed.
+
+A signed-out visitor sees this device's totals and a sign-in prompt instead of the form. If the API is unreachable, the page keeps showing local stats and an inline error rather than an empty page. The profile page never shows the account email. Archived course history, which has no server copy, stays on this page.
 
 ## Lesson internals
 

@@ -1,0 +1,70 @@
+import { apiBaseURL } from './auth/config'
+
+export type ProfileWeekStats = {
+  lessons: number
+  xp: number
+  best_wpm: number
+}
+
+export type ProfileStats = {
+  levels_cleared: number
+  stars: number
+  xp: number
+  lessons: number
+  best_wpm: number
+  week: ProfileWeekStats
+}
+
+export type OwnProfile = {
+  handle: string
+  display_name: string
+  avatar_url: string
+  visibility: 'public' | 'private'
+  show_on_leaderboard: boolean
+  stats: ProfileStats
+  created_at: string
+  updated_at: string
+}
+
+export type ProfileChanges = {
+  handle: string
+  display_name: string
+  avatar_url: string
+  visibility: 'public' | 'private'
+  show_on_leaderboard: boolean
+}
+
+type Problem = { code?: string; detail?: string }
+
+/** Read the signed-in account's profile. A signed-out or offline request is silent. */
+export async function fetchOwnProfile(accessToken: string): Promise<OwnProfile | null> {
+  try {
+    const response = await fetch(`${apiBaseURL}/v1/profile`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+    if (!response.ok) return null
+    return await response.json() as OwnProfile
+  } catch {
+    return null
+  }
+}
+
+/** Save a profile and return the server's fresh copy, or a message for the form. */
+export async function saveOwnProfile(accessToken: string, changes: ProfileChanges): Promise<{ profile: OwnProfile } | { error: string }> {
+  try {
+    const response = await fetch(`${apiBaseURL}/v1/profile`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(changes),
+    })
+    if (!response.ok) {
+      const problem = await response.json().catch((): Problem => ({})) as Problem
+      if (response.status === 401) return { error: 'Your session expired. Sign in again.' }
+      if (problem.code === 'handle_taken') return { error: 'That handle is already taken.' }
+      return { error: problem.detail || 'Could not save your profile. Try again.' }
+    }
+    return { profile: await response.json() as OwnProfile }
+  } catch {
+    return { error: 'Could not reach the server. Try again.' }
+  }
+}

@@ -32,6 +32,7 @@ import (
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/mailer"
 	"typefast/services/user/internal/observability"
+	"typefast/services/user/internal/profile"
 	"typefast/services/user/internal/progress"
 	"typefast/services/user/internal/recovery"
 	"typefast/services/user/internal/register"
@@ -198,7 +199,7 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		pool.Close()
 		t.Fatalf("database unavailable: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `TRUNCATE TABLE users, sessions, one_time_tokens, audit_events, outbox_events, progress_levels, progress_totals, progress_daily RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE TABLE users, profiles, sessions, one_time_tokens, audit_events, outbox_events, progress_levels, progress_totals, progress_daily RESTART IDENTITY CASCADE`); err != nil {
 		pool.Close()
 		t.Fatal(err)
 	}
@@ -261,11 +262,12 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 	loginService := login.NewService(store, sessionService, store, logger)
 	accountService := account.NewService(store, store, logger)
 	progressService := progress.NewService(store)
+	profileService := profile.NewService(store)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, store, revocations, logger)
 	authorizationService := authorization.NewService(store, store, revocations, logger)
 
 	metrics := observability.NewPrometheus()
-	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, progressService, recoveryService, authorizationService, tokens, revocations, cognitoService)
+	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, recoveryService, authorizationService, tokens, revocations, cognitoService)
 	server := httptest.NewServer(api.Routes())
 
 	jar, err := cookiejar.New(nil)

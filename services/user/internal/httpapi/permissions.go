@@ -7,6 +7,8 @@ const (
 	permissionSessionsRevoke = "sessions.revoke"
 	permissionProgressRead   = "progress.read"
 	permissionProgressWrite  = "progress.write"
+	permissionProfileRead    = "profile.read"
+	permissionProfileWrite   = "profile.write"
 	permissionUsersRead      = "users.read"
 	permissionUsersManage    = "users.manage"
 	permissionRolesManage    = "roles.manage"
