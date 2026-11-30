@@ -8,6 +8,7 @@ import { LessonLoading } from '../components/LessonLoading'
 import { LessonLaunch, type LaunchPoint } from '../components/LessonLaunch'
 import { InfoPage } from './InfoPage'
 import { PracticePage } from './PracticePage'
+import { ProfilePage } from './ProfilePage'
 import { SettingsPage } from './SettingsPage'
 import { lessons, readProgress, todayKey, type Page } from '../progress'
 import { useSound } from '../sound/SoundProvider'
@@ -147,9 +148,11 @@ export function LearnPage() {
           ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson}/>
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson}/>
-            : page === 'Settings'
-              ? <SettingsPage/>
-              : <InfoPage page={page} progress={progress} start={() => startLesson(0)}/>}
+            : page === 'Profile'
+              ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
+              : page === 'Settings'
+                ? <SettingsPage/>
+                : <InfoPage page={page} progress={progress} start={() => startLesson(0)}/>}
       </motion.div>
     </AnimatePresence>
     <ProgressPanel progress={progress} navigate={navigate}/>
