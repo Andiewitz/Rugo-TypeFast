@@ -126,6 +126,11 @@ func (s *Server) handleImportProgress(w http.ResponseWriter, r *http.Request) {
 			Stars int    `json:"stars"`
 			WPM   int    `json:"best_wpm"`
 		} `json:"levels"`
+		Totals struct {
+			Lessons int `json:"lessons"`
+			Seconds int `json:"seconds"`
+			BestWPM int `json:"best_wpm"`
+		} `json:"totals"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, r, err, s.logger)
@@ -136,7 +141,8 @@ func (s *Server) handleImportProgress(w http.ResponseWriter, r *http.Request) {
 	for _, level := range request.Levels {
 		levels = append(levels, progress.ImportLevel{Key: level.Key, Stars: level.Stars, WPM: level.WPM})
 	}
-	if err := s.progress.Import(r.Context(), userID, levels); err != nil {
+	totals := progress.DeviceTotals{Lessons: request.Totals.Lessons, Seconds: request.Totals.Seconds, BestWPM: request.Totals.BestWPM}
+	if err := s.progress.Import(r.Context(), userID, levels, totals); err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}

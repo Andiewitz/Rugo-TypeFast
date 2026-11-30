@@ -49,7 +49,7 @@ Local storage under `rugo-progress` stays the source of truth: completed levels,
 
 Signed-in accounts also get a server copy. `finish` posts one completion (`progressSync.ts`) with a `completion_id`, and signing in fetches `/v1/progress` and folds it in with `mergeServerProgress` (`progressMerge.ts`). The merge only raises values: a device can hold clears the server has not seen, so totals take the larger side.
 
-Signing in also uploads those local-only clears: `progressToImport` lists levels the account lacks or has with fewer stars, and `PUT /v1/progress` stores them in one request. That makes an older account non-empty on a second device without erasing anything the server already had. Activity dates and today's totals stay local.
+Signing in also uploads those local-only clears: `progressToImport` lists levels the account lacks or has with fewer stars, and `PUT /v1/progress` stores them together with the device's `lessons`, `seconds`, and `best_wpm` in one request. The server carries the lessons and seconds its level rows cannot explain, so a second device shows the same totals as the device that imported instead of only its cleared-level count. Activity dates and today's totals stay local.
 
 ## Lesson internals
 

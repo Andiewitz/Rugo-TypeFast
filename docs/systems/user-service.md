@@ -212,6 +212,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 | `audit_events` | actor, subject, action, IP, metadata |
 | `outbox_events` | queued email with retry state |
 | `progress_levels` | one row per account and level: best stars and WPM, clears, seconds, last completion id, first clear, update time |
+| `progress_totals` | one row per account: lessons and seconds the level rows cannot explain, plus the best WPM seen by a device |
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
@@ -237,7 +238,7 @@ The browser is authoritative for progress: it can be offline, and it must never 
 | --- | --- | --- |
 | `GET` | `/v1/progress` | — returns `summary` and `levels` |
 | `POST` | `/v1/progress/completions` | `{level_key, stars, wpm, seconds, completion_id}`; `204`, no body |
-| `PUT` | `/v1/progress` | `{levels: [{key, stars, best_wpm}]}`, up to 200; backfills a device's local clears; `204`, no body |
+| `PUT` | `/v1/progress` | `{levels: [{key, stars, best_wpm}], totals: {lessons, seconds, best_wpm}}`, up to 200 levels; backfills a device's local clears and totals; `204`, no body |
 
 `level_key` is `c<chapter>l<level>` (for example `c1l3`), checked against the course bounds. Stars, WPM, and seconds are range-checked before they reach storage; a bad body is `400 invalid_request`.
 
@@ -245,17 +246,18 @@ The browser is authoritative for progress: it can be offline, and it must never 
 - **Retries are safe.** The client sends a `completion_id` with each clear. A repeated request keeps the stars and WPM maxima but does not add to `clears` or `seconds`, so a dropped response cannot double-count a lesson.
 - **Replays count.** `clears` and `seconds` accumulate, and the summary uses the sum, so XP (20 per level) and lesson totals match the client even when a level is replayed.
 - **Signing in backfills.** A device that cleared levels while signed out uploads them with `PUT /v1/progress` instead of losing them. That statement inserts missing rows and only raises existing stars and WPM — it never touches `clears` or `seconds`, so re-importing (or importing from two devices at once) cannot double-count. Backfilled rows have `last_completion_id = NULL`, and per-level time stays 0 because the browser only stores totals.
+- **Totals the rows cannot hold are carried.** The browser knows how many lessons a device played and how long it spent, but not how a replay split across levels. Import therefore writes the residual, `totals.lessons - SUM(clears)` and `totals.seconds - SUM(seconds)`, to `progress_totals`, keeping the larger residual it already had. The summary adds those extras and takes the larger `best_wpm`, so a second device shows the same lessons and seconds as the device that imported. A later completion still adds to the sums on top of the carry. Only the per-level split stays approximate.
 - **The device merges, it does not replace.** On sign-in the client fetches the snapshot and keeps the larger of the two sides per level, for XP, best WPM, lessons, and seconds. A level present on the server stops counting as unearned. Daily totals and the streak stay local because the table stores levels, not activity days.
 
 ### Splitting progress into its own database
 
-The table is built to leave:
+Both tables are built to leave:
 
 - No foreign keys, joins, or cascade to `users`, `sessions`, or roles. `user_id` is an opaque uuid the owning service reads from the access token, so copying the rows to another database keeps them valid.
-- All access goes through `progress.Store` (`ProgressLevels`, `RecordProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the table directly.
-- Moving out means pointing a second `postgres.Store` at the new database, copying `progress_levels`, and giving the store its own migration path. Until then, one database keeps the bill at one instance, and progress writes cannot pile up inside the identity tables' transactions.
+- All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly.
+- Moving out means pointing a second `postgres.Store` at the new database, copying `progress_levels` and `progress_totals`, and giving the store its own migration path. Until then, one database keeps the bill at one instance, and progress writes cannot pile up inside the identity tables' transactions.
 
-Migration `0005_progress.sql` creates the table and adds `progress.read` / `progress.write` to the `user` and `admin` roles.
+Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals.
 
 ## Email
 

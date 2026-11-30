@@ -31,18 +31,24 @@ func TestProgressImport(t *testing.T) {
 	user := h.registerAndVerify(t, "backfill@example.com", password)
 	token := h.login(t, user.Email, password)
 
+	// The device cleared two levels but played seven lessons and spent five
+	// minutes; the difference is carried, not invented on a level.
 	imported := h.request(t, http.MethodPut, "/v1/progress", map[string]any{
 		"levels": []map[string]any{
 			{"key": "c1l1", "stars": 2, "best_wpm": 0},
 			{"key": "c1l2", "stars": 1, "best_wpm": 0},
 			{"key": "c1l1", "stars": 3, "best_wpm": 0},
 		},
+		"totals": map[string]any{"lessons": 7, "seconds": 300, "best_wpm": 50},
 	}, token.AccessToken)
 	if imported.status != http.StatusNoContent {
 		t.Fatalf("import status = %d: %s", imported.status, imported.body)
 	}
 
 	get := h.request(t, http.MethodGet, "/v1/progress", nil, token.AccessToken)
+	if get.status != http.StatusOK {
+		t.Fatalf("progress status = %d: %s", get.status, get.body)
+	}
 	var body progressPayload
 	decode(t, get.body, &body)
 	if len(body.Levels) != 2 {
@@ -51,7 +57,7 @@ func TestProgressImport(t *testing.T) {
 	if body.Levels[0].Key != "c1l1" || body.Levels[0].Stars != 3 || body.Levels[0].Clears != 1 || body.Levels[0].Seconds != 0 {
 		t.Fatalf("first level = %+v", body.Levels[0])
 	}
-	if body.Summary.XP != 40 || body.Summary.Lessons != 2 {
+	if body.Summary.XP != 40 || body.Summary.Lessons != 7 || body.Summary.Seconds != 300 || body.Summary.BestWPM != 50 {
 		t.Fatalf("summary = %+v", body.Summary)
 	}
 
@@ -61,17 +67,18 @@ func TestProgressImport(t *testing.T) {
 			{"key": "c1l1", "stars": 1, "best_wpm": 0},
 			{"key": "c1l2", "stars": 1, "best_wpm": 0},
 		},
+		"totals": map[string]any{"lessons": 6, "seconds": 200, "best_wpm": 40},
 	}, token.AccessToken)
 	if again.status != http.StatusNoContent {
 		t.Fatalf("second import status = %d: %s", again.status, again.body)
 	}
 	get = h.request(t, http.MethodGet, "/v1/progress", nil, token.AccessToken)
 	decode(t, get.body, &body)
-	if body.Levels[0].Clears != 1 || body.Levels[0].Stars != 3 || body.Summary.Lessons != 2 {
-		t.Fatalf("re-import changed counters: %+v / %+v", body.Levels[0], body.Summary)
+	if body.Levels[0].Clears != 1 || body.Levels[0].Stars != 3 || body.Summary.Lessons != 7 || body.Summary.Seconds != 300 || body.Summary.BestWPM != 50 {
+		t.Fatalf("re-import changed totals: %+v / %+v", body.Levels[0], body.Summary)
 	}
 
-	// A real completion after the backfill still counts.
+	// A real completion after the backfill adds to the carried totals.
 	record := h.request(t, http.MethodPost, "/v1/progress/completions", map[string]any{
 		"level_key":     "c1l1",
 		"stars":         3,
@@ -84,14 +91,24 @@ func TestProgressImport(t *testing.T) {
 	}
 	get = h.request(t, http.MethodGet, "/v1/progress", nil, token.AccessToken)
 	decode(t, get.body, &body)
-	if body.Levels[0].Clears != 2 || body.Levels[0].Seconds != 45 || body.Summary.Lessons != 3 {
+	if body.Levels[0].Clears != 2 || body.Levels[0].Seconds != 45 || body.Summary.Lessons != 8 || body.Summary.Seconds != 345 {
 		t.Fatalf("after completion: %+v / %+v", body.Levels[0], body.Summary)
 	}
 
-	empty := h.request(t, http.MethodPut, "/v1/progress", map[string]any{"levels": []any{}}, token.AccessToken)
-	if empty.status != http.StatusBadRequest {
-		t.Fatalf("empty import status = %d: %s", empty.status, empty.body)
+	// Totals alone are valid: a device with no new levels can still raise them.
+	totalsOnly := h.request(t, http.MethodPut, "/v1/progress", map[string]any{
+		"levels": []any{},
+		"totals": map[string]any{"lessons": 12, "seconds": 500, "best_wpm": 60},
+	}, token.AccessToken)
+	if totalsOnly.status != http.StatusNoContent {
+		t.Fatalf("totals-only status = %d: %s", totalsOnly.status, totalsOnly.body)
 	}
+	get = h.request(t, http.MethodGet, "/v1/progress", nil, token.AccessToken)
+	decode(t, get.body, &body)
+	if body.Summary.Lessons != 12 || body.Summary.Seconds != 500 || body.Summary.BestWPM != 60 {
+		t.Fatalf("totals-only summary = %+v", body.Summary)
+	}
+
 	badStars := h.request(t, http.MethodPut, "/v1/progress", map[string]any{
 		"levels": []map[string]any{{"key": "c1l1", "stars": 9, "best_wpm": 0}},
 	}, token.AccessToken)

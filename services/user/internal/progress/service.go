@@ -67,13 +67,36 @@ type ImportLevel struct {
 	WPM   int
 }
 
+// DeviceTotals is a signing-in device's own history. Lessons and seconds are
+// larger than the sum of its per-level rows whenever levels were replayed.
+type DeviceTotals struct {
+	Lessons int
+	Seconds int
+	BestWPM int
+}
+
+// Totals is the part of the account's history the per-level rows cannot hold:
+// replays and time from before the levels were known, plus a best WPM that
+// may not be attached to any level the server has.
+type Totals struct {
+	ExtraLessons int
+	ExtraSeconds int
+	BestWPM      int
+}
+
 // MaxImportLevels bounds one backfill request; the course is far smaller.
 const MaxImportLevels = 200
 
+const (
+	maxDeviceLessons = 1_000_000
+	maxDeviceSeconds = 1_000_000_000
+)
+
 type Store interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
+	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (Level, error)
-	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, at time.Time) error
+	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals, at time.Time) error
 }
 
 type Service struct {
@@ -89,7 +112,11 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return Snapshot{Summary: Summarize(levels), Levels: levels}, nil
+	totals, err := s.store.ProgressTotals(ctx, userID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return Snapshot{Summary: Summarize(levels, totals), Levels: levels}, nil
 }
 
 func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Completion) (Level, error) {
@@ -99,12 +126,19 @@ func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Compl
 	return s.store.RecordProgress(ctx, userID, completion, time.Now().UTC())
 }
 
-// Import stores levels a device cleared before it signed in. It never adds to
-// clears or seconds, so importing twice (or from two devices) leaves the
-// counters alone; only the best stars and WPM rise.
-func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportLevel) error {
-	if len(levels) == 0 {
-		return apperr.Invalid("levels must not be empty.")
+// Import stores levels a device cleared before it signed in plus the totals
+// that do not fit on a level. It never adds to clears or seconds, so importing
+// twice (or from two devices) leaves the counters alone; only the best stars,
+// WPM, and carried totals rise.
+func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals) error {
+	if totals.Lessons < 0 || totals.Lessons > maxDeviceLessons {
+		return apperr.Invalid("totals.lessons is out of range.")
+	}
+	if totals.Seconds < 0 || totals.Seconds > maxDeviceSeconds {
+		return apperr.Invalid("totals.seconds is out of range.")
+	}
+	if totals.BestWPM < 0 || totals.BestWPM > maxWPM {
+		return apperr.Invalid("totals.best_wpm must be between 0 and 400.")
 	}
 	if len(levels) > MaxImportLevels {
 		return apperr.Invalid("too many levels in one request.")
@@ -131,12 +165,13 @@ func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportL
 		seen[level.Key] = len(unique)
 		unique = append(unique, level)
 	}
-	return s.store.ImportProgress(ctx, userID, unique, time.Now().UTC())
+	return s.store.ImportProgress(ctx, userID, unique, totals, time.Now().UTC())
 }
 
 // Summarize folds the per-level rows into the totals the client displays.
-// lessons counts replays (sum of clears) and xp counts levels (first clears).
-func Summarize(levels []Level) Summary {
+// lessons counts replays (sum of clears plus carried extras) and xp counts
+// levels (first clears).
+func Summarize(levels []Level, carried Totals) Summary {
 	summary := Summary{LevelsCleared: len(levels)}
 	for _, level := range levels {
 		summary.Stars += level.Stars
@@ -146,6 +181,11 @@ func Summarize(levels []Level) Summary {
 		if level.BestWPM > summary.BestWPM {
 			summary.BestWPM = level.BestWPM
 		}
+	}
+	summary.Lessons += carried.ExtraLessons
+	summary.Seconds += carried.ExtraSeconds
+	if carried.BestWPM > summary.BestWPM {
+		summary.BestWPM = carried.BestWPM
 	}
 	return summary
 }
