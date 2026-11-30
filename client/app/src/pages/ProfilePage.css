@@ -43,3 +43,17 @@
   .profile-stat-grid{grid-template-columns:repeat(2,1fr)}
   .profile-form-row{grid-template-columns:1fr}
 }
+.profile-share{margin-top:18px;padding:16px 18px;border-radius:14px;background:#f4f2ff;border:2px solid #e3dffb}
+.profile-share h2{font:600 18px Fredoka,sans-serif;color:#1f1a3d}
+.profile-share p{margin-top:5px!important;font-size:13px!important;line-height:1.4!important;color:#5e5a80!important}
+.profile-share-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.profile-share-row input{flex:1 1 240px;min-width:0;padding:10px 12px;border:2px solid #dcd8f2;border-radius:10px;background:#fff;font:700 13px Nunito,sans-serif;color:#1f1a3d}
+.profile-share-button{height:42px;padding:0 16px;border:2px solid #dcd8f2;border-bottom-width:4px;border-radius:10px;background:#fff;color:#4a2fd1;font-size:13px;font-weight:800}
+.profile-share-button:hover{background:#ede9ff}
+.profile-share-open{display:flex;align-items:center;padding:0 10px;color:#4a2fd1;font-size:13px;font-weight:800}
+.profile-share .profile-notice{margin-top:10px!important}
+.profile-share-open:focus-visible{outline:3px solid #ff9f32;outline-offset:3px;border-radius:6px}
+@media(max-width:600px){
+  .profile-share-row input{flex-basis:100%}
+  .profile-share-button{height:40px}
+}

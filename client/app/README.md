@@ -17,6 +17,8 @@ Sign-in goes through Cognito and then exchanges the id token for a Rugo session 
 
 The product version comes from the root `package.json`, is injected at build time by `vite.config.ts`, and appears under **Settings → Build Version**.
 
+Public profiles are readable at `/u/{handle}`. The route is resolved in `App.tsx` without a router, and both Vite and the nginx fallback serve `index.html` for it, so a shared link works when opened directly. The owner's **Profile → Share profile** section copies that absolute link when the profile is public.
+
 ## Layout
 
 - `src/pages/` - page-level orchestration
