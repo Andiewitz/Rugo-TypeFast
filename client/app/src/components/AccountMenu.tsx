@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAuth } from '../auth/AuthProvider'
 import { DUR, EASE, SPRING, listItemVariants, listVariants } from '../motion/tokens'
+import { Skeleton } from './Skeleton'
 import './AccountMenu.css'
 
 export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
@@ -26,7 +27,12 @@ export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
   }, [open])
 
   if (status === 'loading') {
-    return <div className="account-menu"><span className="account-loading" aria-hidden="true" /></div>
+    return <div className="account-menu">
+      <div className="account-skeleton" role="status" aria-label="Loading your account">
+        <Skeleton width={30} height={30} circle/>
+        <span className="account-skeleton-lines"><Skeleton width={84} height={11}/><Skeleton width={54} height={9}/></span>
+      </div>
+    </div>
   }
 
   const signedIn = status === 'signed-in' && Boolean(user)

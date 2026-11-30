@@ -1,7 +1,7 @@
 .account-menu{position:relative;display:flex;justify-content:flex-end;align-items:center;gap:10px;min-height:44px;margin-bottom:14px}
 .account-guest,.account-member{display:flex;align-items:center;gap:10px}
-.account-loading{width:120px;height:40px;border-radius:12px;background:#e9e5fb;animation:account-loading 1.4s ease-in-out infinite}
-@keyframes account-loading{0%,100%{opacity:.55}50%{opacity:1}}
+.account-skeleton{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px 0 6px;border:2px solid #e3dffb;border-radius:14px;background:#fff}
+.account-skeleton-lines{display:flex;flex-direction:column;gap:5px}
 .account-link{border:0;background:none;padding:0 8px;height:40px;color:#4a2fd1;font:700 14px Nunito,sans-serif}
 .account-link:hover{color:#2f1a9c;text-decoration:underline}
 .account-primary{height:40px;padding:0 18px;border:0;border-radius:12px;background:#c4510a;border-bottom:3px solid #9c3d05;color:#fff;font:600 13px Fredoka,sans-serif;letter-spacing:.08em;text-transform:uppercase}
