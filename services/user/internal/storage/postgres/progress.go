@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,12 +42,27 @@ func (s *Store) ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progres
 	return levels, rows.Err()
 }
 
-// ImportProgress writes a batch of locally cleared levels in one statement.
-// Existing rows only rise (best stars and WPM); clears and seconds are never
-// touched here, so a device can re-import on every sign-in safely. The WHERE
-// clause keeps an unchanged row from being rewritten, so a repeat import is a
-// read-only no-op rather than a write storm.
-func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []progress.ImportLevel, at time.Time) error {
+// ProgressTotals returns the carried part of an account's history. No row
+// means the account has never imported a device, which is not an error.
+func (s *Store) ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
+	var totals progress.Totals
+	err := s.pool.QueryRow(ctx, `
+		SELECT extra_lessons, extra_seconds, best_wpm
+		FROM progress_totals
+		WHERE user_id = $1
+	`, userID).Scan(&totals.ExtraLessons, &totals.ExtraSeconds, &totals.BestWPM)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return progress.Totals{}, nil
+	}
+	return totals, err
+}
+
+// ImportProgress writes a batch of locally cleared levels plus the device's
+// totals in one transaction. Existing levels only rise (best stars and WPM)
+// and are never counted again. The difference between the device's lesson and
+// second totals and the per-level sums is carried on progress_totals, so a
+// device that replayed levels still shows its real totals elsewhere.
+func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []progress.ImportLevel, totals progress.DeviceTotals, at time.Time) error {
 	keys := make([]string, len(levels))
 	stars := make([]int32, len(levels))
 	wpms := make([]int32, len(levels))
@@ -54,7 +70,13 @@ func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []p
 		keys[i], stars[i], wpms[i] = level.Key, int32(level.Stars), int32(level.WPM)
 	}
 
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO progress_levels (
 			user_id, level_key, best_stars, best_wpm, clears, seconds,
 			first_cleared_at, updated_at
@@ -67,8 +89,37 @@ func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []p
 			updated_at = EXCLUDED.updated_at
 		WHERE progress_levels.best_stars < EXCLUDED.best_stars
 			OR progress_levels.best_wpm < EXCLUDED.best_wpm
-	`, userID, at, keys, stars, wpms)
-	return err
+	`, userID, at, keys, stars, wpms); err != nil {
+		return err
+	}
+
+	var clears, seconds int
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(SUM(clears), 0), COALESCE(SUM(seconds), 0)
+		FROM progress_levels
+		WHERE user_id = $1
+	`, userID).Scan(&clears, &seconds); err != nil {
+		return err
+	}
+	extraLessons := max(0, totals.Lessons-clears)
+	extraSeconds := max(0, totals.Seconds-seconds)
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO progress_totals (user_id, extra_lessons, extra_seconds, best_wpm, updated_at)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (user_id) DO UPDATE SET
+			extra_lessons = GREATEST(progress_totals.extra_lessons, EXCLUDED.extra_lessons),
+			extra_seconds = GREATEST(progress_totals.extra_seconds, EXCLUDED.extra_seconds),
+			best_wpm = GREATEST(progress_totals.best_wpm, EXCLUDED.best_wpm),
+			updated_at = EXCLUDED.updated_at
+		WHERE progress_totals.extra_lessons < EXCLUDED.extra_lessons
+			OR progress_totals.extra_seconds < EXCLUDED.extra_seconds
+			OR progress_totals.best_wpm < EXCLUDED.best_wpm
+	`, userID, extraLessons, extraSeconds, totals.BestWPM, at); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
 }
 
 // RecordProgress is the only write on the hot path: one upsert, no outbox and

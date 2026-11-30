@@ -65,9 +65,12 @@ export function LearnPage() {
     let active = true
     fetchServerProgress(accessToken).then(server => {
       if (!active || !server) return
-      const missing = progressToImport(progressRef.current, server)
+      const local = progressRef.current
       setProgress(old => mergeServerProgress(old, server))
-      if (missing.length) void importServerProgress(accessToken, missing)
+      const totals = { lessons: local.lessons, seconds: Math.round(local.seconds), best_wpm: Math.round(local.bestWpm) }
+      if (local.completed > 0 || local.lessons > 0 || local.seconds > 0 || local.bestWpm > 0) {
+        void importServerProgress(accessToken, progressToImport(local, server), totals)
+      }
     })
     return () => { active = false }
   }, [authStatus, accessToken])
