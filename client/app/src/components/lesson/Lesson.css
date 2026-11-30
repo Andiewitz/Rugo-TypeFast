@@ -25,7 +25,7 @@
 .lesson-typing-input { position: absolute; inset: 55px 20px 20px; z-index: 2; width: calc(100% - 40px); height: calc(100% - 75px); resize: none; opacity: .01; border: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; cursor: text; }
 .lesson-typing-input:focus-visible { outline: none; }
 .lesson-paused { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border-radius: 24px; background: rgba(244,242,255,.96); font: 600 24px Fredoka,sans-serif; }
-.lesson-paused button { padding: 10px 18px; border: 0; border-radius: 12px; background: #6c4dff; color: white; font: 600 15px Fredoka,sans-serif; }
+.lesson-paused button { padding: 10px 18px; border: 0; border-radius: 12px; background: #c4510a; color: white; font: 600 15px Fredoka,sans-serif; }
 .lesson-complete-message { position: absolute; z-index: 3; bottom: 18px; right: 30px; margin: 0; color: #0b7a4f; font-size: 14px; font-weight: 800; }
 .typing-keyboard { margin: 24px auto 0; text-align: center; }
 .finger-hint { display: inline-block; padding: 8px 16px; color: #1f1a3d; background: #fff2c8; border: 2px solid #ffc93c; border-radius: 15px; font-size: 13px; font-weight: 800; }
@@ -36,7 +36,7 @@
 .keyboard-space { width: min(40%, 320px); margin: 5px auto 0; color: #6b668e; font-size: 11px; letter-spacing: .08em; }
 .lesson-actions { display: flex; justify-content: space-between; gap: 16px; padding: 18px max(24px, calc((100% - 1200px)/2)); background: #fff; border-top: 2px solid #e3dffb; }
 .lesson-pause-button, .lesson-finish-button { min-height: 46px; padding: 0 24px; border: 2px solid #e3dffb; border-bottom-width: 4px; border-radius: 14px; background: #fff; color: #5e5a80; font: 600 15px Fredoka,sans-serif; text-transform: uppercase; letter-spacing: .04em; }
-.lesson-finish-button { min-width: 190px; border-color: #4a2fd1; background: #6c4dff; color: #fff; }.lesson-finish-button:disabled, .lesson-pause-button:disabled { opacity: .5; cursor: not-allowed; }
+.lesson-finish-button { min-width: 190px; border-color: #9c3d05; background: #c4510a; color: #fff; }.lesson-finish-button:disabled, .lesson-pause-button:disabled { opacity: .5; cursor: not-allowed; }
 .screen-reader-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lesson-result-shell { max-width: 800px; min-height: 100vh; margin: 0 auto; padding: clamp(28px, 8vh, 80px) 32px; }
 @media (max-width: 900px) { .lesson-dashboard { align-items: flex-start; flex-direction: column; gap: 16px; }.lesson-stats { width: 100%; }.lesson-stat { flex: 1; width: auto; }.lesson-coach .mascot { width: 100px; height: 100px; }.lesson-exercise { min-height: 280px; } }
