@@ -122,11 +122,39 @@ func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []p
 	return tx.Commit(ctx)
 }
 
-// RecordProgress is the only write on the hot path: one upsert, no outbox and
-// no audit row. Replaying the same completion keeps the counters still, so a
-// client retry after a dropped response cannot double-count a lesson.
+// RecordProgress records one clear and that day's rollup in one transaction.
+// The level row stays the account's all-time totals; progress_daily is the
+// by-day slice weekly boards read, and it only moves for a genuine clear.
+// Replaying the same completion keeps both counters still, so a client retry
+// after a dropped response cannot double-count a lesson in either table.
 func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.Level, error) {
-	return scanProgressLevel(s.pool.QueryRow(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return progress.Level{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Serialise completions for the same level, including the first one, so
+	// two in-flight copies of a retry cannot both look like a new clear.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, userID.String()+"/"+completion.LevelKey); err != nil {
+		return progress.Level{}, err
+	}
+
+	// Lock the row (or find none) before deciding whether this is a first
+	// clear or a retry, so the level and daily writes agree on the transition.
+	var replayed bool
+	err = tx.QueryRow(ctx, `
+		SELECT COALESCE(last_completion_id = $3, false)
+		FROM progress_levels
+		WHERE user_id = $1 AND level_key = $2
+		FOR UPDATE
+	`, userID, completion.LevelKey, completion.ID).Scan(&replayed)
+	firstClear := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !firstClear {
+		return progress.Level{}, err
+	}
+
+	level, err := scanProgressLevel(tx.QueryRow(ctx, `
 		INSERT INTO progress_levels (
 			user_id, level_key, best_stars, best_wpm, clears, seconds,
 			last_completion_id, first_cleared_at, updated_at
@@ -144,4 +172,30 @@ func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion
 		RETURNING `+progressColumns,
 		userID, completion.LevelKey, completion.Stars, completion.WPM, completion.Seconds, completion.ID, at,
 	))
+	if err != nil {
+		return progress.Level{}, err
+	}
+
+	if !replayed {
+		xp := 0
+		if firstClear {
+			xp = progress.XPPerLevel
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
+			VALUES ($1, ($2 AT TIME ZONE 'UTC')::date, 1, $3, $4, $5)
+			ON CONFLICT (user_id, day) DO UPDATE SET
+				lessons = progress_daily.lessons + 1,
+				seconds = progress_daily.seconds + EXCLUDED.seconds,
+				xp = progress_daily.xp + EXCLUDED.xp,
+				best_wpm = GREATEST(progress_daily.best_wpm, EXCLUDED.best_wpm)
+		`, userID, at, completion.Seconds, xp, completion.WPM); err != nil {
+			return progress.Level{}, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return progress.Level{}, err
+	}
+	return level, nil
 }

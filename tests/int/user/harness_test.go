@@ -198,7 +198,7 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		pool.Close()
 		t.Fatalf("database unavailable: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `TRUNCATE TABLE users, sessions, one_time_tokens, audit_events, outbox_events, progress_levels RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE TABLE users, sessions, one_time_tokens, audit_events, outbox_events, progress_levels, progress_totals, progress_daily RESTART IDENTITY CASCADE`); err != nil {
 		pool.Close()
 		t.Fatal(err)
 	}
