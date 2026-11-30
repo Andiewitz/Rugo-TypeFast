@@ -10,6 +10,8 @@
 .lesson-loading-message p { margin: 0; color: #5e5a80; font-size: 16px; font-weight: 700; }
 .lesson-loading-track { max-width: 360px; height: 14px; margin: 0 auto; overflow: hidden; border-radius: 999px; background: #e3dffb; }
 .lesson-loading-fill { width: 100%; height: 100%; border-radius: inherit; background: #6c4dff; transform-origin: left center; transition: transform .18s cubic-bezier(.2, .9, .3, 1); }
+.lesson-loading-skeleton { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 26px; padding: 22px; border: 2px solid #e3dffb; border-radius: 18px; background: #fff; }
+.lesson-loading-skeleton-stats { display: flex; gap: 10px; width: 100%; margin-top: 4px; }
 .lesson-loading-caption { display: block; margin-top: 12px; color: #5e5a80; font-size: 13px; font-weight: 800; }
 @keyframes rugo-travel { from { transform: translateX(0); } to { transform: translateX(80px); } }
 @keyframes ground-scroll { to { background-position: -26px 0; } }

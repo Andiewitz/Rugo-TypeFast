@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Mascot } from './Mascot'
+import { Skeleton } from './Skeleton'
 import { DUR, EASE } from '../motion/tokens'
 import './LessonLoading.css'
 
@@ -45,6 +46,12 @@ export function LessonLoading({ index, onReady }: { index: number; onReady: (ind
       </div>
       <div className="lesson-loading-track" role="progressbar" aria-label="Preparing lesson" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
         <div className="lesson-loading-fill" style={{ transform: `scaleX(${progress / 100})` }} />
+      </div>
+      <div className="lesson-loading-skeleton" aria-hidden="true">
+        <Skeleton width="58%" height={14} />
+        <Skeleton width="86%" height={14} />
+        <Skeleton width="72%" height={14} />
+        <span className="lesson-loading-skeleton-stats"><Skeleton width="100%" height={44} /><Skeleton width="100%" height={44} /><Skeleton width="100%" height={44} /></span>
       </div>
       <span className="lesson-loading-caption">Getting your next lesson ready</span>
     </section>

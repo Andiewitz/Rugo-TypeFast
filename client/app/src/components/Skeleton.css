@@ -1,0 +1,16 @@
+.skeleton {
+  display: inline-block;
+  flex: none;
+  border-radius: 8px;
+  background: linear-gradient(100deg, #ede9ff 30%, #f8f5ff 50%, #ede9ff 70%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-circle { border-radius: 50%; }
+@keyframes skeleton-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background: #ede9ff; }
+}
