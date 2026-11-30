@@ -47,6 +47,7 @@ export function LearnPage() {
   const [justCleared, setJustCleared] = useState<number | null>(null)
   const [launch, setLaunch] = useState<Launch | null>(null)
   const [progress, setProgress] = useState(readProgress)
+  const [accountSyncVersion, setAccountSyncVersion] = useState(0)
   const progressRef = useRef(progress)
 
   useEffect(() => { progressRef.current = progress }, [progress])
@@ -64,14 +65,22 @@ export function LearnPage() {
   useEffect(() => {
     if (authStatus !== 'signed-in' || !accessToken) return
     let active = true
-    fetchServerProgress(accessToken).then(server => {
-      if (!active || !server) return
+    fetchServerProgress(accessToken).then(async server => {
+      if (!active) return
+      if (!server) {
+        setAccountSyncVersion(version => version + 1)
+        return
+      }
       const local = progressRef.current
       setProgress(old => mergeServerProgress(old, server))
       const totals = { lessons: local.lessons, seconds: Math.round(local.seconds), best_wpm: Math.round(local.bestWpm) }
       if (local.completed > 0 || local.lessons > 0 || local.seconds > 0 || local.bestWpm > 0) {
-        void importServerProgress(accessToken, progressToImport(local, server), totals)
+        await importServerProgress(accessToken, progressToImport(local, server), totals)
       }
+      if (!active) return
+      // A profile opened during sign-in may have fetched its stats before the
+      // backfill landed. Signal completion so it reads them again.
+      setAccountSyncVersion(version => version + 1)
     })
     return () => { active = false }
   }, [authStatus, accessToken])
@@ -149,7 +158,7 @@ export function LearnPage() {
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson}/>
             : page === 'Profile'
-              ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
+              ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
               : page === 'Settings'
                 ? <SettingsPage/>
                 : <InfoPage page={page} progress={progress} start={() => startLesson(0)}/>}

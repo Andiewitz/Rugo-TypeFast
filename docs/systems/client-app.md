@@ -17,10 +17,10 @@ App (MotionConfig)
         ├── LearnPage
         ├── Sidebar            navigation, sound toggle, layout label
         ├── LearningPath       the 65-level path          (page = Learn)
-        	        ├── PracticePage       warm-up exercise           (page = Practice)
-	        ├── ProfilePage        stats and public settings  (page = Profile)
-	        ├── SettingsPage       build version              (page = Settings)
-	        ├── InfoPage           Leagues, Quests            (other pages)
+        ├── PracticePage       warm-up exercise           (page = Practice)
+        ├── ProfilePage        stats and public settings  (page = Profile)
+        ├── SettingsPage       build version              (page = Settings)
+        ├── InfoPage           Leagues, Quests            (other pages)
         ├── ProgressPanel      XP, streak, daily goals
         └── AuthDialogHost     shared sign-in dialog
 ```
@@ -54,7 +54,7 @@ Signing in also uploads those local-only clears: `progressToImport` lists levels
 
 ## Profile
 
-`ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values.
+`ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. A profile opened during sign-in also refreshes when the local-to-server backfill settles, so its stats do not keep the snapshot fetched before the import landed.
 
 A signed-out visitor sees this device's totals and a sign-in prompt instead of the form. If the API is unreachable, the page keeps showing local stats and an inline error rather than an empty page. The profile page never shows the account email. Archived course history, which has no server copy, stays on this page.
 

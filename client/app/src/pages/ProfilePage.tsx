@@ -36,10 +36,11 @@ function validAvatarURL(value: string) {
   }
 }
 
-export function ProfilePage({ accessToken, signedIn, progress, signIn }: {
+export function ProfilePage({ accessToken, signedIn, progress, syncVersion, signIn }: {
   accessToken: string | null
   signedIn: boolean
   progress: Progress
+  syncVersion: number
   signIn: () => void
 }) {
   const [profile, setProfile] = useState<OwnProfile | null>(null)
@@ -71,7 +72,7 @@ export function ProfilePage({ accessToken, signedIn, progress, signIn }: {
       setForm(formFrom(saved))
     })
     return () => { active = false }
-  }, [signedIn, accessToken])
+  }, [signedIn, accessToken, syncVersion])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -121,7 +122,7 @@ export function ProfilePage({ accessToken, signedIn, progress, signIn }: {
     setNotice('Profile saved.')
   }
 
-  if (signedIn && loading) {
+  if (signedIn && loading && !profile) {
     return <main className="activity">
       <motion.section className="activity-card profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
         <p className="profile-loading" role="status">Loading your profile…</p>
