@@ -14,6 +14,7 @@ import (
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/observability"
+	"typefast/services/user/internal/progress"
 	"typefast/services/user/internal/recovery"
 	"typefast/services/user/internal/register"
 	"typefast/services/user/internal/revocation"
@@ -33,6 +34,7 @@ type Server struct {
 	login         *login.Service
 	sessions      *session.Service
 	account       *account.Service
+	progress      *progress.Service
 	recovery      *recovery.Service
 	authorization *authorization.Service
 	cognito       *cognito.Service
@@ -51,6 +53,7 @@ func New(
 	loginService *login.Service,
 	sessionService *session.Service,
 	accountService *account.Service,
+	progressService *progress.Service,
 	recoveryService *recovery.Service,
 	authorizationService *authorization.Service,
 	tokens *session.TokenManager,
@@ -70,6 +73,7 @@ func New(
 		login:         loginService,
 		sessions:      sessionService,
 		account:       accountService,
+		progress:      progressService,
 		recovery:      recoveryService,
 		authorization: authorizationService,
 		cognito:       cognitoService,
@@ -105,6 +109,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /v1/account/sessions", s.requirePermission(permissionSessionsRead, http.HandlerFunc(s.handleListSessions)))
 	mux.Handle("DELETE /v1/account/sessions/{id}", s.requirePermission(permissionSessionsRevoke, http.HandlerFunc(s.handleRevokeSession)))
 	mux.Handle("GET /v1/account/events", s.requirePermission(permissionAccountRead, http.HandlerFunc(s.handleAccountEvents)))
+
+	// Progress is its own write path: one upsert per cleared level, limited so a
+	// stuck client retrying cannot flood the hottest table.
+	mux.Handle("GET /v1/progress", s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleGetProgress)))
+	mux.Handle("POST /v1/progress/completions", s.rateLimit(rate.Every(2*time.Second), 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
+	mux.Handle("PUT /v1/progress", s.rateLimit(rate.Every(2*time.Second), 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
 
 	mux.Handle("GET /v1/admin/users", s.requirePermission(permissionUsersRead, http.HandlerFunc(s.handleAdminListUsers)))
 	mux.Handle("PATCH /v1/admin/users/{id}/status", s.requirePermission(permissionUsersManage, http.HandlerFunc(s.handleAdminSetStatus)))

@@ -20,6 +20,7 @@ import (
 	"typefast/services/user/internal/mailer"
 	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/outbox"
+	"typefast/services/user/internal/progress"
 	"typefast/services/user/internal/recovery"
 	"typefast/services/user/internal/register"
 	"typefast/services/user/internal/retention"
@@ -143,6 +144,7 @@ func run() error {
 	registerService := register.NewService(store, cfg.PublicAppURL, store, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
 	accountService := account.NewService(store, store, logger)
+	progressService := progress.NewService(store)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, store, revocations, logger)
 	authorizationService := authorization.NewService(store, store, revocations, logger)
 
@@ -182,6 +184,7 @@ func run() error {
 		loginService,
 		sessionService,
 		accountService,
+		progressService,
 		recoveryService,
 		authorizationService,
 		tokens,

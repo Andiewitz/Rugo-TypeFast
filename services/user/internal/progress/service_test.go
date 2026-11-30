@@ -1,0 +1,180 @@
+package progress_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/progress"
+)
+
+type fakeStore struct {
+	levels     []progress.Level
+	completion progress.Completion
+	userID     uuid.UUID
+	at         time.Time
+	imported   []progress.ImportLevel
+	importUser uuid.UUID
+}
+
+func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
+	return f.levels, nil
+}
+
+func (f *fakeStore) RecordProgress(_ context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.Level, error) {
+	f.userID, f.completion, f.at = userID, completion, at
+	return progress.Level{Key: completion.LevelKey, Stars: completion.Stars, BestWPM: completion.WPM, Clears: 1, Seconds: completion.Seconds}, nil
+}
+
+func (f *fakeStore) ImportProgress(_ context.Context, userID uuid.UUID, levels []progress.ImportLevel, at time.Time) error {
+	f.importUser, f.imported, f.at = userID, levels, at
+	return nil
+}
+
+func TestImportValidates(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	service := progress.NewService(store)
+
+	tooMany := make([]progress.ImportLevel, progress.MaxImportLevels+1)
+	for i := range tooMany {
+		tooMany[i] = progress.ImportLevel{Key: "c1l1", Stars: 1}
+	}
+
+	cases := map[string][]progress.ImportLevel{
+		"empty":    nil,
+		"too many": tooMany,
+		"key":      {{Key: "1-1", Stars: 1}},
+		"stars":    {{Key: "c1l1", Stars: 4}},
+		"wpm":      {{Key: "c1l1", Stars: 1, WPM: 401}},
+	}
+	for name, levels := range cases {
+		if err := service.Import(context.Background(), uuid.Must(uuid.NewV7()), levels); !apperr.IsKind(err, apperr.KindValidation) {
+			t.Fatalf("%s: expected validation error, got %v", name, err)
+		}
+	}
+	if store.imported != nil {
+		fatal(t, "invalid imports must not reach storage", store.imported)
+	}
+}
+
+func TestImportDedupesByKey(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	service := progress.NewService(store)
+	userID := uuid.Must(uuid.NewV7())
+
+	err := service.Import(context.Background(), userID, []progress.ImportLevel{
+		{Key: "c1l1", Stars: 1},
+		{Key: "c1l2", Stars: 2},
+		{Key: "c1l1", Stars: 3},
+		{Key: "c1l1", Stars: 2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.importUser != userID || len(store.imported) != 2 {
+		t.Fatalf("stored %+v for %s", store.imported, store.importUser)
+	}
+	if store.imported[0] != (progress.ImportLevel{Key: "c1l1", Stars: 3}) {
+		t.Fatalf("duplicate kept %+v, want best stars", store.imported[0])
+	}
+	if store.at.IsZero() {
+		fatal(t, "import time was not set", nil)
+	}
+}
+
+func fatal(t *testing.T, message string, value any) {
+	t.Helper()
+	t.Fatalf("%s: %+v", message, value)
+}
+
+func TestSummarize(t *testing.T) {
+	t.Parallel()
+
+	summary := progress.Summarize([]progress.Level{
+		{Key: "c1l1", Stars: 3, BestWPM: 32, Clears: 2, Seconds: 120},
+		{Key: "c1l2", Stars: 1, BestWPM: 41, Clears: 1, Seconds: 45},
+	})
+
+	if summary.LevelsCleared != 2 || summary.Stars != 4 || summary.XP != 40 {
+		t.Fatalf("summary = %+v", summary)
+	}
+	if summary.Lessons != 3 {
+		t.Fatalf("lessons = %d, want replays counted (3)", summary.Lessons)
+	}
+	if summary.Seconds != 165 || summary.BestWPM != 41 {
+		t.Fatalf("summary = %+v", summary)
+	}
+
+	if empty := progress.Summarize(nil); empty != (progress.Summary{}) {
+		t.Fatalf("empty summary = %+v", empty)
+	}
+}
+
+func TestRecordRejectsBadInput(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	service := progress.NewService(store)
+	valid := progress.Completion{LevelKey: "c1l1", Stars: 2, WPM: 30, Seconds: 60, ID: uuid.Must(uuid.NewV7())}
+
+	cases := map[string]progress.Completion{
+		"key":     {LevelKey: "1-1", Stars: 2, WPM: 30, Seconds: 60, ID: valid.ID},
+		"chapter": {LevelKey: "c0l1", Stars: 2, WPM: 30, Seconds: 60, ID: valid.ID},
+		"level":   {LevelKey: "c1l21", Stars: 2, WPM: 30, Seconds: 60, ID: valid.ID},
+		"stars":   {LevelKey: "c1l1", Stars: 4, WPM: 30, Seconds: 60, ID: valid.ID},
+		"wpm":     {LevelKey: "c1l1", Stars: 2, WPM: 401, Seconds: 60, ID: valid.ID},
+		"seconds": {LevelKey: "c1l1", Stars: 2, WPM: 30, Seconds: -1, ID: valid.ID},
+		"id":      {LevelKey: "c1l1", Stars: 2, WPM: 30, Seconds: 60},
+	}
+	for name, completion := range cases {
+		if _, err := service.Record(context.Background(), uuid.Must(uuid.NewV7()), completion); !apperr.IsKind(err, apperr.KindValidation) {
+			t.Fatalf("%s: expected validation error, got %v", name, err)
+		}
+	}
+	if store.completion.ID != uuid.Nil {
+		t.Fatal("invalid completions must not reach storage")
+	}
+}
+
+func TestRecordStoresCompletion(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	service := progress.NewService(store)
+	userID := uuid.Must(uuid.NewV7())
+	completion := progress.Completion{LevelKey: "c2l4", Stars: 3, WPM: 44, Seconds: 90, ID: uuid.Must(uuid.NewV7())}
+
+	level, err := service.Record(context.Background(), userID, completion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.userID != userID || store.completion.ID != completion.ID || store.completion.LevelKey != "c2l4" {
+		t.Fatalf("stored %+v for %s", store.completion, store.userID)
+	}
+	if store.at.IsZero() {
+		t.Fatal("completion time was not set")
+	}
+	if level.BestWPM != 44 || level.Stars != 3 {
+		t.Fatalf("level = %+v", level)
+	}
+}
+
+func TestSnapshot(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{levels: []progress.Level{{Key: "c1l1", Stars: 2, BestWPM: 28, Clears: 1, Seconds: 30}}}
+	snapshot, err := progress.NewService(store).Snapshot(context.Background(), uuid.Must(uuid.NewV7()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Levels) != 1 || snapshot.Summary.XP != 20 || snapshot.Summary.Stars != 2 {
+		t.Fatalf("snapshot = %+v", snapshot)
+	}
+}
