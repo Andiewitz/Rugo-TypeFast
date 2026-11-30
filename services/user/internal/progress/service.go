@@ -84,6 +84,15 @@ type Totals struct {
 	BestWPM      int
 }
 
+// DailyTotals is a date-bounded slice of the day rollup. Seconds stay
+// available for internal use; public profile responses never expose them.
+type DailyTotals struct {
+	Lessons int
+	Seconds int
+	XP      int
+	BestWPM int
+}
+
 // MaxImportLevels bounds one backfill request; the course is far smaller.
 const MaxImportLevels = 200
 

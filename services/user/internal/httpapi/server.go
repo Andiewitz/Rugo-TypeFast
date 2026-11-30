@@ -14,6 +14,7 @@ import (
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/observability"
+	"typefast/services/user/internal/profile"
 	"typefast/services/user/internal/progress"
 	"typefast/services/user/internal/recovery"
 	"typefast/services/user/internal/register"
@@ -34,6 +35,7 @@ type Server struct {
 	login         *login.Service
 	sessions      *session.Service
 	account       *account.Service
+	profile       *profile.Service
 	progress      *progress.Service
 	recovery      *recovery.Service
 	authorization *authorization.Service
@@ -53,6 +55,7 @@ func New(
 	loginService *login.Service,
 	sessionService *session.Service,
 	accountService *account.Service,
+	profileService *profile.Service,
 	progressService *progress.Service,
 	recoveryService *recovery.Service,
 	authorizationService *authorization.Service,
@@ -73,6 +76,7 @@ func New(
 		login:         loginService,
 		sessions:      sessionService,
 		account:       accountService,
+		profile:       profileService,
 		progress:      progressService,
 		recovery:      recoveryService,
 		authorization: authorizationService,
@@ -115,6 +119,11 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /v1/progress", s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleGetProgress)))
 	mux.Handle("POST /v1/progress/completions", s.rateLimit(rate.Every(2*time.Second), 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
 	mux.Handle("PUT /v1/progress", s.rateLimit(rate.Every(2*time.Second), 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
+
+	// A profile handle is public; the signed-in view and edits are not.
+	mux.Handle("GET /v1/profile", s.requirePermission(permissionProfileRead, http.HandlerFunc(s.handleGetProfile)))
+	mux.Handle("PATCH /v1/profile", s.requirePermission(permissionProfileWrite, http.HandlerFunc(s.handleUpdateProfile)))
+	mux.Handle("GET /v1/profiles/{handle}", s.rateLimit(rate.Every(200*time.Millisecond), 20, http.HandlerFunc(s.handlePublicProfile)))
 
 	mux.Handle("GET /v1/admin/users", s.requirePermission(permissionUsersRead, http.HandlerFunc(s.handleAdminListUsers)))
 	mux.Handle("PATCH /v1/admin/users/{id}/status", s.requirePermission(permissionUsersManage, http.HandlerFunc(s.handleAdminSetStatus)))
