@@ -41,6 +41,36 @@ func (s *Store) ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progres
 	return levels, rows.Err()
 }
 
+// ImportProgress writes a batch of locally cleared levels in one statement.
+// Existing rows only rise (best stars and WPM); clears and seconds are never
+// touched here, so a device can re-import on every sign-in safely. The WHERE
+// clause keeps an unchanged row from being rewritten, so a repeat import is a
+// read-only no-op rather than a write storm.
+func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []progress.ImportLevel, at time.Time) error {
+	keys := make([]string, len(levels))
+	stars := make([]int32, len(levels))
+	wpms := make([]int32, len(levels))
+	for i, level := range levels {
+		keys[i], stars[i], wpms[i] = level.Key, int32(level.Stars), int32(level.WPM)
+	}
+
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO progress_levels (
+			user_id, level_key, best_stars, best_wpm, clears, seconds,
+			first_cleared_at, updated_at
+		)
+		SELECT $1, level_key, best_stars, best_wpm, 1, 0, $2, $2
+		FROM unnest($3::text[], $4::integer[], $5::integer[]) AS incoming(level_key, best_stars, best_wpm)
+		ON CONFLICT (user_id, level_key) DO UPDATE SET
+			best_stars = GREATEST(progress_levels.best_stars, EXCLUDED.best_stars),
+			best_wpm = GREATEST(progress_levels.best_wpm, EXCLUDED.best_wpm),
+			updated_at = EXCLUDED.updated_at
+		WHERE progress_levels.best_stars < EXCLUDED.best_stars
+			OR progress_levels.best_wpm < EXCLUDED.best_wpm
+	`, userID, at, keys, stars, wpms)
+	return err
+}
+
 // RecordProgress is the only write on the hot path: one upsert, no outbox and
 // no audit row. Replaying the same completion keeps the counters still, so a
 // client retry after a dropped response cannot double-count a lesson.

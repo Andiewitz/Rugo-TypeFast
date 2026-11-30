@@ -16,6 +16,8 @@ type fakeStore struct {
 	completion progress.Completion
 	userID     uuid.UUID
 	at         time.Time
+	imported   []progress.ImportLevel
+	importUser uuid.UUID
 }
 
 func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
@@ -25,6 +27,71 @@ func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level
 func (f *fakeStore) RecordProgress(_ context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.Level, error) {
 	f.userID, f.completion, f.at = userID, completion, at
 	return progress.Level{Key: completion.LevelKey, Stars: completion.Stars, BestWPM: completion.WPM, Clears: 1, Seconds: completion.Seconds}, nil
+}
+
+func (f *fakeStore) ImportProgress(_ context.Context, userID uuid.UUID, levels []progress.ImportLevel, at time.Time) error {
+	f.importUser, f.imported, f.at = userID, levels, at
+	return nil
+}
+
+func TestImportValidates(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	service := progress.NewService(store)
+
+	tooMany := make([]progress.ImportLevel, progress.MaxImportLevels+1)
+	for i := range tooMany {
+		tooMany[i] = progress.ImportLevel{Key: "c1l1", Stars: 1}
+	}
+
+	cases := map[string][]progress.ImportLevel{
+		"empty":    nil,
+		"too many": tooMany,
+		"key":      {{Key: "1-1", Stars: 1}},
+		"stars":    {{Key: "c1l1", Stars: 4}},
+		"wpm":      {{Key: "c1l1", Stars: 1, WPM: 401}},
+	}
+	for name, levels := range cases {
+		if err := service.Import(context.Background(), uuid.Must(uuid.NewV7()), levels); !apperr.IsKind(err, apperr.KindValidation) {
+			t.Fatalf("%s: expected validation error, got %v", name, err)
+		}
+	}
+	if store.imported != nil {
+		fatal(t, "invalid imports must not reach storage", store.imported)
+	}
+}
+
+func TestImportDedupesByKey(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	service := progress.NewService(store)
+	userID := uuid.Must(uuid.NewV7())
+
+	err := service.Import(context.Background(), userID, []progress.ImportLevel{
+		{Key: "c1l1", Stars: 1},
+		{Key: "c1l2", Stars: 2},
+		{Key: "c1l1", Stars: 3},
+		{Key: "c1l1", Stars: 2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.importUser != userID || len(store.imported) != 2 {
+		t.Fatalf("stored %+v for %s", store.imported, store.importUser)
+	}
+	if store.imported[0] != (progress.ImportLevel{Key: "c1l1", Stars: 3}) {
+		t.Fatalf("duplicate kept %+v, want best stars", store.imported[0])
+	}
+	if store.at.IsZero() {
+		fatal(t, "import time was not set", nil)
+	}
+}
+
+func fatal(t *testing.T, message string, value any) {
+	t.Helper()
+	t.Fatalf("%s: %+v", message, value)
 }
 
 func TestSummarize(t *testing.T) {

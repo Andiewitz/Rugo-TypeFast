@@ -58,9 +58,22 @@ type Completion struct {
 	ID       uuid.UUID
 }
 
+// ImportLevel is a locally cleared level a device reports when it signs in.
+// It carries no seconds because the browser only tracks totals, not per-level
+// time.
+type ImportLevel struct {
+	Key   string
+	Stars int
+	WPM   int
+}
+
+// MaxImportLevels bounds one backfill request; the course is far smaller.
+const MaxImportLevels = 200
+
 type Store interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (Level, error)
+	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, at time.Time) error
 }
 
 type Service struct {
@@ -86,6 +99,41 @@ func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Compl
 	return s.store.RecordProgress(ctx, userID, completion, time.Now().UTC())
 }
 
+// Import stores levels a device cleared before it signed in. It never adds to
+// clears or seconds, so importing twice (or from two devices) leaves the
+// counters alone; only the best stars and WPM rise.
+func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportLevel) error {
+	if len(levels) == 0 {
+		return apperr.Invalid("levels must not be empty.")
+	}
+	if len(levels) > MaxImportLevels {
+		return apperr.Invalid("too many levels in one request.")
+	}
+
+	unique := make([]ImportLevel, 0, len(levels))
+	seen := make(map[string]int, len(levels))
+	for _, level := range levels {
+		if err := validateKey(level.Key); err != nil {
+			return err
+		}
+		if level.Stars < 0 || level.Stars > maxStars {
+			return apperr.Invalid("stars must be between 0 and 3.")
+		}
+		if level.WPM < 0 || level.WPM > maxWPM {
+			return apperr.Invalid("wpm must be between 0 and 400.")
+		}
+		if at, ok := seen[level.Key]; ok {
+			if level.Stars > unique[at].Stars {
+				unique[at] = level
+			}
+			continue
+		}
+		seen[level.Key] = len(unique)
+		unique = append(unique, level)
+	}
+	return s.store.ImportProgress(ctx, userID, unique, time.Now().UTC())
+}
+
 // Summarize folds the per-level rows into the totals the client displays.
 // lessons counts replays (sum of clears) and xp counts levels (first clears).
 func Summarize(levels []Level) Summary {
@@ -104,8 +152,8 @@ func Summarize(levels []Level) Summary {
 
 var keyPattern = regexp.MustCompile(`^c([0-9]{1,2})l([0-9]{1,2})$`)
 
-func validate(completion Completion) error {
-	match := keyPattern.FindStringSubmatch(completion.LevelKey)
+func validateKey(key string) error {
+	match := keyPattern.FindStringSubmatch(key)
 	if len(match) != 3 {
 		return apperr.Invalid("level_key must look like c1l3.")
 	}
@@ -113,6 +161,13 @@ func validate(completion Completion) error {
 	level, _ := strconv.Atoi(match[2])
 	if chapter < 1 || chapter > 20 || level < 1 || level > 20 {
 		return apperr.Invalid("level_key is outside the course.")
+	}
+	return nil
+}
+
+func validate(completion Completion) error {
+	if err := validateKey(completion.LevelKey); err != nil {
+		return err
 	}
 	if completion.Stars < 0 || completion.Stars > maxStars {
 		return apperr.Invalid("stars must be between 0 and 3.")

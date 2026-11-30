@@ -114,6 +114,7 @@ func (s *Server) Routes() http.Handler {
 	// stuck client retrying cannot flood the hottest table.
 	mux.Handle("GET /v1/progress", s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleGetProgress)))
 	mux.Handle("POST /v1/progress/completions", s.rateLimit(rate.Every(2*time.Second), 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
+	mux.Handle("PUT /v1/progress", s.rateLimit(rate.Every(2*time.Second), 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
 
 	mux.Handle("GET /v1/admin/users", s.requirePermission(permissionUsersRead, http.HandlerFunc(s.handleAdminListUsers)))
 	mux.Handle("PATCH /v1/admin/users/{id}/status", s.requirePermission(permissionUsersManage, http.HandlerFunc(s.handleAdminSetStatus)))

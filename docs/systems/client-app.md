@@ -47,7 +47,9 @@ Progress is read once through `readProgress`, which migrates older stored shapes
 
 Local storage under `rugo-progress` stays the source of truth: completed levels, stars, XP, best WPM, activity dates, and daily totals. A failed write surfaces the "Progress could not be saved" notice. Daily totals reset when the calendar day changes, checked by a one-minute timer and on `visibilitychange`.
 
-Signed-in accounts also get a server copy. `finish` posts one completion (`progressSync.ts`) with a `completion_id`, and signing in fetches `/v1/progress` and folds it in with `mergeServerProgress` (`progressMerge.ts`). The merge only raises values: a device can hold clears the server has not seen, so totals take the larger side. Activity dates and today's totals stay local, and clearing a level while signed out is not backfilled later.
+Signed-in accounts also get a server copy. `finish` posts one completion (`progressSync.ts`) with a `completion_id`, and signing in fetches `/v1/progress` and folds it in with `mergeServerProgress` (`progressMerge.ts`). The merge only raises values: a device can hold clears the server has not seen, so totals take the larger side.
+
+Signing in also uploads those local-only clears: `progressToImport` lists levels the account lacks or has with fewer stars, and `PUT /v1/progress` stores them in one request. That makes an older account non-empty on a second device without erasing anything the server already had. Activity dates and today's totals stay local.
 
 ## Lesson internals
 

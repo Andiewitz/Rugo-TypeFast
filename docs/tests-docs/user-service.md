@@ -58,6 +58,7 @@ go -C tests test ./int/user/... -count=1
 - Cognito id tokens: signature, pinned RS256, issuer, audience, expiry, `token_use`, verified email, key caching, refetch on an unknown key id, and a stale cached key surviving a failing JWKS endpoint.
 - Cognito sign-in over HTTP: first sign-in creates the account and a working session plus refresh cookie, later sign-ins reuse it, a suspended account is refused, a local account with the same email is not taken over, linking reaches the same account, and the routes answer `cognito_disabled` without a pool.
 - Progress over HTTP: empty read, recording a level, a replayed completion not double-counting, maxima and seconds accumulating, rejected level keys, signed-out `401`, and one account never seeing another's levels.
+- Progress backfill: local clears imported in one request, duplicate keys keeping the best stars, a repeat import leaving clears alone, a completion after import still counting, empty and out-of-range bodies rejected.
 - Retention against real rows: expired tokens and sessions deleted; live and revoked-but-unexpired sessions kept; delivered outbox rows past the window deleted; a backlog larger than one batch fully drained.
 
 ## Load

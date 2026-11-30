@@ -10,7 +10,8 @@
 --
 -- One row per user and level keeps writes to a single upsert with no outbox or
 -- audit traffic. clears and seconds accumulate so the client totals survive
--- replays; last_completion_id makes a retried request idempotent.
+-- replays; last_completion_id makes a retried request idempotent and stays
+-- null for rows backfilled from a device that only kept totals.
 CREATE TABLE progress_levels (
     user_id uuid NOT NULL,
     level_key text NOT NULL,
@@ -18,7 +19,7 @@ CREATE TABLE progress_levels (
     best_wpm integer NOT NULL DEFAULT 0 CHECK (best_wpm BETWEEN 0 AND 400),
     clears integer NOT NULL DEFAULT 1 CHECK (clears > 0),
     seconds integer NOT NULL DEFAULT 0 CHECK (seconds >= 0),
-    last_completion_id uuid NOT NULL,
+    last_completion_id uuid,
     first_cleared_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     PRIMARY KEY (user_id, level_key),

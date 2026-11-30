@@ -110,6 +110,39 @@ func (s *Server) handleRecordProgress(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleImportProgress backfills levels a device cleared before signing in.
+func (s *Server) handleImportProgress(w http.ResponseWriter, r *http.Request) {
+	if !s.checkOrigin(w, r) {
+		return
+	}
+	userID, ok := s.accountID(w, r)
+	if !ok {
+		return
+	}
+
+	var request struct {
+		Levels []struct {
+			Key   string `json:"key"`
+			Stars int    `json:"stars"`
+			WPM   int    `json:"best_wpm"`
+		} `json:"levels"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, r, err, s.logger)
+		return
+	}
+
+	levels := make([]progress.ImportLevel, 0, len(request.Levels))
+	for _, level := range request.Levels {
+		levels = append(levels, progress.ImportLevel{Key: level.Key, Stars: level.Stars, WPM: level.WPM})
+	}
+	if err := s.progress.Import(r.Context(), userID, levels); err != nil {
+		writeError(w, r, err, s.logger)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // accountID reads the signed-in account from the verified access token.
 func (s *Server) accountID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	claims, ok := session.ClaimsFromContext(r.Context())

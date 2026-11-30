@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Sidebar } from '../components/Sidebar'
 import { LearningPath } from '../components/LearningPath'
@@ -16,8 +16,8 @@ import { recordBestStars, starsFor } from '../components/lesson/stars'
 import { ROUNDS_PER_LEVEL } from '../components/lesson/rounds'
 import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
-import { levelKey, mergeServerProgress } from '../progressMerge'
-import { fetchServerProgress, sendCompletion } from '../progressSync'
+import { levelKey, mergeServerProgress, progressToImport } from '../progressMerge'
+import { fetchServerProgress, importServerProgress, sendCompletion } from '../progressSync'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Leagues', 'Quests', 'Profile', 'Settings']
@@ -46,6 +46,9 @@ export function LearnPage() {
   const [justCleared, setJustCleared] = useState<number | null>(null)
   const [launch, setLaunch] = useState<Launch | null>(null)
   const [progress, setProgress] = useState(readProgress)
+  const progressRef = useRef(progress)
+
+  useEffect(() => { progressRef.current = progress }, [progress])
 
   useEffect(() => { try { localStorage.setItem('rugo-progress', JSON.stringify(progress)); setStorageUnavailable(false) } catch { setStorageUnavailable(true) } }, [progress])
   useEffect(() => {
@@ -54,14 +57,17 @@ export function LearnPage() {
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  // Signing in pulls the account's saved levels and folds them in. Local
-  // progress is never lowered, because it can hold clears made before this
-  // device was signed in.
+  // Signing in pulls the account's saved levels, uploads anything this device
+  // cleared before it was signed in, and folds the result in. Local progress
+  // is never lowered, because it can hold unsynced clears.
   useEffect(() => {
     if (authStatus !== 'signed-in' || !accessToken) return
     let active = true
     fetchServerProgress(accessToken).then(server => {
-      if (active && server) setProgress(old => mergeServerProgress(old, server))
+      if (!active || !server) return
+      const missing = progressToImport(progressRef.current, server)
+      setProgress(old => mergeServerProgress(old, server))
+      if (missing.length) void importServerProgress(accessToken, missing)
     })
     return () => { active = false }
   }, [authStatus, accessToken])

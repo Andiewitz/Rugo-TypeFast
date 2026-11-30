@@ -156,6 +156,7 @@ Rate limits are token buckets per client address: the refill rate and the burst.
 | `GET` | `/v1/account/events` | `account.read` | none |
 | `GET` | `/v1/progress` | `progress.read` | none |
 | `POST` | `/v1/progress/completions` | `progress.write` | 1 per 2s, burst 10 |
+| `PUT` | `/v1/progress` | `progress.write` | 1 per 2s, burst 5 |
 | `GET` | `/v1/admin/users` | `users.read` | none |
 | `PATCH` | `/v1/admin/users/{id}/status` | `users.manage` | none |
 | `POST` | `/v1/admin/users/{id}/roles` | `roles.manage` | none |
@@ -210,7 +211,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 | `one_time_tokens` | hashed verification and reset tokens |
 | `audit_events` | actor, subject, action, IP, metadata |
 | `outbox_events` | queued email with retry state |
-| `progress_levels` | one row per account and level: best stars and WPM, clears, seconds, first clear, update time |
+| `progress_levels` | one row per account and level: best stars and WPM, clears, seconds, last completion id, first clear, update time |
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
@@ -236,12 +237,14 @@ The browser is authoritative for progress: it can be offline, and it must never 
 | --- | --- | --- |
 | `GET` | `/v1/progress` | — returns `summary` and `levels` |
 | `POST` | `/v1/progress/completions` | `{level_key, stars, wpm, seconds, completion_id}`; `204`, no body |
+| `PUT` | `/v1/progress` | `{levels: [{key, stars, best_wpm}]}`, up to 200; backfills a device's local clears; `204`, no body |
 
 `level_key` is `c<chapter>l<level>` (for example `c1l3`), checked against the course bounds. Stars, WPM, and seconds are range-checked before they reach storage; a bad body is `400 invalid_request`.
 
 - **One row, one write.** `progress_levels` has the primary key `(user_id, level_key)`, so recording a level is a single `INSERT … ON CONFLICT` with no outbox or audit row. This is the hottest write in the app, and it stays cheap: no secondary index, no history table.
 - **Retries are safe.** The client sends a `completion_id` with each clear. A repeated request keeps the stars and WPM maxima but does not add to `clears` or `seconds`, so a dropped response cannot double-count a lesson.
 - **Replays count.** `clears` and `seconds` accumulate, and the summary uses the sum, so XP (20 per level) and lesson totals match the client even when a level is replayed.
+- **Signing in backfills.** A device that cleared levels while signed out uploads them with `PUT /v1/progress` instead of losing them. That statement inserts missing rows and only raises existing stars and WPM — it never touches `clears` or `seconds`, so re-importing (or importing from two devices at once) cannot double-count. Backfilled rows have `last_completion_id = NULL`, and per-level time stays 0 because the browser only stores totals.
 - **The device merges, it does not replace.** On sign-in the client fetches the snapshot and keeps the larger of the two sides per level, for XP, best WPM, lessons, and seconds. A level present on the server stops counting as unearned. Daily totals and the streak stay local because the table stores levels, not activity days.
 
 ### Splitting progress into its own database

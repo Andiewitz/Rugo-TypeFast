@@ -1,5 +1,5 @@
 import { apiBaseURL } from './auth/config'
-import type { ServerProgress } from './progressMerge'
+import type { ImportLevel, ServerProgress } from './progressMerge'
 
 export type Completion = {
   level_key: string
@@ -19,6 +19,23 @@ export async function fetchServerProgress(accessToken: string): Promise<ServerPr
     return await response.json() as ServerProgress
   } catch {
     return null
+  }
+}
+
+/**
+ * Upload levels this device cleared before signing in. Safe to repeat: the
+ * server only raises stars and WPM and never counts a level twice.
+ */
+export async function importServerProgress(accessToken: string, levels: ImportLevel[]): Promise<void> {
+  if (levels.length === 0) return
+  try {
+    await fetch(`${apiBaseURL}/v1/progress`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ levels }),
+    })
+  } catch {
+    // The local copy is untouched; the next sign-in retries the backfill.
   }
 }
 
