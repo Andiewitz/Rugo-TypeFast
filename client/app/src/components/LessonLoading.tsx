@@ -14,7 +14,6 @@ const messages = [
 
 export function LessonLoading({ index, onReady }: { index: number; onReady: (index: number) => void }) {
   const [progress, setProgress] = useState(0)
-  const [leaving, setLeaving] = useState(false)
   const messageIndex = Math.min(messages.length - 1, Math.floor(progress / 34))
 
   useEffect(() => {
@@ -22,17 +21,11 @@ export function LessonLoading({ index, onReady }: { index: number; onReady: (ind
     const interval = window.setInterval(() => {
       setProgress(Math.min(100, Math.round((Date.now() - startedAt) / duration * 100)))
     }, 80)
-    const timeout = window.setTimeout(() => setLeaving(true), duration)
+    const timeout = window.setTimeout(() => onReady(index), duration)
     return () => { window.clearInterval(interval); window.clearTimeout(timeout) }
-  }, [index])
+  }, [index, onReady])
 
-  useEffect(() => {
-    if (!leaving) return
-    const timeout = window.setTimeout(() => onReady(index), 220)
-    return () => window.clearTimeout(timeout)
-  }, [leaving, index, onReady])
-
-  return <motion.main className="lesson-loading" animate={leaving ? { opacity: 0, y: -12 } : { opacity: 1, y: 0 }} transition={{ duration: .22, ease: EASE }}>
+  return <motion.main className="lesson-loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: DUR.quick, ease: EASE }}>
     <section className="lesson-loading-card" aria-labelledby="loading-title">
       <div className="lesson-loading-art" aria-hidden="true">
         <div className="walk-lane"><div className="walking-rugo"><Mascot motion="walk" mood="curious"/></div></div>
