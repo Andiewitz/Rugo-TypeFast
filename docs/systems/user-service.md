@@ -1,6 +1,6 @@
 # User service
 
-The Go service behind accounts. It stores who a user is, proves who they are when they sign in, keeps their sessions, controls what they may do, and sends the emails that make all of that possible.
+The Go service behind accounts. It stores who a user is, proves who they are when they sign in, keeps their sessions, controls what they may do, shows the profile they choose to share, and sends the emails that make all of that possible.
 
 - Location: `services/user`
 - Language: Go 1.27.4
@@ -10,7 +10,7 @@ The Go service behind accounts. It stores who a user is, proves who they are whe
 
 ## What it owns
 
-Accounts, passwords, sessions, roles and permissions, account audit history, each account's learning progress, verification and reset emails, and the trusted permission check other services call.
+Accounts, passwords, sessions, roles and permissions, account audit history, public profile handles, each account's learning progress, verification and reset emails, and the trusted permission check other services call.
 
 The client app holds no identity of its own. It sends a bearer token and the API decides.
 
@@ -46,8 +46,9 @@ cmd/api
    ├── internal/session        tokens, rotation, revocation
    ├── internal/recovery       password reset
    ├── internal/account        profile, sessions, audit history
-   ├── internal/progress       per-level learning progress
-   ├── internal/authorization  admin users and roles, permission checks
+   	   ├── internal/progress       per-level learning progress
+	   ├── internal/profile        public handle, display settings, profile stats
+	   ├── internal/authorization  admin users and roles, permission checks
    ├── internal/outbox         sends queued email
    ├── internal/retention      deletes rows nobody needs
    └── internal/storage        PostgreSQL and migrations
@@ -157,6 +158,9 @@ Rate limits are token buckets per client address: the refill rate and the burst.
 | `GET` | `/v1/progress` | `progress.read` | none |
 | `POST` | `/v1/progress/completions` | `progress.write` | 1 per 2s, burst 10 |
 | `PUT` | `/v1/progress` | `progress.write` | 1 per 2s, burst 5 |
+| `GET` | `/v1/profile` | `profile.read` | none |
+| `PATCH` | `/v1/profile` | `profile.write` | none |
+| `GET` | `/v1/profiles/{handle}` | none | 1 per 200ms, burst 20 |
 | `GET` | `/v1/admin/users` | `users.read` | none |
 | `PATCH` | `/v1/admin/users/{id}/status` | `users.manage` | none |
 | `POST` | `/v1/admin/users/{id}/roles` | `roles.manage` | none |
@@ -180,7 +184,7 @@ Errors use `application/problem+json` with `type`, `title`, `status`, `code`, `d
 
 | Role | Can |
 | --- | --- |
-| `user` | `account.read`, `account.update`, `sessions.read`, `sessions.revoke`, `progress.read`, `progress.write` |
+| `user` | `account.read`, `account.update`, `sessions.read`, `sessions.revoke`, `progress.read`, `progress.write`, `profile.read`, `profile.write` |
 | `admin` | everything above, plus `users.read`, `users.manage`, `roles.manage` |
 
 Permissions are baked into the access token, so a role change lands on the next sign-in or refresh. Middleware checks permissions on every route.
@@ -214,6 +218,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 | `progress_levels` | one row per account and level: best stars and WPM, clears, seconds, last completion id, first clear, update time |
 | `progress_totals` | one row per account: lessons and seconds the level rows cannot explain, plus the best WPM seen by a device |
 | `progress_daily` | one row per account and UTC day: lessons, seconds, first-clear XP, and best WPM for real completions |
+| `profiles` | one row per account: unique handle, display name, avatar URL, visibility, leaderboard opt-in |
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
@@ -230,6 +235,24 @@ Cognito proves who someone is; this service still owns the account. The canonica
 - `POST /v1/auth/cognito/session` and `POST /v1/auth/cognito/link` are the only routes that reach these queries, and both require a verified id token.
 
 Setting the three `COGNITO_*` variables turns sign-in through a pool on; leaving them empty keeps the two routes answering `404 cognito_disabled`. No AWS SDK is involved, so the image is unchanged; [`aws-services.md`](aws-services.md) tracks the live inventory and what breaks when the pool is unreachable.
+
+## Public profiles
+
+A profile is the public face of an account: a unique handle, a display name, an optional avatar URL, and the choice of whether strangers may see it. The email, password, sessions, and raw practice seconds are never part of it.
+
+| Method | Path | Body |
+| --- | --- | --- |
+| `GET` | `/v1/profile` | — the signed-in account's profile and stats; creates the profile on first use |
+| `PATCH` | `/v1/profile` | any of `{handle, display_name, avatar_url, visibility, show_on_leaderboard}`; returns the fresh profile |
+| `GET` | `/v1/profiles/{handle}` | — a public profile and stats; `404 profile_not_found` when private or missing |
+
+The first read is the create: `EnsureProfile` inserts the row with `display_name` copied from `users.display_name` (or `Typist`) and a generated `typist_<12 hex>` handle, so the profile tab works before the account picks a handle. Two simultaneous first reads are safe: the loser of the `ON CONFLICT (user_id)` insert reads the row the winner created. Handles are 3–20 lowercase letters, numbers, or underscores; a case-insensitive duplicate is `409 handle_taken`. Avatar URLs must be `http` or `https` and at most 500 characters.
+
+- **Private means indistinguishable from missing.** `GET /v1/profiles/{handle}` answers `404` for a private profile, so a stranger cannot enumerate who opted out. The owner still sees it through `GET /v1/profile`.
+- **Stats are bounded.** The response carries all-time levels, XP, lessons, and best WPM from the progress summary, plus the current ISO week (Monday 00:00 UTC) from `progress_daily`. Lessons include replays, XP counts first clears, and practice seconds are omitted.
+- **The settings stay private.** `visibility` and `show_on_leaderboard` appear only on the owner's response; `show_on_leaderboard` is stored now for the leaderboard stage. A handle can be renamed, but the old one is immediately free.
+
+The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the progress tables: a profile is identity, not learning data, and is meaningless without the account. Migration `0008_profiles.sql` creates the table and adds `profile.read` / `profile.write` to the `user` and `admin` roles.
 
 ## Learning progress
 
@@ -258,7 +281,7 @@ Both tables are built to leave:
 - All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly.
 - Moving out means pointing a second `postgres.Store` at the new database, copying `progress_levels`, `progress_totals`, and `progress_daily`, and giving the store its own migration path. Until then, one database keeps the bill at one instance, and progress writes cannot pile up inside the identity tables' transactions.
 
-Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup.
+Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup. Migration `0008_profiles.sql` adds the public profile table and its permissions.
 
 ## Email
 
