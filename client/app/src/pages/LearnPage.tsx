@@ -72,7 +72,9 @@ export function LearnPage() {
     let active = true
     fetchServerProgress(accessToken).then(server => {
       if (!active || !server) return
-      const local = account.progress
+      // Read the ref, not the snapshot taken before the fetch: a clear made
+      // while the request was in flight must still be in the import payload.
+      const local = progressRef.current
       setProgress(old => mergeServerProgress(old, server))
       const totals = { lessons: local.lessons, seconds: Math.round(local.seconds), best_wpm: Math.round(local.bestWpm) }
       if (local.completed > 0 || local.lessons > 0 || local.seconds > 0 || local.bestWpm > 0) {
