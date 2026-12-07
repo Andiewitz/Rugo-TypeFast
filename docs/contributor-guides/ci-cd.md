@@ -2,7 +2,7 @@
 
 How code gets checked, released, and deployed.
 
-Four workflows handle checks, releases, the optional self-hosted deploy, and Railway production deploys: `ci.yml` for pull requests, `release.yml` for tags, `deploy.yml` for a server, and `railway-deploy.yml` for production deploys to Railway. Production runs on Railway; see [Deploying](#deploying).
+Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests and pushes to main, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway; see [Deploying](#deploying). Railway auto-deploys the API on push to main after CI passes (Wait for CI); there is no separate deploy workflow.
 
 ## On every pull request
 
@@ -72,16 +72,7 @@ All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e65
 
 The service is connected to the GitHub repository. Auto-deploy is disabled in the service settings. Two paths can deploy on merge to main:
 
-**Preferred: Railway auto-deploy with Wait for CI.** In the service settings under GitHub integration, set the trigger branch to `main`, enable automatic deployments, and enable **Wait for CI**. Railway then waits for the GitHub Actions in `ci.yml` to pass before deploying. This is the Railway-native path and requires no secrets in GitHub.
-
-**Alternative: GitHub Actions workflow.** The `railway-deploy.yml` workflow in this repository deploys to Railway on every push to `main` using the Railway CLI. This requires two secrets:
-
-| Secret | Value |
-| --- | --- |
-| `RAILWAY_TOKEN` | A Railway API token from **Project → Settings → API Tokens** |
-| `RAILWAY_SERVICE_ID` | The service ID from the service's URL (`railway.app/project/<project-id>/service/<service-id>`) |
-
-To enable the workflow path, set both secrets in **Settings → Secrets and variables → Actions**. The workflow is a no-op until both are set.
+**Railway auto-deploy with Wait for CI.** In the service settings under GitHub integration, set the trigger branch to `main`, enable automatic deployments, and enable **Wait for CI**. Railway waits for the GitHub Actions in `ci.yml` to pass on the push to main before deploying. `ci.yml` now runs on push to `main` in addition to pull requests, so the CI gate is real. This is the Railway-native path and requires no secrets in GitHub.
 
 To deploy the current `main` after an API change:
 
@@ -290,6 +281,4 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 - Load tests: `tests/k6` is opt-in and needs a running API.
 - Alerting: Prometheus and Grafana run locally, not on the Railway services.
 
-Automated (added in this branch):
-
-- `railway-deploy.yml` deploys `Rugo-TypeFast` to Railway on push to `main`, using the Railway CLI. It is a no-op until `RAILWAY_TOKEN` and `RAILWAY_SERVICE_ID` secrets are set. The Railway-native auto-deploy with Wait for CI is the preferred path and does not require these secrets.
+The Railway deploy workflow (`railway-deploy.yml`) was removed in favor of Railway auto-deploy with Wait for CI, which needs no GitHub secrets and waits for `ci.yml` on push to main.
