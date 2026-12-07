@@ -59,7 +59,9 @@ Mitigation that is real:
 Mitigation that is narrative only or incomplete for this finding:
 - There is no defense against email forwarding, mailbox compromise, or email provider inspection. That is inherent to email-based activation/reset, not a code bug, but it is part of the disclosure picture.
 - The token is in the fragment so server access logs and Referer headers do not receive it. That is good hygiene, but it does not change the fact that email itself is a bearer channel.
-- Outbox persists the email body for retry. As of this pass, verification and reset messages no longer store the raw one-time link in the outbox payload; the link is attached only at send time, so the persisted payload does not contain the plain link text.
+
+Mitigation that is real (added after this audit pass):
+- The outbox privacy seam ensures verification and reset messages no longer store the raw one-time link in the outbox payload. The link is attached only at send time, so the persisted `outbox_events.payload` does not contain the plain link text. This closes the outbox-retention disclosure path that this audit flagged as incomplete.
 
 Likelihood: high, because the feature is live and email is the activation/recovery path.
 Blast radius: account takeover via mailbox access, token replay within TTL, or recovery-path abuse.
@@ -252,7 +254,7 @@ Verification steps:
 
 These are not necessarily defects for the current live path, but they affect the privacy/TOS story or future production hardness.
 
-- Outbox persists email content. If email bodies contain links or tokens in plain text, the app can reconstruct what was sent. Current verification/reset messages include the link in the body.
+- Outbox persists email content for retry. The outbox privacy seam (merged after this audit) ensures verification and reset messages no longer store the raw one-time link in the persisted payload; the link is attached only at send time.
 - Config allows `Mailer=log` and `SMTP_TLS=none`; those are not production-default, but if misconfigured they change the security posture significantly.
 - `developmentInternalToken` is a literal default; production config refuses it, but a non-production config could still ship with it.
 - The public profile endpoint is rate limited, but handle enumeration is still possible by design.
