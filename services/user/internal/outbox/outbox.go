@@ -34,10 +34,14 @@ type Store interface {
 }
 
 type Worker struct {
-	Store    Store
-	Mailer   mailer.Mailer
-	Logger   *slog.Logger
-	Interval time.Duration
+	Store        Store
+	Mailer       mailer.Mailer
+	Logger       *slog.Logger
+	Interval     time.Duration
+	// PublicAppURL is required for email.send messages so the worker can
+	// reconstruct the full one-time link at send time. It must be set before
+	// Run is called; an empty value produces a link without a scheme or host.
+	PublicAppURL string
 }
 
 func (w *Worker) Run(ctx context.Context) {
@@ -78,7 +82,15 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 			continue
 		}
 
-		if err := w.Mailer.Send(ctx, payload); err != nil {
+		// The stored payload carries the raw token and the link path but never the
+		// full one-time link. Reconstruct the link at send time so the persisted
+		// outbox row is fully link-free.
+		send := payload
+		if payload.Token != "" && payload.LinkPath != "" {
+			send.Link = w.PublicAppURL + payload.LinkPath + "#token=" + payload.Token
+		}
+
+		if err := w.Mailer.Send(ctx, send); err != nil {
 			if message.Attempts >= MaxAttempts {
 				w.retire(ctx, message, err.Error())
 				continue

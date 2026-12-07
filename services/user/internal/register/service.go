@@ -130,11 +130,15 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) erro
 func (s *Service) verificationMessage(email, rawToken string) mailer.Message {
 	// The token rides in the fragment so it never reaches a server access log or
 	// a Referer header; the client reads location.hash and posts it.
-	link := fmt.Sprintf("%s/verify-email#token=%s", s.publicAppURL, rawToken)
+	//
+	// The stored outbox payload carries the raw token and the link path, but
+	// never the full one-time link. The worker reconstructs the link at send time.
 	return mailer.Message{
 		To:      email,
 		Subject: "Verify your Type Fast email",
-		Text:    "Confirm your email address to activate your Type Fast account:\n\n" + link + "\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.\n",
+		Text:    "Confirm your email address to activate your Type Fast account at /verify-email.\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.\n",
+		Token:   rawToken,
+		LinkPath: "/verify-email",
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,9 +65,10 @@ func (f *fakeMailer) Send(_ context.Context, message mailer.Message) error {
 
 func newWorker(store *fakeStore, sender *fakeMailer) *outbox.Worker {
 	return &outbox.Worker{
-		Store:  store,
-		Mailer: sender,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Store:        store,
+		Mailer:       sender,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PublicAppURL: "http://app.local",
 	}
 }
 
@@ -92,6 +94,9 @@ func TestProcessOnceSendsEmail(t *testing.T) {
 	}
 	if len(sender.messages) != 1 || sender.messages[0].To != "user@example.com" {
 		t.Fatalf("messages = %+v", sender.messages)
+	}
+	if sender.messages[0].Link != "" {
+		t.Fatal("message without token/link_path should be sent without a link")
 	}
 	if len(store.sent) != 1 || store.sent[0] != payload.ID {
 		t.Fatalf("sent = %+v", store.sent)
@@ -209,5 +214,118 @@ func TestProcessOnceRetiresMessageAfterMaxAttempts(t *testing.T) {
 	}
 	if store.failed[remaining.ID] == "" || store.retry[remaining.ID] <= 0 {
 		t.Fatal("a message with attempts left should still be retried")
+	}
+}
+
+// Stored outbox payloads for verification emails must not contain the raw
+// one-time link, while the message actually sent must still include it.
+func TestProcessOnceAttachesLinkOnlyWhenSending(t *testing.T) {
+	t.Parallel()
+
+	rawToken := "AbcDeFgH12345678"
+	stored := mailer.Message{
+		To:      "user@example.com",
+		Subject: "Verify your Type Fast email",
+		Text:    "Confirm your email address to activate your Type Fast account at /verify-email.\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.\n",
+		Token:   rawToken,
+		LinkPath: "/verify-email",
+	}
+	payload := message(t, outbox.TopicEmailSend, stored)
+	store := &fakeStore{messages: []outbox.Message{payload}}
+	sender := &fakeMailer{}
+	worker := newWorker(store, sender)
+
+	if err := worker.ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// The stored payload is still the one we persisted, so verify directly.
+	var loaded mailer.Message
+	if err := json.Unmarshal(payload.Payload, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(loaded.Text, "token=") {
+		t.Fatal("stored outbox payload must not contain the raw token link in Text")
+	}
+	if loaded.Link != "" {
+		t.Fatal("stored outbox payload must not contain the Link field")
+	}
+	if loaded.Token == "" {
+		t.Fatal("stored outbox payload must carry the raw token")
+	}
+	if loaded.LinkPath != "/verify-email" {
+		t.Fatalf("stored outbox payload link_path = %q, want /verify-email", loaded.LinkPath)
+	}
+
+	// The message the worker sent should now include the real link.
+	if len(sender.messages) != 1 {
+		t.Fatalf("sent = %+v", sender.messages)
+	}
+	sent := sender.messages[0]
+	if sent.Link == "" {
+		t.Fatal("sent message must include the one-time link")
+	}
+	if !strings.Contains(sent.Link, "#token=") {
+		t.Fatal("sent link must include the token fragment")
+	}
+	if !strings.Contains(sent.Link, "/verify-email") {
+		t.Fatal("sent link must include the path context")
+	}
+	if !strings.Contains(sent.Link, "AbcDeFgH12345678") {
+		t.Fatal("sent link must include the real token")
+	}
+}
+
+// Password reset outbox payloads must also stay link-free in storage while the
+// worker delivers the real reset link at send time.
+func TestProcessOnceAttachesResetLinkOnlyWhenSending(t *testing.T) {
+	t.Parallel()
+
+	rawToken := "xK9-mN2_pQ4rW7vZ3bY1jA6cS8dE0fG5hT11uI2o"
+	stored := mailer.Message{
+		To:      "user@example.com",
+		Subject: "Reset your Type Fast password",
+		Text:    "Reset your Type Fast password at /reset-password.\n\nThis link expires in 30 minutes and can be used once. If you did not request this, ignore this email.\n",
+		Token:   rawToken,
+		LinkPath: "/reset-password",
+	}
+	payload := message(t, outbox.TopicEmailSend, stored)
+	store := &fakeStore{messages: []outbox.Message{payload}}
+	sender := &fakeMailer{}
+	worker := newWorker(store, sender)
+
+	if err := worker.ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	var loaded mailer.Message
+	if err := json.Unmarshal(payload.Payload, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Link != "" {
+		t.Fatal("stored reset payload must not contain the Link field")
+	}
+	if loaded.Token == "" {
+		t.Fatal("stored reset payload must carry the raw token")
+	}
+	if loaded.LinkPath != "/reset-password" {
+		t.Fatalf("stored reset payload link_path = %q, want /reset-password", loaded.LinkPath)
+	}
+
+	if len(sender.messages) != 1 {
+		t.Fatalf("sent = %+v", sender.messages)
+	}
+	sent := sender.messages[0]
+	if sent.Link == "" {
+		t.Fatal("sent reset message must include the one-time link")
+	}
+	if !strings.Contains(sent.Link, "#token=") {
+		t.Fatal("sent reset link must include the token fragment")
+	}
+	if !strings.Contains(sent.Link, "/reset-password") {
+		t.Fatal("sent reset link must include the path context")
+	}
+	if !strings.Contains(sent.Link, rawToken) {
+		t.Fatal("sent reset link must include the real token")
 	}
 }

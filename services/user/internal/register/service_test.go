@@ -103,13 +103,25 @@ func TestRegisterCreatesPendingUserAndHashedToken(t *testing.T) {
 	if user.PasswordHash == "" || strings.Contains(user.PasswordHash, "a-long-enough-password") {
 		t.Fatal("password was not hashed")
 	}
-	if !strings.Contains(store.createdMessage.Text, "/verify-email#token=") {
-		t.Fatal("verification link missing from message")
+	if !strings.Contains(store.createdMessage.Text, "/verify-email") {
+		t.Fatal("verification message context missing from stored body")
+	}
+	if strings.Contains(store.createdMessage.Text, "token=") {
+		t.Fatal("stored retry body must not contain the raw token link")
+	}
+	if store.createdMessage.Link != "" {
+		t.Fatal("stored message must not contain the Link field")
+	}
+	if store.createdMessage.Token == "" {
+		t.Fatal("stored message must carry the raw token")
+	}
+	if store.createdMessage.LinkPath != "/verify-email" {
+		t.Fatalf("stored link_path = %q, want /verify-email", store.createdMessage.LinkPath)
 	}
 
-	rawToken := extractToken(t, store.createdMessage.Text)
+	rawToken := store.createdMessage.Token
 	if !bytes.Equal(store.createdToken.Hash, tokenpkg.Hash(rawToken)) {
-		t.Fatal("stored token hash does not match token in the email")
+		t.Fatal("stored token hash does not match token in the email link")
 	}
 	if time.Until(store.createdToken.ExpiresAt) <= 0 {
 		t.Fatal("verification token is already expired")
@@ -157,27 +169,26 @@ func TestResendVerification(t *testing.T) {
 	if err := service.ResendVerification(context.Background(), "User@Example.com", "127.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(store.resentMessage.Text, "/verify-email#token=") {
-		t.Fatal("verification link missing from resent message")
+	if !strings.Contains(store.resentMessage.Text, "/verify-email") {
+		t.Fatal("verification message context missing from stored body")
 	}
-	rawToken := extractToken(t, store.resentMessage.Text)
+	if strings.Contains(store.resentMessage.Text, "token=") {
+		t.Fatal("stored retry body must not contain the raw token link")
+	}
+	if store.resentMessage.Link != "" {
+		t.Fatal("stored message must not contain the Link field")
+	}
+	if store.resentMessage.Token == "" {
+		t.Fatal("stored message must carry the raw token")
+	}
+	if store.resentMessage.LinkPath != "/verify-email" {
+		t.Fatalf("stored link_path = %q, want /verify-email", store.resentMessage.LinkPath)
+	}
+	rawToken := store.resentMessage.Token
 	if !bytes.Equal(store.resentToken.Hash, tokenpkg.Hash(rawToken)) {
-		t.Fatal("resent token hash does not match the email")
+		t.Fatal("resent token hash does not match the email link")
 	}
 	if len(events.events) != 1 || events.events[0].Action != "auth.verification_resent" {
 		t.Fatalf("events = %+v", events.events)
 	}
-}
-
-func extractToken(t *testing.T, text string) string {
-	t.Helper()
-	index := strings.Index(text, "token=")
-	if index < 0 {
-		t.Fatalf("token not found in %q", text)
-	}
-	value := text[index+len("token="):]
-	if end := strings.IndexAny(value, " \n\r"); end >= 0 {
-		value = value[:end]
-	}
-	return value
 }

@@ -129,7 +129,7 @@ func TestVerificationRefusedForSuspendedAccount(t *testing.T) {
 	if registered.status != http.StatusAccepted {
 		t.Fatalf("register status = %d: %s", registered.status, registered.body)
 	}
-	rawToken := tokenFromMessage(t, h.latestEmail(t))
+	rawToken := tokenFromStoredEmail(t, h.latestEmail(t))
 
 	admin := h.adminToken(t, "verify-admin@example.com", password)
 
@@ -170,7 +170,7 @@ func TestPasswordRecovery(t *testing.T) {
 	if forgot.status != http.StatusAccepted {
 		t.Fatalf("forgot status = %d: %s", forgot.status, forgot.body)
 	}
-	resetToken := tokenFromMessage(t, h.latestEmailContaining(t, "Reset"))
+	resetToken := tokenFromStoredEmail(t, h.latestEmailContaining(t, "Reset"))
 
 	// Cross into a later second so the reset marker lands strictly after the
 	// login that issued oldTokens; same-second tokens are deliberately allowed.
