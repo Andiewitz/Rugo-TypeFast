@@ -2,7 +2,7 @@
 
 How code gets checked, released, and deployed.
 
-Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests and pushes to main, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway; see [Deploying](#deploying). Railway auto-deploys the API on push to main after CI passes (Wait for CI); there is no separate deploy workflow.
+Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests and pushes to main, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway; see [Deploying](#deploying). Railway is configured to deploy the API on push to main after CI passes (Wait for CI), but that trigger has not fired on a push yet; see [Deploy path status](#deploy-path-status). Until it does, releases use `railway up`.
 
 ## On every pull request
 
@@ -52,7 +52,7 @@ Publishing an image is not deploying it. The deploy job it calls is for the self
 
 ## Deploying
 
-Production currently runs on Railway. Merging to `main` does not deploy either service: `rugo-web` has no GitHub source, and `Rugo-TypeFast` has auto-deploy disabled. Both are released manually with the Railway CLI.
+Production currently runs on Railway. `rugo-web` has no GitHub source, so it is always released manually with the Railway CLI. `Rugo-TypeFast` has a GitHub deployment trigger for `main` with **Wait for CI**, but pushes to `main` have not produced a Railway deployment, so API releases are also made with `railway up` today.
 
 The Compose path at the end of this section is a self-hosted alternative. It is not the current production deployment.
 
@@ -61,7 +61,7 @@ The Compose path at the end of this section is a self-hosted alternative. It is 
 | Service | Role | Public URL | Source |
 | --- | --- | --- | --- |
 | `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | Local uploads; no GitHub repo |
-| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy on (trigger branch `main`, Wait for CI) |
+| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, GitHub trigger `main` with Wait for CI (not firing; see [Deploy path status](#deploy-path-status)) |
 | `Postgres` | PostgreSQL database | Private only | Railway Postgres |
 
 All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`. The frontend and API are separate services; redeploying one does not rebuild the other.
@@ -70,7 +70,7 @@ All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e65
 
 `Rugo-TypeFast` builds the Go API from the repository root [`Dockerfile`](../../Dockerfile). The current deployment manifest uses `DOCKERFILE` at `/Dockerfile`. The image contains `api`, `migrate`, `admin`, and `keygen`, follows Railway's `PORT`, and exposes `/healthz` for liveness and `/readyz` for readiness. The root Dockerfile copies only `services/user`, not the frontend.
 
-The service is connected to the GitHub repository. Auto-deploy is enabled in the service settings with trigger branch `main` and **Wait for CI** on. Merging to `main` deploys `Rugo-TypeFast` after `ci.yml` passes; there is no separate deploy workflow.
+The service has a GitHub deployment trigger for `main` with **Wait for CI** on. The intent is that merging to `main` deploys `Rugo-TypeFast` after `ci.yml` passes, with no separate deploy workflow. That has not happened yet in practice; see [Deploy path status](#deploy-path-status).
 
 **Railway auto-deploy with Wait for CI (current path).** The service settings under GitHub integration have trigger branch `main`, automatic deployments enabled, and **Wait for CI** enabled. Railway waits for the GitHub Actions in `ci.yml` to pass on the push to `main` before deploying. `ci.yml` runs on push to `main` in addition to pull requests, so the CI gate is real. This is the Railway-native path and requires no secrets in GitHub. The `railway-deploy.yml` workflow was removed in favor of this path.
 
@@ -285,4 +285,11 @@ The Railway deploy workflow (`railway-deploy.yml`) was removed in favor of Railw
 
 ### Deploy path status
 
-As of the merge of the outbox privacy seam, the `Rugo-TypeFast` production service has auto-deploy enabled with trigger branch `main` and **Wait for CI** on. The first push-to-`main` deploy after enabling this path is being observed: `ci.yml` runs on push to `main` and Railway waits for it before deploying. The `09fdca2` push to `main` passed CI (all five jobs green), confirming the CI gate; the resulting auto-deploy is the deploy under observation for the cutover and the outbox privacy seam verification.
+Verified on 2026-12-07 against project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`.
+
+- `ci.yml` runs on push to `main` and passed on both the `09fdca2` and `59efe76` pushes (all five jobs green), so the CI gate itself works.
+- No Railway deployment was created for either push. The trigger exists and is correct (provider `GitHub`, repository `Andiewitz/Rugo-TypeFast`, branch `main`, `checkSuites: true`, `validCheckSuites: 1`), but Railway received no push event to act on.
+- The repository is public, and Railway's API answers `gitHubRepoAccessAvailable` with `Not Authorized`. That is what an installation which cannot see the repository reports, and a trigger can be created for a public repository without that installation — which is why the settings can look right while no deploy starts.
+- The API was released manually with `railway up --service Rugo-TypeFast --environment production --ci --message "Deploy API 59efe76"`. Deployment `bcd306d9-8a06-403f-b0df-f891801aeb1b` reached `SUCCESS`, `/healthz` returned `200` on all 224 probes taken every two seconds across the cutover, and the previous deployment was removed only after the new one was healthy.
+
+To switch the push-triggered path on, install the Railway GitHub App on `Andiewitz/Rugo-TypeFast`, or open the service's **Settings → Source** and connect the repository there. Until that is done, `railway up` is the deploy path, and treating a merge to `main` as a deploy is wrong.
