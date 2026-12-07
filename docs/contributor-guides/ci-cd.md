@@ -2,7 +2,7 @@
 
 How code gets checked, released, and deployed.
 
-Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway and is redeployed manually; see [Deploying](#deploying).
+Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests and pushes to main, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway; see [Deploying](#deploying). Railway auto-deploys the API on push to main after CI passes (Wait for CI); there is no separate deploy workflow.
 
 ## On every pull request
 
@@ -61,7 +61,7 @@ The Compose path at the end of this section is a self-hosted alternative. It is 
 | Service | Role | Public URL | Source |
 | --- | --- | --- | --- |
 | `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | Local uploads; no GitHub repo |
-| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy off |
+| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy off (see below) |
 | `Postgres` | PostgreSQL database | Private only | Railway Postgres |
 
 All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`. The frontend and API are separate services; redeploying one does not rebuild the other.
@@ -70,7 +70,9 @@ All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e65
 
 `Rugo-TypeFast` builds the Go API from the repository root [`Dockerfile`](../../Dockerfile). The current deployment manifest uses `DOCKERFILE` at `/Dockerfile`. The image contains `api`, `migrate`, `admin`, and `keygen`, follows Railway's `PORT`, and exposes `/healthz` for liveness and `/readyz` for readiness. The root Dockerfile copies only `services/user`, not the frontend.
 
-The service is connected to the GitHub repository, but auto-deploy is disabled. A dashboard **Redeploy** repeats the existing deployment; it does not pick up a new commit.
+The service is connected to the GitHub repository. Auto-deploy is disabled in the service settings. Two paths can deploy on merge to main:
+
+**Railway auto-deploy with Wait for CI.** In the service settings under GitHub integration, set the trigger branch to `main`, enable automatic deployments, and enable **Wait for CI**. Railway waits for the GitHub Actions in `ci.yml` to pass on the push to main before deploying. `ci.yml` now runs on push to `main` in addition to pull requests, so the CI gate is real. This is the Railway-native path and requires no secrets in GitHub.
 
 To deploy the current `main` after an API change:
 
@@ -274,7 +276,9 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 
 ## Not automated
 
-- Production deploys are manual. `rugo-web` has no GitHub source and `Rugo-TypeFast` has auto-deploy disabled; `deploy.yml` only targets a self-hosted server and is inert without `DEPLOY_ENABLED`.
+- Production deploys for the frontend (`rugo-web`) are manual: it has no GitHub source in Railway and every release is a fresh upload of `client/app/dist`.
 - Browser end-to-end tests: no runner is configured.
 - Load tests: `tests/k6` is opt-in and needs a running API.
 - Alerting: Prometheus and Grafana run locally, not on the Railway services.
+
+The Railway deploy workflow (`railway-deploy.yml`) was removed in favor of Railway auto-deploy with Wait for CI, which needs no GitHub secrets and waits for `ci.yml` on push to main.
