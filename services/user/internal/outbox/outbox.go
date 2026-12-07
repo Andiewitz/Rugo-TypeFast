@@ -34,10 +34,10 @@ type Store interface {
 }
 
 type Worker struct {
-	Store        Store
-	Mailer       mailer.Mailer
-	Logger       *slog.Logger
-	Interval     time.Duration
+	Store    Store
+	Mailer   mailer.Mailer
+	Logger   *slog.Logger
+	Interval time.Duration
 	// PublicAppURL is required for email.send messages so the worker can
 	// reconstruct the full one-time link at send time. It must be set before
 	// Run is called; an empty value produces a link without a scheme or host.

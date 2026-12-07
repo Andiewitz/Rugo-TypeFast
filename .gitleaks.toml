@@ -1,0 +1,4 @@
+[[gitleaks.allowlist]]
+description = "test oracle tokens for link-reconstruction assertions (not real secrets)"
+paths = [''''services/user/internal/outbox/worker_test\.go''']
+regexes = [''''AbcDeFgH12345678''', '''xK9-mN2_pQ4rW7vZ3bY1jA6cS8dE0fG5hT11uI2o'''']

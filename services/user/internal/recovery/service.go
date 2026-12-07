@@ -73,10 +73,10 @@ func (s *Service) ForgotPassword(ctx context.Context, email, ip string) error {
 	// The stored outbox payload carries the raw token and the link path, but
 	// never the full one-time link. The worker reconstructs the link at send time.
 	message := mailer.Message{
-		To:      normalized,
-		Subject: "Reset your Type Fast password",
-		Text:    "Reset your Type Fast password at /reset-password.\n\nThis link expires in 30 minutes and can be used once. If you did not request this, ignore this email.\n",
-		Token:   rawToken,
+		To:       normalized,
+		Subject:  "Reset your Type Fast password",
+		Text:     "Reset your Type Fast password at /reset-password.\n\nThis link expires in 30 minutes and can be used once. If you did not request this, ignore this email.\n",
+		Token:    rawToken,
 		LinkPath: "/reset-password",
 	}
 

@@ -19,27 +19,27 @@ const (
 	TLSNone          = "none"
 )
 
-	// Message is an email to send. For one-time-link emails (verification and
-	// password reset), Token and LinkPath are persisted in the outbox payload and
-	// Link is reconstructed at send time by the worker. The stored payload must
-	// never contain Link, because the full link is a bearer credential.
-	type Message struct {
-		To      string `json:"to"`
-		Subject string `json:"subject"`
-		Text    string `json:"text"`
-		// Link is the full one-time URL attached only at send time by the worker.
-		// The stored outbox payload never contains Link.
-		Link    string `json:"link,omitempty"`
+// Message is an email to send. For one-time-link emails (verification and
+// password reset), Token and LinkPath are persisted in the outbox payload and
+// Link is reconstructed at send time by the worker. The stored payload must
+// never contain Link, because the full link is a bearer credential.
+type Message struct {
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	Text    string `json:"text"`
+	// Link is the full one-time URL attached only at send time by the worker.
+	// The stored outbox payload never contains Link.
+	Link string `json:"link,omitempty"`
 
-		// Token is the raw one-time bearer token persisted in the outbox payload.
-		// The full link is reconstructed at send time from Token + LinkPath.
-		Token   string `json:"token,omitempty"`
+	// Token is the raw one-time bearer token persisted in the outbox payload.
+	// The full link is reconstructed at send time from Token + LinkPath.
+	Token string `json:"token,omitempty"`
 
-		// LinkPath is the URL path for the one-time link, e.g. "/verify-email".
-		// It is not sensitive and is persisted so the worker can reconstruct the
-		// full link without deriving it from the Subject.
-		LinkPath string `json:"link_path,omitempty"`
-	}
+	// LinkPath is the URL path for the one-time link, e.g. "/verify-email".
+	// It is not sensitive and is persisted so the worker can reconstruct the
+	// full link without deriving it from the Subject.
+	LinkPath string `json:"link_path,omitempty"`
+}
 
 type Mailer interface {
 	Send(ctx context.Context, message Message) error

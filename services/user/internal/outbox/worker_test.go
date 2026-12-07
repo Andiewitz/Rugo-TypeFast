@@ -224,10 +224,10 @@ func TestProcessOnceAttachesLinkOnlyWhenSending(t *testing.T) {
 
 	rawToken := "AbcDeFgH12345678"
 	stored := mailer.Message{
-		To:      "user@example.com",
-		Subject: "Verify your Type Fast email",
-		Text:    "Confirm your email address to activate your Type Fast account at /verify-email.\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.\n",
-		Token:   rawToken,
+		To:       "user@example.com",
+		Subject:  "Verify your Type Fast email",
+		Text:     "Confirm your email address to activate your Type Fast account at /verify-email.\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.\n",
+		Token:    rawToken,
 		LinkPath: "/verify-email",
 	}
 	payload := message(t, outbox.TopicEmailSend, stored)
@@ -283,10 +283,10 @@ func TestProcessOnceAttachesResetLinkOnlyWhenSending(t *testing.T) {
 
 	rawToken := "xK9-mN2_pQ4rW7vZ3bY1jA6cS8dE0fG5hT11uI2o"
 	stored := mailer.Message{
-		To:      "user@example.com",
-		Subject: "Reset your Type Fast password",
-		Text:    "Reset your Type Fast password at /reset-password.\n\nThis link expires in 30 minutes and can be used once. If you did not request this, ignore this email.\n",
-		Token:   rawToken,
+		To:       "user@example.com",
+		Subject:  "Reset your Type Fast password",
+		Text:     "Reset your Type Fast password at /reset-password.\n\nThis link expires in 30 minutes and can be used once. If you did not request this, ignore this email.\n",
+		Token:    rawToken,
 		LinkPath: "/reset-password",
 	}
 	payload := message(t, outbox.TopicEmailSend, stored)

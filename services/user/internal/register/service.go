@@ -134,10 +134,10 @@ func (s *Service) verificationMessage(email, rawToken string) mailer.Message {
 	// The stored outbox payload carries the raw token and the link path, but
 	// never the full one-time link. The worker reconstructs the link at send time.
 	return mailer.Message{
-		To:      email,
-		Subject: "Verify your Type Fast email",
-		Text:    "Confirm your email address to activate your Type Fast account at /verify-email.\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.\n",
-		Token:   rawToken,
+		To:       email,
+		Subject:  "Verify your Type Fast email",
+		Text:     "Confirm your email address to activate your Type Fast account at /verify-email.\n\nThis link expires in 24 hours. If you did not create an account, ignore this email.\n",
+		Token:    rawToken,
 		LinkPath: "/verify-email",
 	}
 }
