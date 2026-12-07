@@ -1,0 +1,39 @@
+name: Deploy to Railway
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: railway-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Rugo-TypeFast to Railway
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to Railway
+        run: |
+          if [ -z "${{ secrets.RAILWAY_TOKEN }}" ]; then
+            echo "::warning::RAILWAY_TOKEN is not set. Skipping Railway deploy."
+            exit 0
+          fi
+          if [ -z "${{ secrets.RAILWAY_SERVICE_ID }}" ]; then
+            echo "::warning::RAILWAY_SERVICE_ID is not set. Skipping Railway deploy."
+            exit 0
+          fi
+          docker run --rm \
+            -e RAILWAY_TOKEN="${{ secrets.RAILWAY_TOKEN }}" \
+            ghcr.io/railwayapp/cli:latest \
+            up \
+            --service="${{ secrets.RAILWAY_SERVICE_ID }}" \
+            --environment=production \
+            --ci \
+            --message="Deploy ${{ github.sha }}"

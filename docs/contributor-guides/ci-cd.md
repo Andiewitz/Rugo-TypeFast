@@ -2,7 +2,7 @@
 
 How code gets checked, released, and deployed.
 
-Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway and is redeployed manually; see [Deploying](#deploying).
+Four workflows handle checks, releases, the optional self-hosted deploy, and Railway production deploys: `ci.yml` for pull requests, `release.yml` for tags, `deploy.yml` for a server, and `railway-deploy.yml` for production deploys to Railway. Production runs on Railway; see [Deploying](#deploying).
 
 ## On every pull request
 
@@ -61,7 +61,7 @@ The Compose path at the end of this section is a self-hosted alternative. It is 
 | Service | Role | Public URL | Source |
 | --- | --- | --- | --- |
 | `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | Local uploads; no GitHub repo |
-| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy off |
+| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy off (see below) |
 | `Postgres` | PostgreSQL database | Private only | Railway Postgres |
 
 All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`. The frontend and API are separate services; redeploying one does not rebuild the other.
@@ -70,7 +70,18 @@ All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e65
 
 `Rugo-TypeFast` builds the Go API from the repository root [`Dockerfile`](../../Dockerfile). The current deployment manifest uses `DOCKERFILE` at `/Dockerfile`. The image contains `api`, `migrate`, `admin`, and `keygen`, follows Railway's `PORT`, and exposes `/healthz` for liveness and `/readyz` for readiness. The root Dockerfile copies only `services/user`, not the frontend.
 
-The service is connected to the GitHub repository, but auto-deploy is disabled. A dashboard **Redeploy** repeats the existing deployment; it does not pick up a new commit.
+The service is connected to the GitHub repository. Auto-deploy is disabled in the service settings. Two paths can deploy on merge to main:
+
+**Preferred: Railway auto-deploy with Wait for CI.** In the service settings under GitHub integration, set the trigger branch to `main`, enable automatic deployments, and enable **Wait for CI**. Railway then waits for the GitHub Actions in `ci.yml` to pass before deploying. This is the Railway-native path and requires no secrets in GitHub.
+
+**Alternative: GitHub Actions workflow.** The `railway-deploy.yml` workflow in this repository deploys to Railway on every push to `main` using the Railway CLI. This requires two secrets:
+
+| Secret | Value |
+| --- | --- |
+| `RAILWAY_TOKEN` | A Railway API token from **Project → Settings → API Tokens** |
+| `RAILWAY_SERVICE_ID` | The service ID from the service's URL (`railway.app/project/<project-id>/service/<service-id>`) |
+
+To enable the workflow path, set both secrets in **Settings → Secrets and variables → Actions**. The workflow is a no-op until both are set.
 
 To deploy the current `main` after an API change:
 
@@ -274,7 +285,11 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 
 ## Not automated
 
-- Production deploys are manual. `rugo-web` has no GitHub source and `Rugo-TypeFast` has auto-deploy disabled; `deploy.yml` only targets a self-hosted server and is inert without `DEPLOY_ENABLED`.
+- Production deploys for the frontend (`rugo-web`) are manual: it has no GitHub source in Railway and every release is a fresh upload of `client/app/dist`.
 - Browser end-to-end tests: no runner is configured.
 - Load tests: `tests/k6` is opt-in and needs a running API.
 - Alerting: Prometheus and Grafana run locally, not on the Railway services.
+
+Automated (added in this branch):
+
+- `railway-deploy.yml` deploys `Rugo-TypeFast` to Railway on push to `main`, using the Railway CLI. It is a no-op until `RAILWAY_TOKEN` and `RAILWAY_SERVICE_ID` secrets are set. The Railway-native auto-deploy with Wait for CI is the preferred path and does not require these secrets.
