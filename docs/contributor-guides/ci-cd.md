@@ -61,7 +61,7 @@ The Compose path at the end of this section is a self-hosted alternative. It is 
 | Service | Role | Public URL | Source |
 | --- | --- | --- | --- |
 | `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | Local uploads; no GitHub repo |
-| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy off (see below) |
+| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, auto-deploy on (trigger branch `main`, Wait for CI) |
 | `Postgres` | PostgreSQL database | Private only | Railway Postgres |
 
 All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`. The frontend and API are separate services; redeploying one does not rebuild the other.
@@ -70,9 +70,9 @@ All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e65
 
 `Rugo-TypeFast` builds the Go API from the repository root [`Dockerfile`](../../Dockerfile). The current deployment manifest uses `DOCKERFILE` at `/Dockerfile`. The image contains `api`, `migrate`, `admin`, and `keygen`, follows Railway's `PORT`, and exposes `/healthz` for liveness and `/readyz` for readiness. The root Dockerfile copies only `services/user`, not the frontend.
 
-The service is connected to the GitHub repository. Auto-deploy is disabled in the service settings. Two paths can deploy on merge to main:
+The service is connected to the GitHub repository. Auto-deploy is enabled in the service settings with trigger branch `main` and **Wait for CI** on. Merging to `main` deploys `Rugo-TypeFast` after `ci.yml` passes; there is no separate deploy workflow.
 
-**Railway auto-deploy with Wait for CI.** In the service settings under GitHub integration, set the trigger branch to `main`, enable automatic deployments, and enable **Wait for CI**. Railway waits for the GitHub Actions in `ci.yml` to pass on the push to main before deploying. `ci.yml` now runs on push to `main` in addition to pull requests, so the CI gate is real. This is the Railway-native path and requires no secrets in GitHub.
+**Railway auto-deploy with Wait for CI (current path).** The service settings under GitHub integration have trigger branch `main`, automatic deployments enabled, and **Wait for CI** enabled. Railway waits for the GitHub Actions in `ci.yml` to pass on the push to `main` before deploying. `ci.yml` runs on push to `main` in addition to pull requests, so the CI gate is real. This is the Railway-native path and requires no secrets in GitHub. The `railway-deploy.yml` workflow was removed in favor of this path.
 
 To deploy the current `main` after an API change:
 
@@ -282,3 +282,7 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 - Alerting: Prometheus and Grafana run locally, not on the Railway services.
 
 The Railway deploy workflow (`railway-deploy.yml`) was removed in favor of Railway auto-deploy with Wait for CI, which needs no GitHub secrets and waits for `ci.yml` on push to main.
+
+### Deploy path status
+
+As of the merge of the outbox privacy seam, the `Rugo-TypeFast` production service has auto-deploy enabled with trigger branch `main` and **Wait for CI** on. The first push-to-`main` deploy after enabling this path is being observed: `ci.yml` runs on push to `main` and Railway waits for it before deploying. The `09fdca2` push to `main` passed CI (all five jobs green), confirming the CI gate; the resulting auto-deploy is the deploy under observation for the cutover and the outbox privacy seam verification.
