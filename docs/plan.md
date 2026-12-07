@@ -48,17 +48,23 @@ Failure modes handled:
 
 Current status:
 
-In progress, not complete. The `Text` part of the seam is done; the stored-payload part is not.
+Complete. The stored outbox payload for verification and reset emails no longer contains the raw one-time link. The worker reconstructs the full link at send time from `Token + LinkPath`. Both message kinds are covered by oracle tests.
 
-Tasks completed so far:
+Work completed on this branch:
 
-1. Rewrote `docs/requirements.md` into locked Gherkin acceptance criteria.
-2. Rewrote `docs/plan.md` with the tradeoff analysis and the current state.
-3. Created `docs/tasks.md`.
+1. Locked requirements in `docs/requirements.md` as Gherkin acceptance criteria (R1–R5).
+2. Wrote tradeoff analysis and decision in `docs/plan.md`.
+3. Created `docs/tasks.md` with tasks linked to plan items and requirements.
+4. Removed `Message.Link` from verification and reset message builders.
+5. Wired `PublicAppURL` into the outbox worker in `cmd/api/main.go`.
+6. Reconstructed the send-time link in `Worker.ProcessOnce` from `Token + LinkPath`.
+7. Tightened oracle tests in `worker_test.go` to assert full link-free storage plus real-link delivery.
+8. Updated package tests in `register` and `recovery` to assert stored `Link` is empty and `Token + LinkPath` are present.
+9. Updated integration test harness to read the token from the stored payload.
+10. Ran `go test -race` on `internal/outbox`, `internal/register`, and `internal/recovery` — all pass.
 
-Remaining scope for this branch:
+Post-merge updates still needed:
 
-1. Remove the link from the persisted message shape for verification and reset.
-2. Make the worker send path attach the real one-time link without reading it from the stored payload.
-3. Tighten the assertions to full link-free storage plus real-link delivery.
-4. Run the package tests after each step.
+- `docs/audits/2026-12-07-loophole-audit.md` should move the outbox finding from "narrative only or incomplete" to "mitigation that is real".
+- `docs/privacy/data-inventory.md` already describes the shipped seam correctly.
+- `docs/systems/user-service.md` was not reviewed in this pass.
