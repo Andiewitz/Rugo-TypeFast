@@ -102,12 +102,24 @@ func TestForgotPasswordQueuesHashedToken(t *testing.T) {
 	if store.email != "user@example.com" {
 		t.Fatalf("email = %q", store.email)
 	}
-	if !strings.Contains(store.message.Text, "/reset-password#token=") {
-		t.Fatal("reset link missing")
+	if !strings.Contains(store.message.Text, "/reset-password") {
+		t.Fatal("reset message context missing from stored body")
 	}
-	rawToken := extractToken(t, store.message.Text)
+	if strings.Contains(store.message.Text, "token=") {
+		t.Fatal("stored retry body must not contain the raw reset link")
+	}
+	if store.message.Link != "" {
+		t.Fatal("stored message must not contain the Link field")
+	}
+	if store.message.Token == "" {
+		t.Fatal("stored message must carry the raw token")
+	}
+	if store.message.LinkPath != "/reset-password" {
+		t.Fatalf("stored link_path = %q, want /reset-password", store.message.LinkPath)
+	}
+	rawToken := store.message.Token
 	if !bytes.Equal(store.token.Hash, tokenpkg.Hash(rawToken)) {
-		t.Fatal("stored hash does not match token")
+		t.Fatal("stored hash does not match token link")
 	}
 	if len(events.events) != 1 || events.events[0].Action != "auth.password_reset_requested" {
 		t.Fatalf("events = %+v", events.events)
@@ -176,17 +188,4 @@ func TestResetPasswordHashesNewPassword(t *testing.T) {
 	if events.events[0].ActorID == nil || *events.events[0].ActorID != userID {
 		t.Fatal("audit actor does not match user")
 	}
-}
-
-func extractToken(t *testing.T, text string) string {
-	t.Helper()
-	index := strings.Index(text, "token=")
-	if index < 0 {
-		t.Fatalf("token not found in %q", text)
-	}
-	value := text[index+len("token="):]
-	if end := strings.IndexAny(value, " \n\r"); end >= 0 {
-		value = value[:end]
-	}
-	return value
 }

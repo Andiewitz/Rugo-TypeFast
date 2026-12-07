@@ -156,10 +156,11 @@ func run() error {
 	}
 
 	worker := &outbox.Worker{
-		Store:    store,
-		Mailer:   sender,
-		Logger:   logger,
-		Interval: time.Second,
+		Store:        store,
+		Mailer:       sender,
+		Logger:       logger,
+		Interval:     time.Second,
+		PublicAppURL: cfg.PublicAppURL,
 	}
 	go worker.Run(ctx)
 

@@ -1,0 +1,126 @@
+# Privacy and terms data inventory
+
+Last updated `2026-12-07T00:00:00Z`
+
+## What the service collects
+
+### Identity and account
+
+- Email address, normalized and lowercased.
+- Password, used only to compute an Argon2id hash.
+- Account status: pending, active, suspended, deleted.
+- Display name.
+- Email verification timestamp.
+- Last login timestamp.
+- Created/updated timestamps.
+- Optional external identity link (`cognito_sub`) when sign-in through the identity provider is used.
+
+### Sessions
+
+- Session id, family id.
+- Refresh token hash.
+- User-Agent and client IP at session creation/refresh.
+- Created, last-used, expiry, and revocation timestamps.
+
+### Profile
+
+- Handle.
+- Display name.
+- Avatar URL.
+- Visibility: public or private.
+- Leaderboard visibility flag.
+- Created/updated timestamps.
+
+### Progress and activity
+
+- Cleared levels and per-level best stars, best WPM, clears, seconds, first cleared time.
+- Carried totals for lessons, seconds, and best WPM that do not map to a known level.
+- Per-day rollups used for weekly activity, including lessons, seconds, XP, best WPM.
+- Weekly stats shown on public and owned profiles.
+
+### Email channel
+
+- Email address.
+- Verification and password reset tokens, stored hashed.
+- Email content for verification and reset messages, stored in the outbox without the raw one-time link.
+  The one-time link is attached only when the message is sent, so the persisted outbox payload
+  does not contain the plain link text.
+
+## What is stored persistently
+
+- Users, profiles, sessions, one-time tokens, progress tables, audit events, outbox events.
+- Password is stored only as a hash.
+- Tokens are stored hashed.
+- Email message text is stored in the outbox for delivery retry.
+
+Note: the outbox is retry storage, not an indefinite audit log. The worker processes only `email.send` topics; unsupported topics are retired early. Verification and reset messages no longer store the raw one-time link in the outbox payload; the link is attached only when the message is sent.
+
+## What is transmitted
+
+- Access and refresh tokens are bearer credentials; they should be transmitted only over HTTPS in production.
+- Verification and reset links are sent by email; the token is in the URL fragment.
+- Client IP and User-Agent are attached to authenticated requests and session operations as request metadata.
+- Request and response bodies over the API are limited to 1 MiB.
+- HTTPS, HSTS, and the Secure flag on the refresh cookie are deployment and configuration assumptions, not guarantees enforced by this service code. The service sets `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Permissions-Policy` for all responses, and sets HSTS only when `CookieSecure` is true.
+
+## What is disclosed
+
+### Publicly, by design
+
+- Public profiles: handle, display name, avatar URL, stats, created_at.
+- Public profile URL: `/u/<handle>`.
+
+### To the user’s mail provider and mail client
+
+- Verification and password reset emails.
+- Plain-text email body includes the activation or reset link and expiry statement.
+- The token is in the URL fragment, so server access logs and Referer headers do not receive it; the client posts the token from the fragment.
+
+### To authenticated API clients
+
+- Owned profile and account responses for the signed-in user.
+- Progress data for the signed-in user.
+- Session list for the signed-in user.
+- Audit events for the signed-in user.
+- Client IP and User-Agent are attached to authenticated requests and session operations as request metadata.
+
+### To administrators
+
+- User list and status via admin routes.
+- Ability to change status and roles via admin routes.
+
+### To internal services when configured
+
+- Permission checks via the internal authorization endpoint when the internal token is configured.
+
+## What is intentionally not stored or returned
+
+- Raw password.
+- Raw verification/reset tokens.
+- Practice time in public profile responses.
+- Private profile data for non-owners.
+- Visibility and updated_at in public profile responses.
+- Account identity fields on the public profile endpoint.
+
+## Implicit data assumptions
+
+- Email address is treated as a stable identifier and delivery channel.
+- Email is treated as a bearer channel for activation and recovery.
+- Client IP and User-Agent are treated as request metadata, not as identity.
+- Handle uniqueness is enforced by the database.
+- Profile visibility is enforced server-side; private profiles are indistinguishable from missing ones.
+- Progress ownership is enforced by binding `user_id` from the access token, not from request bodies.
+
+## Recommended disclosure language
+
+- We collect email to create and recover your account.
+- We collect and store a hashed password; we do not store your password.
+- We store session identifiers and related request metadata to maintain sign-in state.
+- We store profile information you choose to set, including handle, display name, and avatar URL.
+- We store learning progress, including cleared levels, stars, best WPM, and time-based totals, to show your activity and weekly stats.
+- We may send verification and password reset emails containing a one-time link.
+- We store the email message text in an outbox so the service can retry delivery.
+- The persisted outbox payload does not contain the raw one-time link; the link is attached only when the message is sent.
+- Public profiles are visible to anyone with the link; private profiles are not shown publicly and do not reveal that they exist.
+- Administrators and internal services may access account and session data within the scope of their operational roles.
+

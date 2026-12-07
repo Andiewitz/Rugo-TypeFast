@@ -445,11 +445,24 @@ func (h *harness) latestEmailContaining(t *testing.T, subject string) mailer.Mes
 
 var tokenPattern = regexp.MustCompile(`token=([A-Za-z0-9_-]+)`)
 
-func tokenFromMessage(t *testing.T, message mailer.Message) string {
+// tokenFromStoredEmail reads the one-time token from the outbox payload as
+// stored for retry. The stored payload carries the raw token directly; the
+// full link is reconstructed at send time by the worker.
+func tokenFromStoredEmail(t *testing.T, message mailer.Message) string {
+	t.Helper()
+	if message.Token == "" {
+		t.Fatalf("stored email has no token: %q", message.Text)
+	}
+	return message.Token
+}
+
+// tokenFromMessage keeps its old name for unit-test helpers that read the
+// sent message body, where the link is still present.
+func tokenFromSentMessage(t *testing.T, message mailer.Message) string {
 	t.Helper()
 	match := tokenPattern.FindStringSubmatch(message.Text)
 	if len(match) != 2 {
-		t.Fatalf("token not found in message: %q", message.Text)
+		t.Fatalf("token not found in sent message: %q", message.Text)
 	}
 	return match[1]
 }
@@ -463,7 +476,7 @@ func (h *harness) registerAndVerify(t *testing.T, email, password string) userPa
 	if result.status != http.StatusAccepted {
 		t.Fatalf("register status = %d: %s", result.status, result.body)
 	}
-	rawToken := tokenFromMessage(t, h.latestEmail(t))
+	rawToken := tokenFromStoredEmail(t, h.latestEmail(t))
 
 	result = h.request(t, http.MethodPost, "/v1/auth/email/verify", map[string]string{"token": rawToken}, "")
 	if result.status != http.StatusOK {

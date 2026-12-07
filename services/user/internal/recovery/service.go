@@ -69,11 +69,15 @@ func (s *Service) ForgotPassword(ctx context.Context, email, ip string) error {
 	}
 	// The token rides in the fragment so it never reaches a server access log or
 	// a Referer header; the client reads location.hash and posts it.
-	link := fmt.Sprintf("%s/reset-password#token=%s", s.publicAppURL, rawToken)
+	//
+	// The stored outbox payload carries the raw token and the link path, but
+	// never the full one-time link. The worker reconstructs the link at send time.
 	message := mailer.Message{
 		To:      normalized,
 		Subject: "Reset your Type Fast password",
-		Text:    "Reset your Type Fast password using this link:\n\n" + link + "\n\nThis link expires in 30 minutes and can be used once. If you did not request this, ignore this email.\n",
+		Text:    "Reset your Type Fast password at /reset-password.\n\nThis link expires in 30 minutes and can be used once. If you did not request this, ignore this email.\n",
+		Token:   rawToken,
+		LinkPath: "/reset-password",
 	}
 
 	sent, err := s.store.CreatePasswordReset(ctx, normalized, record, message)
