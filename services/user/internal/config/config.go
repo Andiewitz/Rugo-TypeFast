@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -47,6 +48,8 @@ type Config struct {
 	RevocationChannel     string
 	LogLevel              slog.Level
 	AutoMigrate           bool
+	TrustProxy            bool
+	TrustedProxies        []netip.Prefix
 	RevocationRefresh     time.Duration
 	RetentionInterval     time.Duration
 	RetentionOutboxWindow time.Duration
@@ -151,6 +154,17 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	cfg.TrustProxy, err = boolEnv("TRUST_PROXY", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.TrustedProxies, err = trustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.TrustProxy && len(cfg.TrustedProxies) == 0 {
+		return Config{}, errors.New("TRUSTED_PROXIES is required when TRUST_PROXY is true; trusting unnamed proxies trusts everyone")
+	}
 
 	// Redis only carries news of a ban; PostgreSQL stays the source of truth,
 	// so "none" is a complete configuration for a single instance.
@@ -213,6 +227,44 @@ func Load() (Config, error) {
 // through a user pool is off unless the pool and app client are configured.
 func (c Config) CognitoEnabled() bool {
 	return c.CognitoRegion != "" && c.CognitoUserPoolID != "" && c.CognitoClientID != ""
+}
+
+// IsTrustedProxy reports whether addr is a proxy the deployment named in
+// TRUSTED_PROXIES. It is only consulted when TrustProxy is true.
+func (c Config) IsTrustedProxy(addr netip.Addr) bool {
+	for _, prefix := range c.TrustedProxies {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// trustedProxies parses the TRUSTED_PROXIES list: comma-separated IPs (one
+// host each) or CIDRs. A malformed entry fails startup rather than being
+// silently dropped, because a dropped entry can turn into a spoofable hop.
+func trustedProxies(value string) ([]netip.Prefix, error) {
+	var proxies []netip.Prefix
+	for _, entry := range strings.Split(value, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if strings.Contains(entry, "/") {
+			prefix, err := netip.ParsePrefix(entry)
+			if err != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+			}
+			proxies = append(proxies, prefix.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(entry)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+		}
+		proxies = append(proxies, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return proxies, nil
 }
 
 func getenv(key, fallback string) string {

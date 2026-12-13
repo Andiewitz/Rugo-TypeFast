@@ -37,7 +37,7 @@ func (s *Server) handleCognitoSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokens, user, err := s.cognito.Session(r.Context(), request.IDToken, r.UserAgent(), clientIP(r))
+	tokens, user, err := s.cognito.Session(r.Context(), request.IDToken, r.UserAgent(), clientIP(r, s.config))
 	if err != nil {
 		writeError(w, r, err, s.logger)
 		return

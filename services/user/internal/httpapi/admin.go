@@ -52,7 +52,7 @@ func (s *Server) handleAdminSetStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := s.authorization.SetStatus(r.Context(), actorID, targetID, identity.Status(request.Status), clientIP(r))
+	user, err := s.authorization.SetStatus(r.Context(), actorID, targetID, identity.Status(request.Status), clientIP(r, s.config))
 	if err != nil {
 		writeError(w, r, err, s.logger)
 		return
@@ -77,7 +77,7 @@ func (s *Server) handleAdminGrantRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.authorization.GrantRole(r.Context(), actorID, targetID, request.Role, clientIP(r)); err != nil {
+	if err := s.authorization.GrantRole(r.Context(), actorID, targetID, request.Role, clientIP(r, s.config)); err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}
@@ -93,7 +93,7 @@ func (s *Server) handleAdminRevokeRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.authorization.RevokeRole(r.Context(), actorID, targetID, r.PathValue("role"), clientIP(r)); err != nil {
+	if err := s.authorization.RevokeRole(r.Context(), actorID, targetID, r.PathValue("role"), clientIP(r, s.config)); err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}

@@ -10,6 +10,7 @@ import (
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/identity"
+	"typefast/services/user/internal/observability"
 )
 
 type Store interface {
@@ -73,10 +74,10 @@ func (s *Service) SetStatus(ctx context.Context, actorID, targetID uuid.UUID, st
 				before = time.Now().UTC()
 			}
 			s.revoker.Revoke(targetID, before)
-			s.logger.Info("tokens revoked for suspended account", "user_id", targetID, "revoked_before", before)
+			observability.LoggerFor(ctx, s.logger).Info("tokens revoked for suspended account", "user_id", targetID, "revoked_before", before)
 		case identity.StatusActive:
 			s.revoker.Restore(targetID, before)
-			s.logger.Info("account reactivated", "user_id", targetID, "revoked_before", before)
+			observability.LoggerFor(ctx, s.logger).Info("account reactivated", "user_id", targetID, "revoked_before", before)
 		}
 	}
 

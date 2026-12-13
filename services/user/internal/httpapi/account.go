@@ -52,7 +52,7 @@ func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := s.account.UpdateProfile(r.Context(), userID, request.DisplayName, clientIP(r))
+	user, err := s.account.UpdateProfile(r.Context(), userID, request.DisplayName, clientIP(r, s.config))
 	if err != nil {
 		writeError(w, r, err, s.logger)
 		return
@@ -113,7 +113,7 @@ func (s *Server) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.account.RevokeSession(r.Context(), userID, sessionID, clientIP(r)); err != nil {
+	if err := s.account.RevokeSession(r.Context(), userID, sessionID, clientIP(r, s.config)); err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ var envKeys = []string{
 	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
 	"REVOCATION_REFRESH_INTERVAL", "RETENTION_INTERVAL", "RETENTION_OUTBOX_WINDOW",
+	"TRUST_PROXY", "TRUSTED_PROXIES",
 }
 
 func clearEnv(t *testing.T) {
@@ -61,6 +63,73 @@ func TestLoadDevelopmentDefaults(t *testing.T) {
 	}
 	if cfg.RevocationChannel != "kit:revocations" {
 		t.Fatalf("revocation channel = %q", cfg.RevocationChannel)
+	}
+	if cfg.TrustProxy {
+		t.Fatal("proxy trust should be off by default")
+	}
+	if len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("trusted proxies = %v, want empty by default", cfg.TrustedProxies)
+	}
+}
+
+func TestLoadTrustProxyDefaultsOff(t *testing.T) {
+	clearEnv(t)
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TrustProxy {
+		t.Fatal("TRUST_PROXY should default to false")
+	}
+	addr, err := netip.ParseAddr("203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IsTrustedProxy(addr) {
+		t.Fatal("no proxy is trusted by default")
+	}
+}
+
+func TestLoadTrustProxyNeedsNamedProxies(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("TRUST_PROXY", "true")
+
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected an error when TRUST_PROXY is true and TRUSTED_PROXIES is empty")
+	}
+}
+
+func TestLoadTrustProxyParsesIPsAndCIDRs(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("TRUST_PROXY", "true")
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.1, 172.16.0.0/12")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(cfg.TrustedProxies) != 2 {
+		t.Fatalf("trusted proxies = %v, want 2 entries", cfg.TrustedProxies)
+	}
+	for _, raw := range []string{"10.0.0.1", "172.16.5.5"} {
+		addr := netip.MustParseAddr(raw)
+		if !cfg.IsTrustedProxy(addr) {
+			t.Fatalf("%s should be trusted", raw)
+		}
+	}
+	if cfg.IsTrustedProxy(netip.MustParseAddr("203.0.113.7")) {
+		t.Fatal("203.0.113.7 should not be trusted")
+	}
+}
+
+func TestLoadRejectsMalformedTrustedProxies(t *testing.T) {
+	for _, value := range []string{"not-an-ip", "10.0.0.1/99", "10.0.0.1, bogus"} {
+		clearEnv(t)
+		t.Setenv("TRUSTED_PROXIES", value)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected TRUSTED_PROXIES=%q to be rejected", value)
+		}
 	}
 }
 
@@ -245,6 +314,7 @@ func TestLoadRejectsInvalidSettings(t *testing.T) {
 		{name: "invalid jwt key", key: "JWT_PRIVATE_KEY", value: "not-base64!"},
 		{name: "invalid secure cookie flag", key: "COOKIE_SECURE", value: "yes-please"},
 		{name: "unknown app env", key: "APP_ENV", value: "staging"},
+		{name: "invalid trust proxy flag", key: "TRUST_PROXY", value: "yes-please"},
 		{name: "unknown smtp tls mode", key: "SMTP_TLS", value: "maybe"},
 		{name: "negative retention interval", key: "RETENTION_INTERVAL", value: "-1h"},
 		{name: "zero outbox window", key: "RETENTION_OUTBOX_WINDOW", value: "0s"},

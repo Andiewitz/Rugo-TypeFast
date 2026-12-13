@@ -3,8 +3,10 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -13,6 +15,8 @@ import (
 	"golang.org/x/time/rate"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/config"
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/session"
 )
 
@@ -21,8 +25,18 @@ type contextKey string
 const requestIDKey contextKey = "request_id"
 
 func requestIDFrom(ctx context.Context) string {
+	if id := observability.RequestIDFrom(ctx); id != "" {
+		return id
+	}
 	value, _ := ctx.Value(requestIDKey).(string)
 	return value
+}
+
+// loggerFor returns the request-scoped logger: every line it emits carries
+// the current request_id. Middleware uses it so request logs and service
+// logs share the id the client saw in X-Request-ID.
+func (s *Server) loggerFor(ctx context.Context) *slog.Logger {
+	return observability.LoggerFor(ctx, s.logger)
 }
 
 func (s *Server) recoverer(next http.Handler) http.Handler {
@@ -32,13 +46,12 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 				if s.metrics != nil {
 					s.metrics.AddPanic()
 				}
-				s.logger.Error(
+				s.loggerFor(r.Context()).Error(
 					"panic recovered",
 					"panic", fmt.Sprint(recovered),
 					"stack_trace", string(debug.Stack()),
-					"request_id", requestIDFrom(r.Context()),
 				)
-				writeError(w, r, apperr.New(apperr.KindInternal, "internal_error", ""), s.logger)
+				writeError(w, r, apperr.New(apperr.KindInternal, "internal_error", ""), s.loggerFor(r.Context()))
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -53,6 +66,7 @@ func (s *Server) withRequestID(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Request-ID", requestID)
 		ctx := context.WithValue(r.Context(), requestIDKey, requestID)
+		ctx = observability.WithRequestID(ctx, requestID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -89,14 +103,13 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if s.metrics != nil {
 			s.metrics.ObserveHTTP(r.Method, r.URL.Path, status, time.Since(start))
 		}
-		s.logger.Info("request",
+		s.loggerFor(r.Context()).Info("request",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
 			"bytes", recorder.bytes,
 			"duration_ms", time.Since(start).Milliseconds(),
-			"ip", clientIP(r),
-			"request_id", requestIDFrom(r.Context()),
+			"ip", clientIP(r, s.config),
 		)
 	})
 }
@@ -207,7 +220,39 @@ func (s *Server) checkOrigin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func clientIP(r *http.Request) string {
+func clientIP(r *http.Request, cfg config.Config) string {
+	remote := remoteAddr(r)
+	if !cfg.TrustProxy {
+		return remote
+	}
+	peer, err := netip.ParseAddr(remote)
+	if err != nil || !cfg.IsTrustedProxy(peer) {
+		return remote
+	}
+	forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
+	if forwarded == "" {
+		return remote
+	}
+	entries := strings.Split(forwarded, ",")
+	for i := len(entries) - 1; i >= 0; i-- {
+		entry := strings.TrimSpace(entries[i])
+		addr, err := netip.ParseAddr(entry)
+		if err != nil {
+			return remote
+		}
+		if cfg.IsTrustedProxy(addr) {
+			continue
+		}
+		return addr.String()
+	}
+	leftmost, err := netip.ParseAddr(strings.TrimSpace(entries[0]))
+	if err != nil {
+		return remote
+	}
+	return leftmost.String()
+}
+
+func remoteAddr(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -217,7 +262,7 @@ func clientIP(r *http.Request) string {
 
 func (s *Server) rateLimit(limit rate.Limit, burst int, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.limiter.Allow(clientIP(r)+"|"+r.URL.Path, limit, burst) {
+		if !s.limiter.Allow(clientIP(r, s.config)+"|"+r.URL.Path, limit, burst) {
 			writeError(w, r, apperr.New(apperr.KindRateLimited, "rate_limited", "Too many requests. Try again later."), s.logger)
 			return
 		}

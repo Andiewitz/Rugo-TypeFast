@@ -15,6 +15,7 @@ type prometheusMetrics struct {
 	httpRequestDuration *prometheus.HistogramVec
 	panicsTotal         prometheus.Counter
 	revocationEvents    *prometheus.CounterVec
+	buildInfo           *prometheus.GaugeVec
 }
 
 func NewPrometheus() Metrics {
@@ -55,6 +56,16 @@ func NewPrometheus() Metrics {
 		},
 		[]string{"result"},
 	)
+	buildInfo := prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: "kit",
+			Subsystem: "user",
+			Name:      "build_info",
+			Help:      "Build information for the running user service binary.",
+		},
+		[]string{"version"},
+	)
+	buildInfo.WithLabelValues(Version).Set(1)
 
 	// Create the known outcomes up front so the family is present at zero
 	// instead of appearing only after the first event.
@@ -63,7 +74,7 @@ func NewPrometheus() Metrics {
 	}
 
 	registry := prometheus.NewRegistry()
-	registry.MustRegister(httpRequestsTotal, httpRequestDuration, panicsTotal, revocationEvents)
+	registry.MustRegister(httpRequestsTotal, httpRequestDuration, panicsTotal, revocationEvents, buildInfo)
 
 	return &prometheusMetrics{
 		registry:            registry,
@@ -71,6 +82,7 @@ func NewPrometheus() Metrics {
 		httpRequestDuration: httpRequestDuration,
 		panicsTotal:         panicsTotal,
 		revocationEvents:    revocationEvents,
+		buildInfo:           buildInfo,
 	}
 }
 
@@ -86,6 +98,14 @@ func (m *prometheusMetrics) AddPanic() {
 
 func (m *prometheusMetrics) AddRevocationEvent(result string) {
 	m.revocationEvents.WithLabelValues(result).Inc()
+}
+
+func (m *prometheusMetrics) SetBuildInfo(version string) {
+	if version == "" {
+		version = Version
+	}
+	m.buildInfo.Reset()
+	m.buildInfo.WithLabelValues(version).Set(1)
 }
 
 func (m *prometheusMetrics) Handler() http.Handler {

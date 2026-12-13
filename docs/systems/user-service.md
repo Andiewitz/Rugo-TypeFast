@@ -323,6 +323,7 @@ Two rows are kept on purpose: a consumed but unexpired token (so replaying it st
 | `kit_user_http_requests_total` | counter | `method`, `path`, `status` |
 | `kit_user_http_request_duration_seconds` | histogram | `method`, `path` |
 | `kit_user_panics_total` | counter | none |
+| `kit_user_build_info` | gauge | `version` |
 
 Latency buckets run from 5 ms to 10 s. The `path` label is folded into `health`, `auth_user`, `auth_session`, `account`, `admin`, `internal`, `metrics`, or `other`, so series count stays fixed as traffic and identifiers grow.
 
@@ -357,6 +358,8 @@ No tracing exporter is configured yet.
 | `COGNITO_USER_POOL_ID` | empty | Pool whose id tokens are accepted |
 | `COGNITO_CLIENT_ID` | empty | App client id, checked as the token audience |
 | `RATE_LIMIT_ENABLED` | `true` | In-memory limits |
+| `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`; `true` without proxies stops startup |
+| `TRUSTED_PROXIES` | empty | Comma-separated IPs/CIDRs of trusted proxies (e.g. Railway edge); production value is read off the live deployment |
 | `REVOCATION_REFRESH_INTERVAL` | `5s` | How often replicas reload the ban list |
 | `REVOCATION_BUS` | `none` | `none` keeps bans local; `redis` shares them between instances |
 | `REDIS_URL` | empty | Required when the bus is `redis` |
@@ -386,7 +389,8 @@ Generate a signing key from the repository root with `go run ./services/user/cmd
 - Bans and forced sign-outs land on the next request, and on other replicas within `REVOCATION_REFRESH_INTERVAL`.
 - Permission claims inside a client's token can be up to 15 minutes stale. Use the internal check when freshness matters.
 - The refresh cookie is hardcoded to `SameSite=Lax`, which works when app and API share a site. On different registrable domains, add a configurable `SameSite=None; Secure` first.
-- Rate limits and audit entries use the TCP peer address, and proxy headers are not trusted. Terminate traffic directly or add trusted-proxy handling before putting a load balancer in front.
+- Rate limits, audit entries, and session IPs use the TCP peer address by default, and proxy headers are ignored. Set `TRUST_PROXY=true` with named `TRUSTED_PROXIES` (IPs/CIDRs) only behind a trusted proxy such as Railway's, after reading the real hop count off the live deployment; startup refuses `TRUST_PROXY=true` without proxies. With trust on, the client IP is the first untrusted `X-Forwarded-For` entry from the right; an unparseable entry falls back to the TCP peer.
+- Every log line carries `service`, `version`, and the request ID when in a request, so one failed request traces through handlers and services from logs alone. `kit_user_build_info{version}` reports the running build on the metrics listener.
 - Prometheus must scrape `METRICS_ADDR`, not `PORT`, over a private network.
 - Token rotation uses a single Ed25519 key. To rotate, deploy a new key and let old access tokens expire.
 

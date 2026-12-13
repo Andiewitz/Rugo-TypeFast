@@ -48,7 +48,7 @@ func run() error {
 		return err
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	logger := observability.NewLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}), "user", observability.Version)
 	logger.Info("starting user api", "env", cfg.Env, "mailer", cfg.Mailer)
 
 	if cfg.JWTKeyIsRandom {
@@ -65,6 +65,9 @@ func run() error {
 	}
 	if !cfg.RateLimit {
 		logger.Warn("rate limiting is disabled")
+	}
+	if cfg.TrustProxy {
+		logger.Info("trusted proxy handling enabled", "trusted_proxies", len(cfg.TrustedProxies))
 	}
 	if cfg.Env == "production" && cfg.MetricsAddr == "" {
 		logger.Warn("METRICS_ADDR is off; no metrics listener is running")
@@ -99,6 +102,7 @@ func run() error {
 	go revocations.Run(ctx, cfg.RevocationRefresh)
 
 	metrics := observability.NewPrometheus()
+	metrics.SetBuildInfo(observability.Version)
 
 	// The bus only makes bans travel faster. Storage is still the truth, so a
 	// broker that is down delays propagation and nothing else.
