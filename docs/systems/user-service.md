@@ -222,6 +222,8 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
+Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID and must not fail the request. The `kit_user_audit_write_failed_total` counter for those volume failures lands in Stage 5 of the hardening plan.
+
 ### Cognito identity
 
 Cognito proves who someone is; this service still owns the account. The canonical record is always a `users` row.
