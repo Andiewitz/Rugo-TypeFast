@@ -1,0 +1,75 @@
+name: Deploy API
+
+# Railway's own GitHub trigger for main never fires: the Railway GitHub App is
+# not installed on Andiewitz/Rugo-TypeFast, so Railway receives no push events.
+# This workflow is the deploy path instead. It starts only after CI is green and
+# deploys the commit CI tested.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One production deploy at a time. A second push waits for the first to finish
+# instead of cancelling a half-uploaded build.
+concurrency:
+  group: railway-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy API
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+    steps:
+      # Fail with a fix, not with a CLI auth error, when setup is incomplete.
+      - name: Check the Railway token is set
+        run: |
+          if [ -z "${RAILWAY_TOKEN}" ]; then
+            echo "::error::RAILWAY_TOKEN is not set. Create a Railway project token for the production environment and add it as a repository secret; see docs/contributor-guides/ci-cd.md."
+            exit 1
+          fi
+
+      # Deploy exactly the commit CI tested, not whatever main points at now.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # Pinned so a CLI release cannot change what a deploy does.
+      - name: Install the Railway CLI
+        run: npm install --global @railway/cli@5.78.0
+
+      - name: Deploy the API
+        run: |
+          commit=$(git rev-parse --short HEAD)
+          railway up --service Rugo-TypeFast --environment production --ci \
+            --message "Deploy API $commit"
+
+      # --ci stops after the build logs, so the new deployment can still be
+      # starting. Poll the liveness endpoint until the release is serving.
+      - name: Wait for the deployed API to report healthy
+        run: |
+          for attempt in $(seq 1 36); do
+            if curl -fsS --max-time 5 https://rugo-typefast-production.up.railway.app/healthz; then
+              echo
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The API did not report healthy within 180 seconds of the deploy."
+          exit 1

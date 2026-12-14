@@ -2,7 +2,7 @@
 
 How code gets checked, released, and deployed.
 
-Three workflows handle checks, releases, and the optional self-hosted deploy: `ci.yml` for pull requests and pushes to main, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway; see [Deploying](#deploying). Railway is configured to deploy the API on push to main after CI passes (Wait for CI), but that trigger has not fired on a push yet; see [Deploy path status](#deploy-path-status). Until it does, releases use `railway up`.
+Four workflows handle checks, deploys, releases, and the optional self-hosted path: `ci.yml` for pull requests and pushes to main, `railway-deploy.yml` to release the API with `railway up` once `ci.yml` passes on main, `release.yml` for tags, and `deploy.yml` for a server. Production runs on Railway; see [Deploying](#deploying). The API deploy needs one repository secret, `RAILWAY_TOKEN`; see [Set up the deploy token](#set-up-the-deploy-token).
 
 ## On every pull request
 
@@ -52,7 +52,7 @@ Publishing an image is not deploying it. The deploy job it calls is for the self
 
 ## Deploying
 
-Production currently runs on Railway. `rugo-web` has no GitHub source, so it is always released manually with the Railway CLI. `Rugo-TypeFast` has a GitHub deployment trigger for `main` with **Wait for CI**, but pushes to `main` have not produced a Railway deployment, so API releases are also made with `railway up` today.
+Production currently runs on Railway. `rugo-web` has no GitHub source, so it is always released manually with the Railway CLI. `Rugo-TypeFast` is released by `railway-deploy.yml`, which runs `railway up` once `ci.yml` passes on `main`. The service also has a Railway GitHub trigger for `main` with **Wait for CI**, but Railway receives no push events for this repository, so that trigger never fires; see [Deploy path status](#deploy-path-status).
 
 The Compose path at the end of this section is a self-hosted alternative. It is not the current production deployment.
 
@@ -61,7 +61,7 @@ The Compose path at the end of this section is a self-hosted alternative. It is 
 | Service | Role | Public URL | Source |
 | --- | --- | --- | --- |
 | `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | Local uploads; no GitHub repo |
-| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, GitHub trigger `main` with Wait for CI (not firing; see [Deploy path status](#deploy-path-status)) |
+| `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, released by `railway-deploy.yml` after CI on `main` |
 | `Postgres` | PostgreSQL database | Private only | Railway Postgres |
 
 All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`. The frontend and API are separate services; redeploying one does not rebuild the other.
@@ -70,11 +70,29 @@ All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e65
 
 `Rugo-TypeFast` builds the Go API from the repository root [`Dockerfile`](../../Dockerfile). The current deployment manifest uses `DOCKERFILE` at `/Dockerfile`. The image contains `api`, `migrate`, `admin`, and `keygen`, follows Railway's `PORT`, and exposes `/healthz` for liveness and `/readyz` for readiness. The root Dockerfile copies only `services/user`, not the frontend.
 
-The service has a GitHub deployment trigger for `main` with **Wait for CI** on. The intent is that merging to `main` deploys `Rugo-TypeFast` after `ci.yml` passes, with no separate deploy workflow. That has not happened yet in practice; see [Deploy path status](#deploy-path-status).
+The service has a GitHub deployment trigger for `main` with **Wait for CI** on, but that trigger cannot fire while the Railway GitHub App is not installed; see [Deploy path status](#deploy-path-status). Releases come from a GitHub Actions workflow instead.
 
-**Railway auto-deploy with Wait for CI (current path).** The service settings under GitHub integration have trigger branch `main`, automatic deployments enabled, and **Wait for CI** enabled. Railway waits for the GitHub Actions in `ci.yml` to pass on the push to `main` before deploying. `ci.yml` runs on push to `main` in addition to pull requests, so the CI gate is real. This is the Railway-native path and requires no secrets in GitHub. The `railway-deploy.yml` workflow was removed in favor of this path.
+**Deploy from GitHub Actions (current path).** [`railway-deploy.yml`](../../.github/workflows/railway-deploy.yml) runs `railway up` after `ci.yml` passes on `main`. It is triggered by `workflow_run` on the CI workflow, not by `push`, so it starts only once all five CI jobs are green, and it checks out `workflow_run.head_sha`, the exact commit CI tested. Deploys are serialized (group `railway-production`, no cancellation), so a push during a deploy waits instead of cancelling a half-uploaded build. The Railway CLI is pinned (`@railway/cli@5.78.0`) so a CLI release cannot change what a deploy does, and the job ends by polling `/healthz` for up to three minutes.
 
-To deploy the current `main` after an API change:
+If you later install the Railway GitHub App and want Railway's own trigger back, remove or disable this workflow first; otherwise the same push deploys twice.
+
+#### Set up the deploy token
+
+The workflow needs one secret and nothing else.
+
+1. In Railway, open project `overflowing-eagerness` → **Settings** → **Tokens** and create a project token for the `production` environment. A project token is scoped to that project and environment and can only deploy: `railway up`, `railway redeploy`, and log reads. It cannot read service variables or change project settings.
+2. Add the token to the repository as the secret `RAILWAY_TOKEN`:
+
+   ```bash
+   gh secret set RAILWAY_TOKEN --repo Andiewitz/Rugo-TypeFast
+   ```
+
+   Or use **Settings → Secrets and variables → Actions → New repository secret** in GitHub.
+3. Set the secret before merging to `main`. Without it the deploy job stops at its first step with a message saying so; add the secret and re-run the workflow from the **Actions** tab.
+
+No project ID, environment ID, or `railway link` is needed in the workflow: the token is already scoped, and the command names the service with `--service Rugo-TypeFast`.
+
+**Deploy by hand (fallback).** Use this when the workflow is unavailable. Run both commands from the repository root; the build context must be the root because the Dockerfile copies `services/user` from there.
 
 ```bash
 commit=$(git rev-parse --short HEAD)
@@ -83,8 +101,6 @@ railway link --project 54dd584a-bbb6-42b6-bae1-82e650915680 \
 railway up --service Rugo-TypeFast --environment production --ci \
   --message "Deploy API $commit"
 ```
-
-Run both commands from the repository root. The build context must be the root because the Dockerfile copies `services/user` from there.
 
 Keep the builder on `DOCKERFILE`. Railpack cannot build this workspace: `go.work` lists the `tests` module, which `.dockerignore` keeps out of the build context, so `go mod download` fails before anything compiles.
 
@@ -281,15 +297,17 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 - Load tests: `tests/k6` is opt-in and needs a running API.
 - Alerting: Prometheus and Grafana run locally, not on the Railway services.
 
-The Railway deploy workflow (`railway-deploy.yml`) was removed in favor of Railway auto-deploy with Wait for CI, which needs no GitHub secrets and waits for `ci.yml` on push to main.
+The API deploy is a workflow again (`railway-deploy.yml`), because Railway's own trigger cannot receive push events without the GitHub App. It deploys only after `ci.yml` passes on `main` and needs the single `RAILWAY_TOKEN` secret.
 
 ### Deploy path status
 
 Verified on 2026-12-07 against project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`.
+
+On 2026-12-08 the push path was replaced with `railway-deploy.yml`, a `workflow_run` job that runs `railway up` after `ci.yml` succeeds on `main` (see [Set up the deploy token](#set-up-the-deploy-token)). It requires `RAILWAY_TOKEN` in the repository secrets and had not run when this was written, so its first run after that secret exists is the verification.
 
 - `ci.yml` runs on push to `main` and passed on both the `09fdca2` and `59efe76` pushes (all five jobs green), so the CI gate itself works.
 - No Railway deployment was created for either push. The trigger exists and is correct (provider `GitHub`, repository `Andiewitz/Rugo-TypeFast`, branch `main`, `checkSuites: true`, `validCheckSuites: 1`), but Railway received no push event to act on.
 - The repository is public, and Railway's API answers `gitHubRepoAccessAvailable` with `Not Authorized`. That is what an installation which cannot see the repository reports, and a trigger can be created for a public repository without that installation — which is why the settings can look right while no deploy starts.
 - The API was released manually with `railway up --service Rugo-TypeFast --environment production --ci --message "Deploy API 59efe76"`. Deployment `bcd306d9-8a06-403f-b0df-f891801aeb1b` reached `SUCCESS`, `/healthz` returned `200` on all 224 probes taken every two seconds across the cutover, and the previous deployment was removed only after the new one was healthy.
 
-To switch the push-triggered path on, install the Railway GitHub App on `Andiewitz/Rugo-TypeFast`, or open the service's **Settings → Source** and connect the repository there. Until that is done, `railway up` is the deploy path, and treating a merge to `main` as a deploy is wrong.
+Installing the Railway GitHub App on `Andiewitz/Rugo-TypeFast` (or connecting the repository under the service's **Settings → Source**) would make Railway's own trigger work. Do that only after removing or disabling `railway-deploy.yml`, or the same push will deploy twice. Until then, `railway-deploy.yml` is the deploy path: a merge to `main` is not a deploy until the workflow's `Deploy API` job succeeds.

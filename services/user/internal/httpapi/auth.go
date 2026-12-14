@@ -27,7 +27,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err := s.register.Register(r.Context(), request.Email, request.Password, clientIP(r))
+	_, err := s.register.Register(r.Context(), request.Email, request.Password, clientIP(r, s.config))
 	if err != nil && apperr.Code(err) != "email_exists" {
 		writeError(w, r, err, s.logger)
 		return
@@ -51,7 +51,7 @@ func (s *Server) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := s.register.VerifyEmail(r.Context(), request.Token, clientIP(r))
+	user, err := s.register.VerifyEmail(r.Context(), request.Token, clientIP(r, s.config))
 	if err != nil {
 		writeError(w, r, err, s.logger)
 		return
@@ -71,7 +71,7 @@ func (s *Server) handleResendVerification(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := s.register.ResendVerification(r.Context(), request.Email, clientIP(r)); err != nil {
+	if err := s.register.ResendVerification(r.Context(), request.Email, clientIP(r, s.config)); err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}
@@ -99,7 +99,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokens, user, err := s.login.Login(r.Context(), request.Email, request.Password, r.UserAgent(), clientIP(r))
+	tokens, user, err := s.login.Login(r.Context(), request.Email, request.Password, r.UserAgent(), clientIP(r, s.config))
 	if err != nil {
 		writeError(w, r, err, s.logger)
 		return
@@ -119,7 +119,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokens, err := s.sessions.Refresh(r.Context(), cookie.Value, clientIP(r))
+	tokens, err := s.sessions.Refresh(r.Context(), cookie.Value, clientIP(r, s.config))
 	if err != nil {
 		s.clearRefreshCookie(w)
 		writeError(w, r, err, s.logger)
@@ -172,7 +172,7 @@ func (s *Server) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.recovery.ForgotPassword(r.Context(), request.Email, clientIP(r)); err != nil {
+	if err := s.recovery.ForgotPassword(r.Context(), request.Email, clientIP(r, s.config)); err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}
@@ -195,7 +195,7 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.recovery.ResetPassword(r.Context(), request.Token, request.Password, clientIP(r)); err != nil {
+	if err := s.recovery.ResetPassword(r.Context(), request.Token, request.Password, clientIP(r, s.config)); err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/identity"
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/session"
 )
 
@@ -73,7 +74,7 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent, ip stri
 
 	now := time.Now().UTC()
 	if err := s.store.UpdateLastLogin(ctx, user.ID, now); err != nil {
-		s.logger.Warn("failed to update last login", "user_id", user.ID, "error", err)
+		observability.LoggerFor(ctx, s.logger).Warn("failed to update last login", "user_id", user.ID, "error", err)
 	}
 
 	s.recordAudit(ctx, &user.ID, "auth.login", ip)

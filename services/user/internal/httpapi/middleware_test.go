@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -75,14 +76,102 @@ func TestHasPermission(t *testing.T) {
 func TestClientIP(t *testing.T) {
 	t.Parallel()
 
+	zero := config.Config{}
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.RemoteAddr = "127.0.0.1:4321"
-	if got := clientIP(request); got != "127.0.0.1" {
+	if got := clientIP(request, zero); got != "127.0.0.1" {
 		t.Fatalf("got %q", got)
 	}
 	request.RemoteAddr = "not-a-host-port"
-	if got := clientIP(request); got != "not-a-host-port" {
+	if got := clientIP(request, zero); got != "not-a-host-port" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// TestClientIPTrustProxy pins the I5 walk: with trust on, the client is the
+// first untrusted X-Forwarded-For entry from the right; spoofed entries left
+// of an untrusted hop are ignored; malformed entries fall back to the peer.
+func TestClientIPTrustProxy(t *testing.T) {
+	t.Parallel()
+
+	// Platform proxy is a single trusted host; every hop in the chain to its
+	// left is also trusted in the multi-hop cases below via the CIDR.
+	trusted := config.Config{TrustProxy: true}
+	trusted.TrustedProxies = []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.1/32"),
+		netip.MustParsePrefix("172.16.0.0/12"),
+	}
+
+	tests := []struct {
+		name      string
+		cfg       config.Config
+		remote    string
+		forwarded string
+		want      string
+	}{
+		{
+			name:      "trust off ignores spoofed header",
+			cfg:       config.Config{},
+			remote:    "10.0.0.1:5555",
+			forwarded: "203.0.113.99",
+			want:      "10.0.0.1",
+		},
+		{
+			name:      "trusted peer with trusted proxy hop returns real client",
+			cfg:       trusted,
+			remote:    "10.0.0.1:5555",
+			forwarded: "203.0.113.7, 172.16.2.2",
+			want:      "203.0.113.7",
+		},
+		{
+			name:      "untrusted middle hop wins and spoofed left entries are ignored",
+			cfg:       trusted,
+			remote:    "10.0.0.1:5555",
+			forwarded: "198.51.100.1, 203.0.113.7, 172.16.2.2",
+			want:      "203.0.113.7",
+		},
+		{
+			name:      "every entry trusted returns leftmost",
+			cfg:       trusted,
+			remote:    "10.0.0.1:5555",
+			forwarded: "172.16.1.1, 172.16.2.2",
+			want:      "172.16.1.1",
+		},
+		{
+			name:      "malformed entry falls back to peer",
+			cfg:       trusted,
+			remote:    "10.0.0.1:5555",
+			forwarded: "bogus, 172.16.2.2",
+			want:      "10.0.0.1",
+		},
+		{
+			name:      "untrusted peer ignores header entirely",
+			cfg:       trusted,
+			remote:    "203.0.113.50:5555",
+			forwarded: "198.51.100.9",
+			want:      "203.0.113.50",
+		},
+		{
+			name:      "no forwarded header returns peer",
+			cfg:       trusted,
+			remote:    "10.0.0.1:5555",
+			forwarded: "",
+			want:      "10.0.0.1",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			request := httptest.NewRequest(http.MethodGet, "/", nil)
+			request.RemoteAddr = test.remote
+			if test.forwarded != "" {
+				request.Header.Set("X-Forwarded-For", test.forwarded)
+			}
+			if got := clientIP(request, test.cfg); got != test.want {
+				t.Fatalf("clientIP = %q, want %q", got, test.want)
+			}
+		})
 	}
 }
 

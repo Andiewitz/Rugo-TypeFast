@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/observability"
 )
 
 type problemBody struct {
@@ -82,10 +83,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, logger *slog.
 			status = http.StatusTooManyRequests
 			title = "Too Many Requests"
 		case apperr.KindInternal:
-			logger.Error("request failed", "error", err, "request_id", requestIDFrom(r.Context()))
+			observability.LoggerFor(r.Context(), logger).Error("request failed", "error", err)
 		}
 	} else {
-		logger.Error("request failed", "error", err, "request_id", requestIDFrom(r.Context()))
+		observability.LoggerFor(r.Context(), logger).Error("request failed", "error", err)
 	}
 
 	if status == http.StatusTooManyRequests {

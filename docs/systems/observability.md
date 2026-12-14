@@ -38,7 +38,7 @@ The service tells users little and tells operators everything.
 
 - HTTP problem responses never include stack traces.
 - Panics and unexpected failures are logged with a `stack_trace` field.
-- Every log line carries the request ID, so one failed request can be traced end to end.
+- Every log line carries `service` and `version`. Lines emitted while handling a request also carry that request's ID (`request_id`), including service-layer logs, so one failed request can be traced end to end. The running build is also exposed as `kit_user_build_info{version}` on the metrics listener.
 - Prometheus shows how often errors happen; Loki holds the detail.
 
 ## Layout

@@ -10,6 +10,7 @@ import (
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/identity"
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/session"
 )
 
@@ -132,7 +133,7 @@ func (s *Service) create(ctx context.Context, claims Claims) (identity.User, err
 		return identity.User{}, err
 	}
 
-	s.logger.Info("account created from identity provider", "user_id", user.ID)
+	observability.LoggerFor(ctx, s.logger).Info("account created from identity provider", "user_id", user.ID)
 	return user, nil
 }
 
@@ -148,7 +149,7 @@ func (s *Service) start(ctx context.Context, user identity.User, userAgent, ip s
 	}
 
 	if err := s.store.UpdateLastLogin(ctx, user.ID, time.Now().UTC()); err != nil {
-		s.logger.Warn("failed to update last login", "user_id", user.ID, "error", err)
+		observability.LoggerFor(ctx, s.logger).Warn("failed to update last login", "user_id", user.ID, "error", err)
 	}
 
 	s.recordAudit(ctx, &user.ID, "auth.login", map[string]any{"provider": "cognito"})
@@ -161,6 +162,6 @@ func (s *Service) recordAudit(ctx context.Context, userID *uuid.UUID, action str
 		Action:    action,
 		Metadata:  metadata,
 	}); err != nil {
-		s.logger.Warn("failed to record audit event", "action", action, "error", err)
+		observability.LoggerFor(ctx, s.logger).Warn("failed to record audit event", "action", action, "error", err)
 	}
 }
