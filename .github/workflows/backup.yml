@@ -52,10 +52,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install tools
+      # Production runs PostgreSQL 18. The tools must match the server:
+      # pg_dump 17 refuses to dump an 18 server (version mismatch, seen
+      # live). So the drill runs pg_dump, pg_restore, and psql from the
+      # postgres:18-alpine image through Docker wrappers.
+      - name: Install tools (PostgreSQL 18)
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client rclone
+          sudo apt-get install -y rclone
+          mkdir -p "$RUNNER_TEMP/pg18bin"
+          for tool in pg_dump pg_restore psql createdb dropdb; do
+            printf '#!/usr/bin/env bash\nexec docker run --rm -i --network host -v "$PWD:$PWD" -w "$PWD" postgres:18-alpine %s "$@"\n' "$tool" > "$RUNNER_TEMP/pg18bin/$tool"
+            chmod +x "$RUNNER_TEMP/pg18bin/$tool"
+          done
+          echo "$RUNNER_TEMP/pg18bin" >> "$GITHUB_PATH"
+          pg_dump --version
+          psql --version
 
       - uses: actions/setup-go@v5
         with:
