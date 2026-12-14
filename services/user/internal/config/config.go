@@ -53,6 +53,7 @@ type Config struct {
 	RevocationRefresh     time.Duration
 	RetentionInterval     time.Duration
 	RetentionOutboxWindow time.Duration
+	AuditRetention        time.Duration
 }
 
 func Load() (Config, error) {
@@ -203,6 +204,17 @@ func Load() (Config, error) {
 	}
 	if cfg.RetentionOutboxWindow <= 0 {
 		return Config{}, errors.New("RETENTION_OUTBOX_WINDOW must be positive")
+	}
+
+	// The audit table is history, not working storage, so it is kept far
+	// longer than the other swept tables: a year by default. 0 turns its
+	// sweep off; there is no other way to turn the table's bound off.
+	cfg.AuditRetention, err = durationEnv("AUDIT_RETENTION", 365*24*time.Hour)
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.AuditRetention < 0 {
+		return Config{}, errors.New("AUDIT_RETENTION must not be negative; use 0 to disable the audit sweep")
 	}
 
 	level, err := logLevel(getenv("LOG_LEVEL", "info"))

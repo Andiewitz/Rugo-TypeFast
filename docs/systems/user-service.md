@@ -222,7 +222,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
-Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID and must not fail the request. The `kit_user_audit_write_failed_total` counter for those volume failures lands in Stage 5 of the hardening plan.
+Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID and must not fail the request. The `kit_user_audit_write_failed_total` counter for those volume failures lands in Stage 5 of the hardening plan. Audit rows past `AUDIT_RETENTION` are removed by the sweeper, so the table stays bounded; see Housekeeping.
 
 ### Cognito identity
 
@@ -308,7 +308,10 @@ Expired tokens and sessions are dead the moment they expire, but nothing else de
 
 - expired one-time tokens,
 - expired sessions,
-- outbox rows delivered more than `RETENTION_OUTBOX_WINDOW` ago.
+- outbox rows delivered more than `RETENTION_OUTBOX_WINDOW` ago,
+- audit rows older than `AUDIT_RETENTION` (default 8760h, one year).
+
+A row exactly at the audit cutoff survives until a later sweep, because the delete is strictly older-than. `AUDIT_RETENTION=0` turns only the audit sweep off; the other tables still sweep. A negative value fails startup.
 
 Each table is swept in batches of 1000 with a bounded number of batches per tick, so a large backlog drains over several ticks instead of holding a lock.
 
@@ -368,6 +371,7 @@ No tracing exporter is configured yet.
 | `REVOCATION_CHANNEL` | `kit:revocations` | Channel name, so two environments can share one Redis |
 | `RETENTION_INTERVAL` | `1h` | Cleanup cadence; `0` disables it |
 | `RETENTION_OUTBOX_WINDOW` | `168h` | How long delivered email rows are kept |
+| `AUDIT_RETENTION` | `8760h` | How long audit rows are kept; `0` disables the audit sweep; a negative value fails startup |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `AUTO_MIGRATE` | `false` | Apply migrations at API startup |
 

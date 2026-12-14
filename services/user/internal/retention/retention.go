@@ -1,11 +1,13 @@
 // Package retention deletes rows that can no longer be used: expired one-time
-// tokens, expired sessions, and outbox events that were already delivered.
+// tokens, expired sessions, delivered outbox events, and audit events past
+// their retention window.
 //
 // Nothing ever reads those rows again, but each one was written by ordinary
 // traffic — a token per registration or password reset, a session per sign-in,
-// an outbox row per email — so left alone they grow without bound. The sweeper
-// runs on a timer inside the API process, like the revocation refresher and the
-// outbox worker, so a deployment needs no external scheduler.
+// an outbox row per email, an audit row per account event — so left alone they
+// grow without bound. The sweeper runs on a timer inside the API process, like
+// the revocation refresher and the outbox worker, so a deployment needs no
+// external scheduler.
 package retention
 
 import (
@@ -24,6 +26,11 @@ const (
 	// DefaultOutboxWindow keeps delivered messages around long enough to
 	// investigate a missing email.
 	DefaultOutboxWindow = 7 * 24 * time.Hour
+
+	// DefaultAuditRetention keeps audit history for a year. It is far longer
+	// than the other windows because the table is the record of who did what;
+	// it only needs a bound, not a short one.
+	DefaultAuditRetention = 365 * 24 * time.Hour
 )
 
 // Store deletes rows older than the given moment and reports how many it
@@ -32,6 +39,7 @@ type Store interface {
 	DeleteExpiredOneTimeTokens(ctx context.Context, before time.Time) (int64, error)
 	DeleteExpiredSessions(ctx context.Context, before time.Time) (int64, error)
 	DeleteProcessedOutboxEvents(ctx context.Context, before time.Time) (int64, error)
+	DeleteAuditEvents(ctx context.Context, before time.Time) (int64, error)
 }
 
 // Result reports how many rows one sweep removed.
@@ -39,11 +47,12 @@ type Result struct {
 	OneTimeTokens int64
 	Sessions      int64
 	OutboxEvents  int64
+	AuditEvents   int64
 }
 
 // Total is the number of rows the sweep deleted.
 func (r Result) Total() int64 {
-	return r.OneTimeTokens + r.Sessions + r.OutboxEvents
+	return r.OneTimeTokens + r.Sessions + r.OutboxEvents + r.AuditEvents
 }
 
 // Sweeper deletes dead rows on a timer.
@@ -51,12 +60,15 @@ func (r Result) Total() int64 {
 // Tokens and sessions are removed the moment they expire: by then a token can
 // no longer be redeemed and a session's refresh token can no longer be rotated.
 // Delivered outbox rows are kept for OutboxWindow because operators inspect
-// recent sends when an email does not arrive.
+// recent sends when an email does not arrive. Audit rows are kept for
+// AuditRetention because they are the account's history; a zero window turns
+// that table's sweep off entirely.
 type Sweeper struct {
-	Store        Store
-	Logger       *slog.Logger
-	Interval     time.Duration
-	OutboxWindow time.Duration
+	Store          Store
+	Logger         *slog.Logger
+	Interval       time.Duration
+	OutboxWindow   time.Duration
+	AuditRetention time.Duration
 
 	// Now is replaceable so tests can pin the clock; nil means time.Now.
 	Now func() time.Time
@@ -121,6 +133,17 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 		result.OutboxEvents = deleted
 	}
 
+	// The audit sweep is separate from the rest: AUDIT_RETENTION=0 disables
+	// only this table, never the whole sweep.
+	if s.AuditRetention > 0 {
+		deleted, err = s.Store.DeleteAuditEvents(ctx, now.Add(-s.AuditRetention))
+		if err != nil {
+			failures = append(failures, fmt.Errorf("delete old audit events: %w", err))
+		} else {
+			result.AuditEvents = deleted
+		}
+	}
+
 	if len(failures) > 0 {
 		return result, errors.Join(failures...)
 	}
@@ -130,6 +153,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 			"one_time_tokens", result.OneTimeTokens,
 			"sessions", result.Sessions,
 			"outbox_events", result.OutboxEvents,
+			"audit_events", result.AuditEvents,
 		)
 	}
 	return result, nil

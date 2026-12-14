@@ -19,16 +19,20 @@ type fakeStore struct {
 	tokenCutoff   time.Time
 	sessionCutoff time.Time
 	outboxCutoff  time.Time
+	auditCutoff   time.Time
 
 	tokens       int64
 	sessions     int64
 	outboxEvents int64
+	auditEvents  int64
 
 	tokenErr   error
 	sessionErr error
 	outboxErr  error
+	auditErr   error
 
-	sweeps int
+	sweeps     int
+	auditCalls int
 }
 
 func (f *fakeStore) DeleteExpiredOneTimeTokens(_ context.Context, before time.Time) (int64, error) {
@@ -53,10 +57,24 @@ func (f *fakeStore) DeleteProcessedOutboxEvents(_ context.Context, before time.T
 	return f.outboxEvents, f.outboxErr
 }
 
+func (f *fakeStore) DeleteAuditEvents(_ context.Context, before time.Time) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.auditCalls++
+	f.auditCutoff = before
+	return f.auditEvents, f.auditErr
+}
+
 func (f *fakeStore) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.sweeps
+}
+
+func (f *fakeStore) auditCallCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.auditCalls
 }
 
 func discardLogger() *slog.Logger {
@@ -64,17 +82,19 @@ func discardLogger() *slog.Logger {
 }
 
 // Tokens and sessions are dead when they expire, so both are cut at now; sent
-// outbox rows are only cut after the inspection window.
+// outbox rows are only cut after the inspection window, and audit rows only
+// after the audit window.
 func TestSweepCutoffs(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	store := &fakeStore{}
 	sweeper := &retention.Sweeper{
-		Store:        store,
-		Logger:       discardLogger(),
-		OutboxWindow: 24 * time.Hour,
-		Now:          func() time.Time { return now },
+		Store:          store,
+		Logger:         discardLogger(),
+		OutboxWindow:   24 * time.Hour,
+		AuditRetention: 720 * time.Hour,
+		Now:            func() time.Time { return now },
 	}
 
 	if _, err := sweeper.Sweep(context.Background()); err != nil {
@@ -90,27 +110,55 @@ func TestSweepCutoffs(t *testing.T) {
 	if want := now.Add(-24 * time.Hour); !store.outboxCutoff.Equal(want) {
 		t.Fatalf("outbox cutoff = %s, want %s", store.outboxCutoff, want)
 	}
+	if want := now.Add(-720 * time.Hour); !store.auditCutoff.Equal(want) {
+		t.Fatalf("audit cutoff = %s, want %s", store.auditCutoff, want)
+	}
 }
 
-func TestSweepReportsCounts(t *testing.T) {
+// A zero audit window turns only the audit sweep off. The other tables still
+// sweep, and no error comes back.
+func TestSweepAuditDisabledAtZero(t *testing.T) {
 	t.Parallel()
 
-	store := &fakeStore{tokens: 3, sessions: 2, outboxEvents: 5}
-	sweeper := &retention.Sweeper{Store: store, Logger: discardLogger()}
+	store := &fakeStore{auditEvents: 9}
+	sweeper := &retention.Sweeper{
+		Store:          store,
+		Logger:         discardLogger(),
+		AuditRetention: 0,
+	}
 
 	result, err := sweeper.Sweep(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.OneTimeTokens != 3 || result.Sessions != 2 || result.OutboxEvents != 5 {
-		t.Fatalf("result = %+v", result)
+	if result.AuditEvents != 0 {
+		t.Fatalf("audit events = %d, want 0 when disabled", result.AuditEvents)
 	}
-	if result.Total() != 10 {
-		t.Fatalf("total = %d, want 10", result.Total())
+	if got := store.auditCallCount(); got != 0 {
+		t.Fatalf("audit deletes = %d, want 0 when disabled", got)
 	}
 }
 
-// A default window keeps delivered mail around for a week.
+func TestSweepReportsCounts(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{tokens: 3, sessions: 2, outboxEvents: 5, auditEvents: 7}
+	sweeper := &retention.Sweeper{Store: store, Logger: discardLogger(), AuditRetention: time.Hour}
+
+	result, err := sweeper.Sweep(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.OneTimeTokens != 3 || result.Sessions != 2 || result.OutboxEvents != 5 || result.AuditEvents != 7 {
+		t.Fatalf("result = %+v", result)
+	}
+	if result.Total() != 17 {
+		t.Fatalf("total = %d, want 17", result.Total())
+	}
+}
+
+// A default window keeps delivered mail around for a week, and audit rows for
+// a year.
 func TestSweepDefaultsOutboxWindow(t *testing.T) {
 	t.Parallel()
 
@@ -130,6 +178,29 @@ func TestSweepDefaultsOutboxWindow(t *testing.T) {
 	}
 }
 
+func TestSweepDefaultsAuditRetention(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	store := &fakeStore{}
+	// A zero field means "not set" for the outbox window but "disabled" for the
+	// audit window, so the default here is the exported constant the config
+	// loader uses, not a fallback inside Sweep.
+	sweeper := &retention.Sweeper{
+		Store:          store,
+		Logger:         discardLogger(),
+		AuditRetention: retention.DefaultAuditRetention,
+		Now:            func() time.Time { return now },
+	}
+
+	if _, err := sweeper.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if want := now.Add(-retention.DefaultAuditRetention); !store.auditCutoff.Equal(want) {
+		t.Fatalf("audit cutoff = %s, want %s", store.auditCutoff, want)
+	}
+}
+
 // One broken delete must not stop the others, and the failure still surfaces.
 func TestSweepContinuesAfterFailure(t *testing.T) {
 	t.Parallel()
@@ -138,8 +209,10 @@ func TestSweepContinuesAfterFailure(t *testing.T) {
 		tokenErr:     errors.New("lock timeout"),
 		sessions:     4,
 		outboxEvents: 6,
+		auditErr:     errors.New("audit table locked"),
+		auditEvents:  2,
 	}
-	sweeper := &retention.Sweeper{Store: store, Logger: discardLogger()}
+	sweeper := &retention.Sweeper{Store: store, Logger: discardLogger(), AuditRetention: time.Hour}
 
 	result, err := sweeper.Sweep(context.Background())
 	if err == nil {

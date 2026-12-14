@@ -2,6 +2,8 @@ package userint
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"testing"
 	"time"
 
@@ -100,6 +102,89 @@ func TestRetentionSweepDeletesDeadRows(t *testing.T) {
 	}
 	if !exists("outbox_events", pending) {
 		t.Fatal("an undelivered outbox row must never be deleted")
+	}
+}
+
+// Audit history has a bound too. A row past the window is deleted; a fresh
+// row survives and stays visible through the account events route.
+func TestRetentionSweepDeletesOldAuditEvents(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+
+	user := h.registerAndVerify(t, "audit-retention@example.com", "Sup3rSecret!pass")
+	userID := uuid.MustParse(user.ID)
+
+	oldEvent := uuid.Must(uuid.NewV7())
+	freshEvent := uuid.Must(uuid.NewV7())
+	if _, err := h.pool.Exec(ctx, `
+		INSERT INTO audit_events (id, subject_id, action, created_at)
+		VALUES ($1, $2, 'test.retention_marker', now() - interval '30 days')
+	`, oldEvent, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `
+		INSERT INTO audit_events (id, subject_id, action, created_at)
+		VALUES ($1, $2, 'test.retention_marker', now() - interval '1 day')
+	`, freshEvent, userID); err != nil {
+		t.Fatal(err)
+	}
+
+	sweeper := &retention.Sweeper{
+		Store:          h.store,
+		Logger:         h.logger,
+		OutboxWindow:   7 * 24 * time.Hour,
+		AuditRetention: 7 * 24 * time.Hour,
+	}
+
+	result, err := sweeper.Sweep(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.AuditEvents != 1 {
+		t.Fatalf("deleted audit events = %d, want 1 (the old row only)", result.AuditEvents)
+	}
+
+	var found bool
+	if err := h.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM audit_events WHERE id = $1)`, oldEvent).Scan(&found); err != nil {
+		t.Fatal(err)
+	}
+	if found {
+		t.Fatal("the old audit row should have been deleted")
+	}
+	if err := h.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM audit_events WHERE id = $1)`, freshEvent).Scan(&found); err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		t.Fatal("the fresh audit row must survive")
+	}
+
+	// The fresh row is still what the owner sees.
+	tokens := h.login(t, "audit-retention@example.com", "Sup3rSecret!pass")
+	resultHTTP := h.request(t, http.MethodGet, "/v1/account/events", nil, tokens.AccessToken)
+	if resultHTTP.status != http.StatusOK {
+		t.Fatalf("account events status = %d: %s", resultHTTP.status, resultHTTP.body)
+	}
+	var wrapped struct {
+		Events []struct {
+			Action string `json:"action"`
+		} `json:"events"`
+	}
+	var events []struct {
+		Action string `json:"action"`
+	}
+	if err := json.Unmarshal(resultHTTP.body, &wrapped); err == nil && wrapped.Events != nil {
+		events = wrapped.Events
+	} else if err := json.Unmarshal(resultHTTP.body, &events); err != nil {
+		t.Fatalf("account events decode %q: %v", resultHTTP.body, err)
+	}
+	seen := false
+	for _, event := range events {
+		if event.Action == "test.retention_marker" {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Fatalf("fresh audit row not visible via account events: %s", resultHTTP.body)
 	}
 }
 

@@ -19,7 +19,7 @@ var envKeys = []string{
 	"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID",
 	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
-	"REVOCATION_REFRESH_INTERVAL", "RETENTION_INTERVAL", "RETENTION_OUTBOX_WINDOW",
+	"REVOCATION_REFRESH_INTERVAL", "RETENTION_INTERVAL", "RETENTION_OUTBOX_WINDOW", "AUDIT_RETENTION",
 	"TRUST_PROXY", "TRUSTED_PROXIES",
 }
 
@@ -224,6 +224,9 @@ func TestLoadRetentionDefaults(t *testing.T) {
 	if cfg.RetentionOutboxWindow != 7*24*time.Hour {
 		t.Fatalf("outbox window = %s, want 168h", cfg.RetentionOutboxWindow)
 	}
+	if cfg.AuditRetention != 365*24*time.Hour {
+		t.Fatalf("audit retention = %s, want 8760h", cfg.AuditRetention)
+	}
 }
 
 // Zero is the documented way to turn the sweep off, and it must be accepted.
@@ -237,6 +240,21 @@ func TestLoadAllowsDisabledRetention(t *testing.T) {
 	}
 	if cfg.RetentionInterval != 0 {
 		t.Fatalf("retention interval = %s, want 0", cfg.RetentionInterval)
+	}
+}
+
+// Zero turns only the audit sweep off; a negative value is a mistake and
+// stops startup, with the variable named so the operator can find it.
+func TestLoadAuditRetentionZeroDisables(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("AUDIT_RETENTION", "0s")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AuditRetention != 0 {
+		t.Fatalf("audit retention = %s, want 0", cfg.AuditRetention)
 	}
 }
 
@@ -317,6 +335,7 @@ func TestLoadRejectsInvalidSettings(t *testing.T) {
 		{name: "invalid trust proxy flag", key: "TRUST_PROXY", value: "yes-please"},
 		{name: "unknown smtp tls mode", key: "SMTP_TLS", value: "maybe"},
 		{name: "negative retention interval", key: "RETENTION_INTERVAL", value: "-1h"},
+		{name: "negative audit retention", key: "AUDIT_RETENTION", value: "-1h"},
 		{name: "zero outbox window", key: "RETENTION_OUTBOX_WINDOW", value: "0s"},
 	}
 

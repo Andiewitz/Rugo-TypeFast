@@ -1,6 +1,6 @@
 # Privacy and terms data inventory
 
-Last updated `2026-12-07T00:00:00Z`
+Last updated `2026-12-14T00:00:00Z`
 
 ## What the service collects
 
@@ -52,6 +52,7 @@ Last updated `2026-12-07T00:00:00Z`
 - Password is stored only as a hash.
 - Tokens are stored hashed.
 - Email message text is stored in the outbox for delivery retry.
+- Audit events are kept for one year by default (`AUDIT_RETENTION`, 8760h) and then removed by the sweeper. Set `AUDIT_RETENTION=0` only if the table must be kept without a bound.
 
 Note: the outbox is retry storage, not an indefinite audit log. The worker processes only `email.send` topics; unsupported topics are retired early. Verification and reset messages no longer store the raw one-time link in the outbox payload; the link is attached only when the message is sent.
 

@@ -172,10 +172,11 @@ func run() error {
 	// else ever removes them, so the sweep is what keeps those tables bounded.
 	if cfg.RetentionInterval > 0 {
 		sweeper := &retention.Sweeper{
-			Store:        store,
-			Logger:       logger,
-			Interval:     cfg.RetentionInterval,
-			OutboxWindow: cfg.RetentionOutboxWindow,
+			Store:          store,
+			Logger:         logger,
+			Interval:       cfg.RetentionInterval,
+			OutboxWindow:   cfg.RetentionOutboxWindow,
+			AuditRetention: cfg.AuditRetention,
 		}
 		go sweeper.Run(ctx)
 	} else if cfg.Env == "production" {
