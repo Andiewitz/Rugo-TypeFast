@@ -31,6 +31,10 @@ const (
 			LIMIT $2
 		)
 	`
+	deleteAuditEvents = `
+		DELETE FROM audit_events
+		WHERE id IN (SELECT id FROM audit_events WHERE created_at < $1 LIMIT $2)
+	`
 )
 
 // DeleteExpiredOneTimeTokens removes tokens that can no longer be redeemed and
@@ -50,6 +54,12 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, before time.Time) (in
 // that is still pending or waiting on a retry.
 func (s *Store) DeleteProcessedOutboxEvents(ctx context.Context, before time.Time) (int64, error) {
 	return s.deleteBatched(ctx, deleteProcessedOutbox, before)
+}
+
+// DeleteAuditEvents removes audit rows older than before. A row exactly at
+// before survives this sweep and is removed by a later one.
+func (s *Store) DeleteAuditEvents(ctx context.Context, before time.Time) (int64, error) {
+	return s.deleteBatched(ctx, deleteAuditEvents, before)
 }
 
 func (s *Store) deleteBatched(ctx context.Context, statement string, before time.Time) (int64, error) {
