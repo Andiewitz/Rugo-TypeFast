@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/identity"
 	"typefast/services/user/internal/mailer"
 	"typefast/services/user/internal/outbox"
@@ -17,7 +18,9 @@ import (
 	"typefast/services/user/internal/register"
 )
 
-func (s *Store) CreateRegistration(ctx context.Context, user identity.User, verification register.Token, message mailer.Message) error {
+// CreateRegistration creates the account and writes the audit row in one
+// transaction (I1).
+func (s *Store) CreateRegistration(ctx context.Context, user identity.User, verification register.Token, message mailer.Message, event audit.Event) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -59,10 +62,19 @@ func (s *Store) CreateRegistration(ctx context.Context, user identity.User, veri
 		return err
 	}
 
+	if event.SubjectID == nil {
+		event.SubjectID = &user.ID
+	}
+	if err := insertAudit(ctx, tx, event); err != nil {
+		return err
+	}
+
 	return tx.Commit(ctx)
 }
 
-func (s *Store) ResendVerification(ctx context.Context, email string, verification register.Token, message mailer.Message) (bool, error) {
+// ResendVerification resends the verification email; when one is sent, the
+// audit row commits with the token rotation (I1).
+func (s *Store) ResendVerification(ctx context.Context, email string, verification register.Token, message mailer.Message, event audit.Event) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -97,10 +109,19 @@ func (s *Store) ResendVerification(ctx context.Context, email string, verificati
 		return false, err
 	}
 
+	if event.SubjectID == nil {
+		event.SubjectID = &userID
+	}
+	if err := insertAudit(ctx, tx, event); err != nil {
+		return false, err
+	}
+
 	return true, tx.Commit(ctx)
 }
 
-func (s *Store) ConsumeVerification(ctx context.Context, tokenHash []byte) (identity.User, error) {
+// ConsumeVerification activates the account and writes the audit row in
+// one transaction (I1).
+func (s *Store) ConsumeVerification(ctx context.Context, tokenHash []byte, event audit.Event) (identity.User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return identity.User{}, err
@@ -153,6 +174,14 @@ func (s *Store) ConsumeVerification(ctx context.Context, tokenHash []byte) (iden
 	if err != nil {
 		return identity.User{}, err
 	}
+
+	if event.SubjectID == nil {
+		event.SubjectID = &userID
+	}
+	if err := insertAudit(ctx, tx, event); err != nil {
+		return identity.User{}, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return identity.User{}, err
 	}
@@ -180,8 +209,16 @@ func (s *Store) UpdateLastLogin(ctx context.Context, userID uuid.UUID, at time.T
 	return err
 }
 
-func (s *Store) UpdateDisplayName(ctx context.Context, id uuid.UUID, displayName string) (identity.User, error) {
-	user, err := scanUser(s.pool.QueryRow(ctx, `
+// UpdateDisplayName updates the name and writes the audit row in one
+// transaction (I1).
+func (s *Store) UpdateDisplayName(ctx context.Context, id uuid.UUID, displayName string, event audit.Event) (identity.User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return identity.User{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	user, err := scanUser(tx.QueryRow(ctx, `
 		UPDATE users
 		SET display_name = $2, updated_at = now()
 		WHERE id = $1 AND deleted_at IS NULL
@@ -190,6 +227,20 @@ func (s *Store) UpdateDisplayName(ctx context.Context, id uuid.UUID, displayName
 	))
 	if err != nil {
 		return identity.User{}, mapNotFound(err, "user_not_found")
+	}
+
+	if event.SubjectID == nil {
+		event.SubjectID = &id
+	}
+	if event.ActorID == nil {
+		event.ActorID = &id
+	}
+	if err := insertAudit(ctx, tx, event); err != nil {
+		return identity.User{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return identity.User{}, err
 	}
 	return user, nil
 }
@@ -247,7 +298,9 @@ func (s *Store) UserAuthorization(ctx context.Context, userID uuid.UUID) ([]stri
 	return roles, permissions, nil
 }
 
-func (s *Store) CreatePasswordReset(ctx context.Context, email string, reset recovery.Token, message mailer.Message) (bool, error) {
+// CreatePasswordReset queues a reset email; when one is queued, the audit
+// row commits with the token rotation (I1).
+func (s *Store) CreatePasswordReset(ctx context.Context, email string, reset recovery.Token, message mailer.Message, event audit.Event) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -279,6 +332,10 @@ func (s *Store) CreatePasswordReset(ctx context.Context, email string, reset rec
 	}
 
 	if err := enqueueEmail(ctx, tx, message, now); err != nil {
+		return false, err
+	}
+
+	if err := insertAudit(ctx, tx, event); err != nil {
 		return false, err
 	}
 

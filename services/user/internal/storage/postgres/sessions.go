@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/session"
 )
 
@@ -126,8 +127,17 @@ func (s *Store) ListSessions(ctx context.Context, userID uuid.UUID) ([]session.S
 	return sessions, rows.Err()
 }
 
-func (s *Store) RevokeUserSession(ctx context.Context, userID, sessionID uuid.UUID) error {
-	tag, err := s.pool.Exec(ctx, `
+// RevokeUserSession revokes one of the user's sessions and writes the audit
+// row in the same transaction (I1). An already-revoked session still gets its
+// audit row, matching the old behaviour where the service recorded it.
+func (s *Store) RevokeUserSession(ctx context.Context, userID, sessionID uuid.UUID, event audit.Event) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	tag, err := tx.Exec(ctx, `
 		UPDATE sessions
 		SET revoked_at = now(), revocation_reason = 'user_revoked'
 		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
@@ -135,16 +145,24 @@ func (s *Store) RevokeUserSession(ctx context.Context, userID, sessionID uuid.UU
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 1 {
-		return nil
+	if tag.RowsAffected() != 1 {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id = $1 AND user_id = $2)`, sessionID, userID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return apperr.NotFound("session_not_found")
+		}
 	}
 
-	var exists bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id = $1 AND user_id = $2)`, sessionID, userID).Scan(&exists); err != nil {
+	if event.SubjectID == nil {
+		event.SubjectID = &userID
+	}
+	if event.ActorID == nil {
+		event.ActorID = &userID
+	}
+	if err := insertAudit(ctx, tx, event); err != nil {
 		return err
 	}
-	if !exists {
-		return apperr.NotFound("session_not_found")
-	}
-	return nil
+	return tx.Commit(ctx)
 }

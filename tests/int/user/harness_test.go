@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"typefast/services/user/internal/account"
+	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/authorization"
 	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
@@ -258,13 +259,13 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		cognitoService = cognito.NewService(store, settings.cognitoVerifier, sessionService, store, logger)
 	}
 
-	registerService := register.NewService(store, cfg.PublicAppURL, store, logger)
+	registerService := register.NewService(store, cfg.PublicAppURL, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
-	accountService := account.NewService(store, store, logger)
+	accountService := account.NewService(store, logger)
 	progressService := progress.NewService(store)
 	profileService := profile.NewService(store)
-	recoveryService := recovery.NewService(store, cfg.PublicAppURL, store, revocations, logger)
-	authorizationService := authorization.NewService(store, store, revocations, logger)
+	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
+	authorizationService := authorization.NewService(store, revocations, logger)
 
 	metrics := observability.NewPrometheus()
 	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, recoveryService, authorizationService, tokens, revocations, cognitoService)
@@ -509,7 +510,8 @@ func (h *harness) grantAdmin(t *testing.T, userID string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.store.GrantRole(context.Background(), id, "admin"); err != nil {
+	event := audit.Event{SubjectID: &id, Action: "admin.role_granted", Metadata: map[string]any{"role": "admin"}}
+	if err := h.store.GrantRole(context.Background(), id, "admin", event); err != nil {
 		t.Fatal(err)
 	}
 }

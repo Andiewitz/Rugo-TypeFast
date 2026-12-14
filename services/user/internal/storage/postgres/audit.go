@@ -6,12 +6,26 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"typefast/services/user/internal/audit"
 )
 
+// querier is the part of pgx the audit insert needs: a pool for standalone
+// records and a transaction for the privileged actions that must commit
+// their audit row with the change itself.
+type querier interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
 func (s *Store) Record(ctx context.Context, event audit.Event) error {
+	return insertAudit(ctx, s.pool, event)
+}
+
+// insertAudit writes one audit row through q. Callers that hold a transaction
+// pass it, so a failed audit insert rolls the privileged change back.
+func insertAudit(ctx context.Context, q querier, event audit.Event) error {
 	if event.ID == uuid.Nil {
 		event.ID = uuid.Must(uuid.NewV7())
 	}
@@ -27,7 +41,7 @@ func (s *Store) Record(ctx context.Context, event audit.Event) error {
 		return err
 	}
 
-	_, err = s.pool.Exec(ctx, `
+	_, err = q.Exec(ctx, `
 		INSERT INTO audit_events (id, actor_id, subject_id, action, ip, user_agent, metadata, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
 	`,

@@ -16,9 +16,11 @@ import (
 type Store interface {
 	ListUsers(ctx context.Context, query string, limit, offset int) ([]identity.User, int, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (identity.User, error)
-	SetUserStatus(ctx context.Context, id uuid.UUID, status identity.Status) (identity.User, error)
-	GrantRole(ctx context.Context, userID uuid.UUID, role string) error
-	RevokeRole(ctx context.Context, userID uuid.UUID, role string) error
+	// Privileged store methods take the audit event and write it in the same
+	// transaction as the change (I1), so no separate recorder is needed here.
+	SetUserStatus(ctx context.Context, id uuid.UUID, status identity.Status, event audit.Event) (identity.User, error)
+	GrantRole(ctx context.Context, userID uuid.UUID, role string, event audit.Event) error
+	RevokeRole(ctx context.Context, userID uuid.UUID, role string, event audit.Event) error
 	ListRoles(ctx context.Context) ([]identity.Role, error)
 	CheckPermission(ctx context.Context, userID uuid.UUID, permission string) (bool, error)
 }
@@ -32,13 +34,12 @@ type TokenRevoker interface {
 
 type Service struct {
 	store   Store
-	audit   audit.Recorder
 	revoker TokenRevoker
 	logger  *slog.Logger
 }
 
-func NewService(store Store, recorder audit.Recorder, revoker TokenRevoker, logger *slog.Logger) *Service {
-	return &Service{store: store, audit: recorder, revoker: revoker, logger: logger}
+func NewService(store Store, revoker TokenRevoker, logger *slog.Logger) *Service {
+	return &Service{store: store, revoker: revoker, logger: logger}
 }
 
 func (s *Service) ListUsers(ctx context.Context, query string, limit, offset int) ([]identity.User, int, error) {
@@ -58,7 +59,14 @@ func (s *Service) SetStatus(ctx context.Context, actorID, targetID uuid.UUID, st
 	if actorID == targetID && status == identity.StatusSuspended {
 		return identity.User{}, apperr.Invalid("You cannot suspend your own account.")
 	}
-	user, err := s.store.SetUserStatus(ctx, targetID, status)
+	event := audit.Event{
+		ActorID:   &actorID,
+		SubjectID: &targetID,
+		Action:    "admin.user_status_changed",
+		IP:        ip,
+		Metadata:  map[string]any{"status": string(status)},
+	}
+	user, err := s.store.SetUserStatus(ctx, targetID, status, event)
 	if err != nil {
 		return identity.User{}, err
 	}
@@ -81,13 +89,6 @@ func (s *Service) SetStatus(ctx context.Context, actorID, targetID uuid.UUID, st
 		}
 	}
 
-	_ = s.audit.Record(ctx, audit.Event{
-		ActorID:   &actorID,
-		SubjectID: &targetID,
-		Action:    "admin.user_status_changed",
-		IP:        ip,
-		Metadata:  map[string]any{"status": string(status)},
-	})
 	return user, nil
 }
 
@@ -95,17 +96,14 @@ func (s *Service) GrantRole(ctx context.Context, actorID, targetID uuid.UUID, ro
 	if role != "user" && role != "admin" {
 		return apperr.Invalid("Unknown role.")
 	}
-	if err := s.store.GrantRole(ctx, targetID, role); err != nil {
-		return err
-	}
-	_ = s.audit.Record(ctx, audit.Event{
+	event := audit.Event{
 		ActorID:   &actorID,
 		SubjectID: &targetID,
 		Action:    "admin.role_granted",
 		IP:        ip,
 		Metadata:  map[string]any{"role": role},
-	})
-	return nil
+	}
+	return s.store.GrantRole(ctx, targetID, role, event)
 }
 
 func (s *Service) RevokeRole(ctx context.Context, actorID, targetID uuid.UUID, role, ip string) error {
@@ -115,17 +113,14 @@ func (s *Service) RevokeRole(ctx context.Context, actorID, targetID uuid.UUID, r
 	if actorID == targetID && role == "admin" {
 		return apperr.Invalid("You cannot remove your own admin role.")
 	}
-	if err := s.store.RevokeRole(ctx, targetID, role); err != nil {
-		return err
-	}
-	_ = s.audit.Record(ctx, audit.Event{
+	event := audit.Event{
 		ActorID:   &actorID,
 		SubjectID: &targetID,
 		Action:    "admin.role_revoked",
 		IP:        ip,
 		Metadata:  map[string]any{"role": role},
-	})
-	return nil
+	}
+	return s.store.RevokeRole(ctx, targetID, role, event)
 }
 
 func (s *Service) ListRoles(ctx context.Context) ([]identity.Role, error) {

@@ -28,20 +28,20 @@ type Token struct {
 }
 
 type Store interface {
-	CreateRegistration(ctx context.Context, user identity.User, token Token, email mailer.Message) error
-	ResendVerification(ctx context.Context, email string, token Token, message mailer.Message) (bool, error)
-	ConsumeVerification(ctx context.Context, tokenHash []byte) (identity.User, error)
+	// Each method writes its audit row in the same transaction (I1).
+	CreateRegistration(ctx context.Context, user identity.User, token Token, email mailer.Message, event audit.Event) error
+	ResendVerification(ctx context.Context, email string, token Token, message mailer.Message, event audit.Event) (bool, error)
+	ConsumeVerification(ctx context.Context, tokenHash []byte, event audit.Event) (identity.User, error)
 }
 
 type Service struct {
 	store        Store
 	publicAppURL string
-	audit        audit.Recorder
 	logger       *slog.Logger
 }
 
-func NewService(store Store, publicAppURL string, recorder audit.Recorder, logger *slog.Logger) *Service {
-	return &Service{store: store, publicAppURL: publicAppURL, audit: recorder, logger: logger}
+func NewService(store Store, publicAppURL string, logger *slog.Logger) *Service {
+	return &Service{store: store, publicAppURL: publicAppURL, logger: logger}
 }
 
 func (s *Service) Register(ctx context.Context, email, password, ip string) (identity.User, error) {
@@ -83,11 +83,11 @@ func (s *Service) Register(ctx context.Context, email, password, ip string) (ide
 	}
 
 	message := s.verificationMessage(normalized, rawToken)
-	if err := s.store.CreateRegistration(ctx, user, record, message); err != nil {
+	event := audit.Event{SubjectID: &userID, Action: "auth.register", IP: ip}
+	if err := s.store.CreateRegistration(ctx, user, record, message, event); err != nil {
 		return identity.User{}, err
 	}
 
-	s.recordAudit(ctx, userID, "auth.register", ip)
 	return user, nil
 }
 
@@ -95,11 +95,12 @@ func (s *Service) VerifyEmail(ctx context.Context, rawToken, ip string) (identit
 	if rawToken == "" {
 		return identity.User{}, apperr.Invalid("Verification token is required.")
 	}
-	user, err := s.store.ConsumeVerification(ctx, token.Hash(rawToken))
+	// The store fills the subject from the token owner inside the tx.
+	event := audit.Event{Action: "auth.email_verified", IP: ip}
+	user, err := s.store.ConsumeVerification(ctx, token.Hash(rawToken), event)
 	if err != nil {
 		return identity.User{}, err
 	}
-	s.recordAudit(ctx, user.ID, "auth.email_verified", ip)
 	return user, nil
 }
 
@@ -119,12 +120,9 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) erro
 		Hash:      tokenHash,
 		ExpiresAt: now.Add(verificationTTL),
 	}
-	_, err = s.store.ResendVerification(ctx, normalized, record, s.verificationMessage(normalized, rawToken))
-	if err != nil {
-		return err
-	}
-	s.recordAudit(ctx, uuid.Nil, "auth.verification_resent", ip)
-	return nil
+	event := audit.Event{Action: "auth.verification_resent", IP: ip}
+	_, err = s.store.ResendVerification(ctx, normalized, record, s.verificationMessage(normalized, rawToken), event)
+	return err
 }
 
 func (s *Service) verificationMessage(email, rawToken string) mailer.Message {
@@ -140,12 +138,4 @@ func (s *Service) verificationMessage(email, rawToken string) mailer.Message {
 		Token:    rawToken,
 		LinkPath: "/verify-email",
 	}
-}
-
-func (s *Service) recordAudit(ctx context.Context, userID uuid.UUID, action, ip string) {
-	var subject *uuid.UUID
-	if userID != uuid.Nil {
-		subject = &userID
-	}
-	_ = s.audit.Record(ctx, audit.Event{SubjectID: subject, Action: action, IP: ip})
 }

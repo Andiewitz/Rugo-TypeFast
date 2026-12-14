@@ -81,8 +81,14 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent, ip stri
 	return tokens, user, nil
 }
 
+// recordAudit is a volume path: the login already happened, so a failed audit
+// write must not fail the request. It is logged at Warn with the request id
+// (I6) and counted in Stage 5; it is never silently discarded (I1 lists this
+// under volume paths, see the plan).
 func (s *Service) recordAudit(ctx context.Context, userID *uuid.UUID, action, ip string) {
-	_ = s.audit.Record(ctx, audit.Event{SubjectID: userID, Action: action, IP: ip})
+	if err := s.audit.Record(ctx, audit.Event{SubjectID: userID, Action: action, IP: ip}); err != nil {
+		observability.LoggerFor(ctx, s.logger).Warn("failed to record audit event", "action", action, "error", err)
+	}
 }
 
 var dummyHash = sync.OnceValue(func() string {

@@ -123,15 +123,15 @@ func setStatus(ctx context.Context, store *postgres.Store, publisher revocation.
 		return fmt.Errorf("status must be active or suspended")
 	}
 
-	user, err := store.SetUserStatus(ctx, id, status)
-	if err != nil {
-		return err
-	}
-	_ = store.Record(ctx, audit.Event{
+	event := audit.Event{
 		SubjectID: &id,
 		Action:    "admin.cli_status_changed",
 		Metadata:  map[string]any{"status": string(status)},
-	})
+	}
+	user, err := store.SetUserStatus(ctx, id, status, event)
+	if err != nil {
+		return err
+	}
 
 	// Same marker the API computes, so replicas merge this with the same rules.
 	if publisher != nil {
@@ -160,14 +160,14 @@ func grantRole(ctx context.Context, store *postgres.Store, args []string) error 
 	if err != nil {
 		return err
 	}
-	if err := store.GrantRole(ctx, id, role); err != nil {
-		return err
-	}
-	_ = store.Record(ctx, audit.Event{
+	event := audit.Event{
 		SubjectID: &id,
 		Action:    "admin.cli_role_granted",
 		Metadata:  map[string]any{"role": role},
-	})
+	}
+	if err := store.GrantRole(ctx, id, role, event); err != nil {
+		return err
+	}
 	fmt.Printf("granted role %s to %s\n", role, id)
 	return nil
 }
@@ -180,14 +180,14 @@ func revokeRole(ctx context.Context, store *postgres.Store, args []string) error
 	if err != nil {
 		return err
 	}
-	if err := store.RevokeRole(ctx, id, role); err != nil {
-		return err
-	}
-	_ = store.Record(ctx, audit.Event{
+	event := audit.Event{
 		SubjectID: &id,
 		Action:    "admin.cli_role_revoked",
 		Metadata:  map[string]any{"role": role},
-	})
+	}
+	if err := store.RevokeRole(ctx, id, role, event); err != nil {
+		return err
+	}
 	fmt.Printf("revoked role %s from %s\n", role, id)
 	return nil
 }

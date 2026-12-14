@@ -24,6 +24,14 @@ type fakeStore struct {
 	grantRole  string
 	revokeRole string
 	permission bool
+
+	// events captures the audit events the service passes to the store. In
+	// production the store writes them in the same transaction (I1); here the
+	// fake just records them so tests can assert the event shape.
+	events []audit.Event
+	// statusErr, when set, makes SetUserStatus fail as a failed audit insert
+	// would, so tests can assert no revocation happens on failure (I1).
+	statusErr error
 }
 
 func (f *fakeStore) ListUsers(context.Context, string, int, int) ([]identity.User, int, error) {
@@ -34,17 +42,23 @@ func (f *fakeStore) GetUserByID(context.Context, uuid.UUID) (identity.User, erro
 	return identity.User{}, apperr.NotFound("user_not_found")
 }
 
-func (f *fakeStore) SetUserStatus(_ context.Context, id uuid.UUID, status identity.Status) (identity.User, error) {
+func (f *fakeStore) SetUserStatus(_ context.Context, id uuid.UUID, status identity.Status, event audit.Event) (identity.User, error) {
+	f.events = append(f.events, event)
+	if f.statusErr != nil {
+		return identity.User{}, f.statusErr
+	}
 	f.statusUser = identity.User{ID: id, Status: status}
 	return f.statusUser, nil
 }
 
-func (f *fakeStore) GrantRole(_ context.Context, _ uuid.UUID, role string) error {
+func (f *fakeStore) GrantRole(_ context.Context, _ uuid.UUID, role string, event audit.Event) error {
+	f.events = append(f.events, event)
 	f.grantRole = role
 	return nil
 }
 
-func (f *fakeStore) RevokeRole(_ context.Context, _ uuid.UUID, role string) error {
+func (f *fakeStore) RevokeRole(_ context.Context, _ uuid.UUID, role string, event audit.Event) error {
+	f.events = append(f.events, event)
 	f.revokeRole = role
 	return nil
 }
@@ -57,26 +71,16 @@ func (f *fakeStore) CheckPermission(context.Context, uuid.UUID, string) (bool, e
 	return f.permission, nil
 }
 
-type recorder struct {
-	events []audit.Event
-}
-
-func (r *recorder) Record(_ context.Context, event audit.Event) error {
-	r.events = append(r.events, event)
-	return nil
-}
-
-func newService(store *fakeStore) (*authorization.Service, *recorder) {
-	events := &recorder{}
+func newService(store *fakeStore) *authorization.Service {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return authorization.NewService(store, events, nil, logger), events
+	return authorization.NewService(store, nil, logger)
 }
 
 func TestSetStatusValidation(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, _ := newService(store)
+	service := newService(store)
 	actor := uuid.Must(uuid.NewV7())
 
 	for _, status := range []identity.Status{identity.StatusPending, identity.StatusDeleted, "unknown"} {
@@ -94,7 +98,7 @@ func TestSetStatusRecordsAudit(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, events := newService(store)
+	service := newService(store)
 	actor := uuid.Must(uuid.NewV7())
 	target := uuid.Must(uuid.NewV7())
 
@@ -105,10 +109,10 @@ func TestSetStatusRecordsAudit(t *testing.T) {
 	if user.Status != identity.StatusSuspended {
 		t.Fatalf("status = %q", user.Status)
 	}
-	if len(events.events) != 1 || events.events[0].Action != "admin.user_status_changed" {
-		t.Fatalf("events = %+v", events.events)
+	if len(store.events) != 1 || store.events[0].Action != "admin.user_status_changed" {
+		t.Fatalf("events = %+v", store.events)
 	}
-	if events.events[0].SubjectID == nil || *events.events[0].SubjectID != target {
+	if store.events[0].SubjectID == nil || *store.events[0].SubjectID != target {
 		t.Fatal("audit subject does not match target")
 	}
 }
@@ -139,7 +143,7 @@ func TestSetStatusSuspensionRevokesTokens(t *testing.T) {
 	store := &fakeStore{}
 	revoker := &fakeRevoker{}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service := authorization.NewService(store, &recorder{}, revoker, logger)
+	service := authorization.NewService(store, revoker, logger)
 	actor := uuid.Must(uuid.NewV7())
 	target := uuid.Must(uuid.NewV7())
 
@@ -173,7 +177,7 @@ func TestRoleValidation(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, _ := newService(store)
+	service := newService(store)
 	actor := uuid.Must(uuid.NewV7())
 	target := uuid.Must(uuid.NewV7())
 
@@ -192,7 +196,7 @@ func TestGrantAndRevokeRole(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, events := newService(store)
+	service := newService(store)
 	actor := uuid.Must(uuid.NewV7())
 	target := uuid.Must(uuid.NewV7())
 
@@ -208,8 +212,8 @@ func TestGrantAndRevokeRole(t *testing.T) {
 	if store.revokeRole != "admin" {
 		t.Fatalf("revoked role = %q", store.revokeRole)
 	}
-	if len(events.events) != 2 {
-		t.Fatalf("audit events = %d, want 2", len(events.events))
+	if len(store.events) != 2 {
+		t.Fatalf("audit events = %d, want 2", len(store.events))
 	}
 }
 
@@ -217,7 +221,7 @@ func TestCheckPermission(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{permission: true}
-	service, _ := newService(store)
+	service := newService(store)
 
 	allowed, err := service.CheckPermission(context.Background(), uuid.Must(uuid.NewV7()), "account.read")
 	if err != nil || !allowed {
@@ -227,3 +231,30 @@ func TestCheckPermission(t *testing.T) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
 }
+
+// TestSetStatusFailureDoesNotRevokeTokens: when the store fails (as it does
+// when the audit insert inside the transaction fails, I1), the service must
+// not revoke tokens, because nothing was committed.
+func TestSetStatusFailureDoesNotRevokeTokens(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{statusErr: errAuditInsertFailed}
+	revoker := &fakeRevoker{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	service := authorization.NewService(store, revoker, logger)
+	actor := uuid.Must(uuid.NewV7())
+	target := uuid.Must(uuid.NewV7())
+
+	if _, err := service.SetStatus(context.Background(), actor, target, identity.StatusSuspended, ""); err == nil {
+		t.Fatal("expected the store failure to surface")
+	}
+	if revoker.calls != 0 || revoker.restores != 0 {
+		t.Fatalf("revoker must not run when the store fails: calls=%d restores=%d", revoker.calls, revoker.restores)
+	}
+}
+
+type auditInsertError struct{}
+
+func (auditInsertError) Error() string { return "forced audit insert failure" }
+
+var errAuditInsertFailed = auditInsertError{}

@@ -29,29 +29,27 @@ type fakeStore struct {
 	passwordHash  string
 	resetUser     identity.User
 	resetPassword int
-}
 
-func (f *fakeStore) CreatePasswordReset(_ context.Context, email string, token recovery.Token, message mailer.Message) (bool, error) {
-	f.email = email
-	f.token = token
-	f.message = message
-	return f.sent, nil
-}
-
-func (f *fakeStore) ResetPassword(_ context.Context, hash []byte, passwordHash string) (identity.User, error) {
-	f.resetPassword++
-	f.resetHash = hash
-	f.passwordHash = passwordHash
-	return f.resetUser, nil
-}
-
-type recorder struct {
+	// events captures audit events the service passes to the store (written in tx, I1).
 	events []audit.Event
 }
 
-func (r *recorder) Record(_ context.Context, event audit.Event) error {
-	r.events = append(r.events, event)
-	return nil
+func (f *fakeStore) CreatePasswordReset(_ context.Context, email string, token recovery.Token, message mailer.Message, event audit.Event) (bool, error) {
+	f.email = email
+	f.token = token
+	f.message = message
+	if f.sent {
+		f.events = append(f.events, event)
+	}
+	return f.sent, nil
+}
+
+func (f *fakeStore) ResetPassword(_ context.Context, hash []byte, passwordHash string, event audit.Event) (identity.User, error) {
+	f.resetPassword++
+	f.resetHash = hash
+	f.passwordHash = passwordHash
+	f.events = append(f.events, event)
+	return f.resetUser, nil
 }
 
 type fakeRevoker struct {
@@ -64,23 +62,22 @@ func (r *fakeRevoker) MarkIssuedBefore(userID uuid.UUID, before time.Time) {
 	r.before = append(r.before, before)
 }
 
-func newService(store *fakeStore) (*recovery.Service, *recorder) {
-	service, events, _ := newServiceWithRevoker(store)
-	return service, events
+func newService(store *fakeStore) *recovery.Service {
+	service, _ := newServiceWithRevoker(store)
+	return service
 }
 
-func newServiceWithRevoker(store *fakeStore) (*recovery.Service, *recorder, *fakeRevoker) {
-	events := &recorder{}
+func newServiceWithRevoker(store *fakeStore) (*recovery.Service, *fakeRevoker) {
 	revoker := &fakeRevoker{}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return recovery.NewService(store, "http://app.local", events, revoker, logger), events, revoker
+	return recovery.NewService(store, "http://app.local", revoker, logger), revoker
 }
 
 func TestForgotPasswordValidation(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, _ := newService(store)
+	service := newService(store)
 
 	if err := service.ForgotPassword(context.Background(), "not-an-email", ""); !apperr.IsKind(err, apperr.KindValidation) {
 		t.Fatalf("expected validation error, got %v", err)
@@ -94,7 +91,7 @@ func TestForgotPasswordQueuesHashedToken(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{sent: true}
-	service, events := newService(store)
+	service := newService(store)
 
 	if err := service.ForgotPassword(context.Background(), " User@Example.com ", "127.0.0.1"); err != nil {
 		t.Fatal(err)
@@ -121,8 +118,8 @@ func TestForgotPasswordQueuesHashedToken(t *testing.T) {
 	if !bytes.Equal(store.token.Hash, tokenpkg.Hash(rawToken)) {
 		t.Fatal("stored hash does not match token link")
 	}
-	if len(events.events) != 1 || events.events[0].Action != "auth.password_reset_requested" {
-		t.Fatalf("events = %+v", events.events)
+	if len(store.events) != 1 || store.events[0].Action != "auth.password_reset_requested" {
+		t.Fatalf("events = %+v", store.events)
 	}
 }
 
@@ -130,12 +127,12 @@ func TestForgotPasswordIgnoresUnknownAccounts(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{sent: false}
-	service, events := newService(store)
+	service := newService(store)
 
 	if err := service.ForgotPassword(context.Background(), "nobody@example.com", ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(events.events) != 0 {
+	if len(store.events) != 0 {
 		t.Fatal("unknown account should not be audited")
 	}
 }
@@ -144,7 +141,7 @@ func TestResetPasswordValidation(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, _ := newService(store)
+	service := newService(store)
 
 	if err := service.ResetPassword(context.Background(), "", "a-long-enough-password", ""); !apperr.IsKind(err, apperr.KindValidation) {
 		t.Fatalf("expected token validation error, got %v", err)
@@ -163,7 +160,7 @@ func TestResetPasswordHashesNewPassword(t *testing.T) {
 	userID := uuid.Must(uuid.NewV7())
 	resetAt := time.Now().UTC()
 	store := &fakeStore{resetUser: identity.User{ID: userID, UpdatedAt: resetAt}}
-	service, events, revoker := newServiceWithRevoker(store)
+	service, revoker := newServiceWithRevoker(store)
 
 	if err := service.ResetPassword(context.Background(), "raw-token", "a-new-long-password", "127.0.0.1"); err != nil {
 		t.Fatal(err)
@@ -182,10 +179,8 @@ func TestResetPasswordHashesNewPassword(t *testing.T) {
 	if err != nil || !valid {
 		t.Fatalf("new password was not hashed: %v", err)
 	}
-	if len(events.events) != 1 || events.events[0].Action != "auth.password_reset" {
-		t.Fatalf("events = %+v", events.events)
+	if len(store.events) != 1 || store.events[0].Action != "auth.password_reset" {
+		t.Fatalf("events = %+v", store.events)
 	}
-	if events.events[0].ActorID == nil || *events.events[0].ActorID != userID {
-		t.Fatal("audit actor does not match user")
-	}
+	// Actor/subject are filled by the store from the token owner (I1).
 }
