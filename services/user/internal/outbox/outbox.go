@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,7 +43,14 @@ type Worker struct {
 	// reconstruct the full one-time link at send time. It must be set before
 	// Run is called; an empty value produces a link without a scheme or host.
 	PublicAppURL string
+	// Cipher unlocks a stored token at send time. A nil cipher sends legacy
+	// plain tokens unchanged and retires locked tokens it cannot open.
+	Cipher *TokenCipher
 }
+
+// SetCipher sets the token cipher. It exists for wiring that builds the
+// worker before the key is loaded.
+func (w *Worker) SetCipher(c *TokenCipher) { w.Cipher = c }
 
 func (w *Worker) Run(ctx context.Context) {
 	interval := w.Interval
@@ -82,12 +90,27 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 			continue
 		}
 
-		// The stored payload carries the raw token and the link path but never the
-		// full one-time link. Reconstruct the link at send time so the persisted
-		// outbox row is fully link-free.
+		// The stored payload carries the token (locked since I3, plain in
+		// legacy rows) and the link path but never the full one-time link.
+		// Unlock and reconstruct the link at send time. A row that cannot be
+		// unlocked is retired unsent; it is never sent in the clear.
 		send := payload
-		if payload.Token != "" && payload.LinkPath != "" {
-			send.Link = w.PublicAppURL + payload.LinkPath + "#token=" + payload.Token
+		plainToken := payload.Token
+		if strings.HasPrefix(payload.Token, EncryptedTokenPrefix) {
+			if w.Cipher == nil {
+				w.retire(ctx, message, "encrypted token with no cipher")
+				continue
+			}
+			unlocked, err := w.Cipher.Decrypt(payload.Token)
+			if err != nil {
+				w.retire(ctx, message, "cannot decrypt token: "+err.Error())
+				continue
+			}
+			plainToken = unlocked
+		}
+		if plainToken != "" && payload.LinkPath != "" {
+			send.Token = plainToken
+			send.Link = w.PublicAppURL + payload.LinkPath + "#token=" + plainToken
 		}
 
 		if err := w.Mailer.Send(ctx, send); err != nil {

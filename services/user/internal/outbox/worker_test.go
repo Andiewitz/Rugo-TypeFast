@@ -276,6 +276,92 @@ func TestProcessOnceAttachesLinkOnlyWhenSending(t *testing.T) {
 	}
 }
 
+func mustTestCipher(t *testing.T) *outbox.TokenCipher {
+	t.Helper()
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(200 - i)
+	}
+	cipher, err := outbox.NewTokenCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
+}
+
+// A locked token must be unlocked for the sent link, and the raw token must
+// never appear in the stored payload.
+func TestProcessOnceUnlocksEncryptedToken(t *testing.T) {
+	t.Parallel()
+	cipher := mustTestCipher(t)
+	const raw = "xK9-mN2_pQ4rW7vZ3bY1jA6cS8dE0fG5hT11uI2o"
+	locked, err := cipher.Encrypt(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := mailer.Message{
+		To: "user@example.com", Subject: "Verify your Type Fast email",
+		Text:  "Confirm your email to activate your account.",
+		Token: locked, LinkPath: "/verify-email",
+	}
+	payload := message(t, outbox.TopicEmailSend, stored)
+	store := &fakeStore{messages: []outbox.Message{payload}}
+	sender := &fakeMailer{}
+	worker := newWorker(store, sender)
+	worker.Cipher = cipher
+
+	if err := worker.ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.messages) != 1 {
+		t.Fatalf("sent = %+v", sender.messages)
+	}
+	if !strings.Contains(sender.messages[0].Link, "#token="+raw) {
+		t.Fatalf("sent link = %q, want the real token", sender.messages[0].Link)
+	}
+	if len(store.dead) != 0 {
+		t.Fatalf("dead = %+v", store.dead)
+	}
+}
+
+// A row locked with a different key is retired unsent and the mailer gets
+// nothing.
+func TestProcessOnceRetiresTokenWithWrongKey(t *testing.T) {
+	t.Parallel()
+	otherKey := make([]byte, 32)
+	for i := range otherKey {
+		otherKey[i] = byte(i + 1)
+	}
+	other, err := outbox.NewTokenCipher(otherKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const raw = "token-locked-by-another-key"
+	locked, err := other.Encrypt(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := mailer.Message{
+		To: "user@example.com", Subject: "Verify your Type Fast email",
+		Text: "Confirm your email.", Token: locked, LinkPath: "/verify-email",
+	}
+	payload := message(t, outbox.TopicEmailSend, stored)
+	store := &fakeStore{messages: []outbox.Message{payload}}
+	sender := &fakeMailer{}
+	worker := newWorker(store, sender)
+	worker.Cipher = mustTestCipher(t)
+
+	if err := worker.ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.messages) != 0 {
+		t.Fatalf("mail spy must get nothing, got %+v", sender.messages)
+	}
+	if len(store.dead) != 1 {
+		t.Fatalf("dead = %+v, want the undecryptable row retired", store.dead)
+	}
+}
+
 // Password reset outbox payloads must also stay link-free in storage while the
 // worker delivers the real reset link at send time.
 func TestProcessOnceAttachesResetLinkOnlyWhenSending(t *testing.T) {

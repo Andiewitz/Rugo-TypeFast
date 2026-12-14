@@ -51,6 +51,10 @@ func run() error {
 	logger := observability.NewLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}), "user", observability.Version)
 	logger.Info("starting user api", "env", cfg.Env, "mailer", cfg.Mailer)
 
+	outboxCipher, err := outbox.NewTokenCipher(cfg.OutboxEncryptionKey)
+	if err != nil {
+		return err
+	}
 	if cfg.JWTKeyIsRandom {
 		logger.Warn("JWT_PRIVATE_KEY is not set; using an ephemeral signing key")
 	}
@@ -72,6 +76,9 @@ func run() error {
 	if cfg.Env == "production" && cfg.MetricsAddr == "" {
 		logger.Warn("METRICS_ADDR is off; no metrics listener is running")
 	}
+	if cfg.OutboxKeyIsRandom {
+		logger.Warn("OUTBOX_ENCRYPTION_KEY is not set; using an ephemeral outbox key")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -83,7 +90,7 @@ func run() error {
 		logger.Info("migrations applied")
 	}
 
-	store, err := postgres.New(ctx, cfg.DatabaseURL)
+	store, err := postgres.NewWithCipher(ctx, cfg.DatabaseURL, outboxCipher)
 	if err != nil {
 		return err
 	}
@@ -156,7 +163,7 @@ func run() error {
 
 	var sender mailer.Mailer = &mailer.Log{Logger: logger}
 	if cfg.Mailer == "smtp" {
-		sender = &mailer.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom, TLSMode: cfg.SMTPTLS}
+		sender = &mailer.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom, TLSMode: cfg.SMTPTLS, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword}
 	}
 
 	worker := &outbox.Worker{
@@ -165,6 +172,7 @@ func run() error {
 		Logger:       logger,
 		Interval:     time.Second,
 		PublicAppURL: cfg.PublicAppURL,
+		Cipher:       outboxCipher,
 	}
 	go worker.Run(ctx)
 

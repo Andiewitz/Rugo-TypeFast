@@ -33,6 +33,7 @@ import (
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/mailer"
 	"typefast/services/user/internal/observability"
+	"typefast/services/user/internal/outbox"
 	"typefast/services/user/internal/profile"
 	"typefast/services/user/internal/progress"
 	"typefast/services/user/internal/recovery"
@@ -44,6 +45,8 @@ import (
 )
 
 const testInternalToken = "test-internal-token"
+
+var testOutboxCipher *outbox.TokenCipher
 
 type harness struct {
 	server *httptest.Server
@@ -205,7 +208,19 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		t.Fatal(err)
 	}
 
-	store, err := postgres.New(ctx, databaseURL())
+	cipherKey, err := outbox.GenerateKey()
+	if err != nil {
+		pool.Close()
+		t.Fatal(err)
+	}
+	cipher, err := outbox.NewTokenCipher(cipherKey)
+	if err != nil {
+		pool.Close()
+		t.Fatal(err)
+	}
+	testOutboxCipher = cipher
+
+	store, err := postgres.NewWithCipher(ctx, databaseURL(), cipher)
 	if err != nil {
 		pool.Close()
 		t.Fatal(err)
@@ -447,14 +462,18 @@ func (h *harness) latestEmailContaining(t *testing.T, subject string) mailer.Mes
 var tokenPattern = regexp.MustCompile(`token=([A-Za-z0-9_-]+)`)
 
 // tokenFromStoredEmail reads the one-time token from the outbox payload as
-// stored for retry. The stored payload carries the raw token directly; the
-// full link is reconstructed at send time by the worker.
+// stored for retry. The stored token is locked; the harness unlocks it with
+// the test cipher so tests keep the raw token their flows need.
 func tokenFromStoredEmail(t *testing.T, message mailer.Message) string {
 	t.Helper()
 	if message.Token == "" {
 		t.Fatalf("stored email has no token: %q", message.Text)
 	}
-	return message.Token
+	plain, err := testOutboxCipher.Decrypt(message.Token)
+	if err != nil {
+		t.Fatalf("unlock stored token: %v", err)
+	}
+	return plain
 }
 
 // tokenFromMessage keeps its old name for unit-test helpers that read the

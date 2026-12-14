@@ -40,6 +40,7 @@ func run(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
+	// The CLI never writes outbox rows, so a nil cipher is fine here.
 	store, err := postgres.New(ctx, databaseURL)
 	if err != nil {
 		return err
