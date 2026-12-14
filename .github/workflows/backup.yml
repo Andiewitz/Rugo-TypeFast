@@ -127,7 +127,7 @@ jobs:
       - name: Download the newest dump and check it
         run: |
           mkdir -p restored
-          rclone lsf "$BACKUP_DEST" 'rugo-nightly-*.dump' --format 't' | sort | tail -n 1 > restored/name.txt
+          rclone lsf "$BACKUP_DEST" --files-only | grep -E '^rugo-nightly-.*\.dump$' | sort | tail -n 1 > restored/name.txt
           name="$(cat restored/name.txt)"
           test -n "$name"
           rclone copyto "$BACKUP_DEST/$name" "restored/$name"
