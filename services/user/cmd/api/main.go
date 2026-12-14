@@ -146,13 +146,13 @@ func run() error {
 		logger.Info("cognito sign-in enabled", "issuer", verifier.Issuer(), "client_id", cfg.CognitoClientID)
 	}
 
-	registerService := register.NewService(store, cfg.PublicAppURL, store, logger)
+	registerService := register.NewService(store, cfg.PublicAppURL, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
-	accountService := account.NewService(store, store, logger)
+	accountService := account.NewService(store, logger)
 	progressService := progress.NewService(store)
 	profileService := profile.NewService(store)
-	recoveryService := recovery.NewService(store, cfg.PublicAppURL, store, revocations, logger)
-	authorizationService := authorization.NewService(store, store, revocations, logger)
+	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
+	authorizationService := authorization.NewService(store, revocations, logger)
 
 	var sender mailer.Mailer = &mailer.Log{Logger: logger}
 	if cfg.Mailer == "smtp" {

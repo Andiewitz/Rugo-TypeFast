@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/identity"
 )
 
@@ -49,7 +50,10 @@ func (s *Store) ListUsers(ctx context.Context, query string, limit, offset int) 
 	return users, total, nil
 }
 
-func (s *Store) SetUserStatus(ctx context.Context, id uuid.UUID, status identity.Status) (identity.User, error) {
+// SetUserStatus changes a status and writes the audit row in the same
+// transaction: if the audit insert fails, the change and any session
+// revocation roll back with it (I1).
+func (s *Store) SetUserStatus(ctx context.Context, id uuid.UUID, status identity.Status, event audit.Event) (identity.User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return identity.User{}, err
@@ -81,19 +85,31 @@ func (s *Store) SetUserStatus(ctx context.Context, id uuid.UUID, status identity
 		}
 	}
 
+	if err := insertAudit(ctx, tx, event); err != nil {
+		return identity.User{}, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return identity.User{}, err
 	}
 	return user, nil
 }
 
-func (s *Store) GrantRole(ctx context.Context, userID uuid.UUID, role string) error {
+// GrantRole grants a role and writes the audit row in one transaction, so a
+// failed audit insert leaves the roles unchanged (I1).
+func (s *Store) GrantRole(ctx context.Context, userID uuid.UUID, role string, event audit.Event) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
 	var roleID uuid.UUID
-	if err := s.pool.QueryRow(ctx, `SELECT id FROM roles WHERE name = $1`, role).Scan(&roleID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT id FROM roles WHERE name = $1`, role).Scan(&roleID); err != nil {
 		return mapNotFound(err, "role_not_found")
 	}
 
-	_, err := s.pool.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		INSERT INTO user_roles (user_id, role_id)
 		VALUES ($1, $2)
 		ON CONFLICT DO NOTHING
@@ -105,16 +121,32 @@ func (s *Store) GrantRole(ctx context.Context, userID uuid.UUID, role string) er
 		}
 		return err
 	}
-	return nil
+
+	if err := insertAudit(ctx, tx, event); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
-func (s *Store) RevokeRole(ctx context.Context, userID uuid.UUID, role string) error {
+// RevokeRole revokes a role and writes the audit row in one transaction.
+func (s *Store) RevokeRole(ctx context.Context, userID uuid.UUID, role string, event audit.Event) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
 	var roleID uuid.UUID
-	if err := s.pool.QueryRow(ctx, `SELECT id FROM roles WHERE name = $1`, role).Scan(&roleID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT id FROM roles WHERE name = $1`, role).Scan(&roleID); err != nil {
 		return mapNotFound(err, "role_not_found")
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2`, userID, roleID)
-	return err
+	if _, err := tx.Exec(ctx, `DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2`, userID, roleID); err != nil {
+		return err
+	}
+	if err := insertAudit(ctx, tx, event); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) ListRoles(ctx context.Context) ([]identity.Role, error) {

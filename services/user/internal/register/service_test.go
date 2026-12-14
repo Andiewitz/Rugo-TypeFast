@@ -30,47 +30,43 @@ type fakeStore struct {
 
 	verifiedUser identity.User
 	consumedHash []byte
+
+	// events captures audit events passed to the store (written in tx, I1).
+	events []audit.Event
 }
 
-func (f *fakeStore) CreateRegistration(_ context.Context, user identity.User, token register.Token, message mailer.Message) error {
+func (f *fakeStore) CreateRegistration(_ context.Context, user identity.User, token register.Token, message mailer.Message, event audit.Event) error {
 	f.createCalls++
 	f.createdUser = user
 	f.createdToken = token
 	f.createdMessage = message
+	f.events = append(f.events, event)
 	return nil
 }
 
-func (f *fakeStore) ResendVerification(_ context.Context, _ string, token register.Token, message mailer.Message) (bool, error) {
+func (f *fakeStore) ResendVerification(_ context.Context, _ string, token register.Token, message mailer.Message, event audit.Event) (bool, error) {
 	f.resentToken = token
 	f.resentMessage = message
+	f.events = append(f.events, event)
 	return true, nil
 }
 
-func (f *fakeStore) ConsumeVerification(_ context.Context, hash []byte) (identity.User, error) {
+func (f *fakeStore) ConsumeVerification(_ context.Context, hash []byte, event audit.Event) (identity.User, error) {
 	f.consumedHash = hash
+	f.events = append(f.events, event)
 	return f.verifiedUser, nil
 }
 
-type recorder struct {
-	events []audit.Event
-}
-
-func (r *recorder) Record(_ context.Context, event audit.Event) error {
-	r.events = append(r.events, event)
-	return nil
-}
-
-func newService(store *fakeStore) (*register.Service, *recorder) {
-	events := &recorder{}
+func newService(store *fakeStore) *register.Service {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return register.NewService(store, "http://app.local", events, logger), events
+	return register.NewService(store, "http://app.local", logger)
 }
 
 func TestRegisterValidation(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, _ := newService(store)
+	service := newService(store)
 
 	if _, err := service.Register(context.Background(), "not-an-email", "a-long-enough-password", ""); !apperr.IsKind(err, apperr.KindValidation) {
 		t.Fatalf("expected email validation error, got %v", err)
@@ -87,7 +83,7 @@ func TestRegisterCreatesPendingUserAndHashedToken(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, events := newService(store)
+	service := newService(store)
 
 	user, err := service.Register(context.Background(), "  User@Example.COM ", "a-long-enough-password", "127.0.0.1")
 	if err != nil {
@@ -126,8 +122,8 @@ func TestRegisterCreatesPendingUserAndHashedToken(t *testing.T) {
 	if time.Until(store.createdToken.ExpiresAt) <= 0 {
 		t.Fatal("verification token is already expired")
 	}
-	if len(events.events) != 1 || events.events[0].Action != "auth.register" {
-		t.Fatalf("events = %+v", events.events)
+	if len(store.events) != 1 || store.events[0].Action != "auth.register" {
+		t.Fatalf("events = %+v", store.events)
 	}
 }
 
@@ -136,7 +132,7 @@ func TestVerifyEmail(t *testing.T) {
 
 	userID := uuid.Must(uuid.NewV7())
 	store := &fakeStore{verifiedUser: identity.User{ID: userID, Status: identity.StatusActive}}
-	service, events := newService(store)
+	service := newService(store)
 
 	if _, err := service.VerifyEmail(context.Background(), "", ""); !apperr.IsKind(err, apperr.KindValidation) {
 		t.Fatalf("expected validation error, got %v", err)
@@ -152,8 +148,8 @@ func TestVerifyEmail(t *testing.T) {
 	if !bytes.Equal(store.consumedHash, tokenpkg.Hash("raw-token")) {
 		t.Fatal("verification hash does not match the provided token")
 	}
-	if len(events.events) != 1 || events.events[0].Action != "auth.email_verified" {
-		t.Fatalf("events = %+v", events.events)
+	if len(store.events) != 1 || store.events[0].Action != "auth.email_verified" {
+		t.Fatalf("events = %+v", store.events)
 	}
 }
 
@@ -161,7 +157,7 @@ func TestResendVerification(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeStore{}
-	service, events := newService(store)
+	service := newService(store)
 
 	if err := service.ResendVerification(context.Background(), "bad", ""); !apperr.IsKind(err, apperr.KindValidation) {
 		t.Fatalf("expected validation error, got %v", err)
@@ -188,7 +184,7 @@ func TestResendVerification(t *testing.T) {
 	if !bytes.Equal(store.resentToken.Hash, tokenpkg.Hash(rawToken)) {
 		t.Fatal("resent token hash does not match the email link")
 	}
-	if len(events.events) != 1 || events.events[0].Action != "auth.verification_resent" {
-		t.Fatalf("events = %+v", events.events)
+	if len(store.events) != 1 || store.events[0].Action != "auth.verification_resent" {
+		t.Fatalf("events = %+v", store.events)
 	}
 }

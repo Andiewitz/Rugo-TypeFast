@@ -9,10 +9,16 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/identity"
 )
 
-func (s *Store) ResetPassword(ctx context.Context, tokenHash []byte, passwordHash string) (identity.User, error) {
+// ResetPassword resets the password and writes the audit row in the same
+// transaction, so a failed audit insert rolls the reset back (I1). The
+// caller stamps the audit event with the subject it learns here only after
+// success in older code; now the service passes the event without a subject
+// and this method fills it from the token owner before inserting.
+func (s *Store) ResetPassword(ctx context.Context, tokenHash []byte, passwordHash string, event audit.Event) (identity.User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return identity.User{}, err
@@ -66,6 +72,15 @@ func (s *Store) ResetPassword(ctx context.Context, tokenHash []byte, passwordHas
 		SET revoked_at = COALESCE(revoked_at, $2), revocation_reason = COALESCE(revocation_reason, 'password_reset')
 		WHERE user_id = $1
 	`, userID, now); err != nil {
+		return identity.User{}, err
+	}
+
+	// The audit subject is the account being reset, known only inside the tx.
+	if event.SubjectID == nil && event.ActorID == nil {
+		event.SubjectID = &userID
+		event.ActorID = &userID
+	}
+	if err := insertAudit(ctx, tx, event); err != nil {
 		return identity.User{}, err
 	}
 

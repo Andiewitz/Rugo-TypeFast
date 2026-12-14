@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/cognito"
 )
 
@@ -143,7 +144,7 @@ func TestCognitoSignInRefusesSuspendedAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.store.SetUserStatus(context.Background(), userID, "suspended"); err != nil {
+	if _, err := h.store.SetUserStatus(context.Background(), userID, "suspended", audit.Event{SubjectID: &userID, Action: "admin.user_status_changed", Metadata: map[string]any{"status": "suspended"}}); err != nil {
 		t.Fatal(err)
 	}
 

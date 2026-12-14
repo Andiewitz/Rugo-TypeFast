@@ -27,8 +27,9 @@ type Token struct {
 }
 
 type Store interface {
-	CreatePasswordReset(ctx context.Context, email string, token Token, message mailer.Message) (bool, error)
-	ResetPassword(ctx context.Context, tokenHash []byte, passwordHash string) (identity.User, error)
+	// Both methods write their audit row in the same transaction (I1).
+	CreatePasswordReset(ctx context.Context, email string, token Token, message mailer.Message, event audit.Event) (bool, error)
+	ResetPassword(ctx context.Context, tokenHash []byte, passwordHash string, event audit.Event) (identity.User, error)
 }
 
 // TokenRevoker marks a cut-off so access tokens issued before it stop working.
@@ -41,13 +42,12 @@ type TokenRevoker interface {
 type Service struct {
 	store        Store
 	publicAppURL string
-	audit        audit.Recorder
 	revoker      TokenRevoker
 	logger       *slog.Logger
 }
 
-func NewService(store Store, publicAppURL string, recorder audit.Recorder, revoker TokenRevoker, logger *slog.Logger) *Service {
-	return &Service{store: store, publicAppURL: publicAppURL, audit: recorder, revoker: revoker, logger: logger}
+func NewService(store Store, publicAppURL string, revoker TokenRevoker, logger *slog.Logger) *Service {
+	return &Service{store: store, publicAppURL: publicAppURL, revoker: revoker, logger: logger}
 }
 
 func (s *Service) ForgotPassword(ctx context.Context, email, ip string) error {
@@ -80,14 +80,9 @@ func (s *Service) ForgotPassword(ctx context.Context, email, ip string) error {
 		LinkPath: "/reset-password",
 	}
 
-	sent, err := s.store.CreatePasswordReset(ctx, normalized, record, message)
-	if err != nil {
-		return err
-	}
-	if sent {
-		_ = s.audit.Record(ctx, audit.Event{Action: "auth.password_reset_requested", IP: ip})
-	}
-	return nil
+	event := audit.Event{Action: "auth.password_reset_requested", IP: ip}
+	_, err = s.store.CreatePasswordReset(ctx, normalized, record, message, event)
+	return err
 }
 
 func (s *Service) ResetPassword(ctx context.Context, rawToken, password, ip string) error {
@@ -102,7 +97,9 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, password, ip stri
 		return fmt.Errorf("hash password: %w", err)
 	}
 
-	user, err := s.store.ResetPassword(ctx, token.Hash(rawToken), passwordHash)
+	// The store fills actor/subject from the token owner inside the tx.
+	event := audit.Event{Action: "auth.password_reset", IP: ip}
+	user, err := s.store.ResetPassword(ctx, token.Hash(rawToken), passwordHash, event)
 	if err != nil {
 		return err
 	}
@@ -117,11 +114,5 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, password, ip stri
 		s.revoker.MarkIssuedBefore(user.ID, marker)
 	}
 
-	_ = s.audit.Record(ctx, audit.Event{
-		ActorID:   &user.ID,
-		SubjectID: &user.ID,
-		Action:    "auth.password_reset",
-		IP:        ip,
-	})
 	return nil
 }

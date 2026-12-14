@@ -11,6 +11,7 @@ import (
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/audit"
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/token"
 )
 
@@ -174,13 +175,18 @@ func (s *Service) RevokeAll(ctx context.Context, userID uuid.UUID, reason string
 	return s.store.RevokeAllForUser(ctx, userID, reason)
 }
 
+// recordAudit is a volume path (refresh reuse): the family is already revoked,
+// so a failed audit write is logged at Warn with the request id, never
+// silently discarded. The counter lands in Stage 5.
 func (s *Service) recordAudit(ctx context.Context, userID *uuid.UUID, action, ip string) {
-	_ = s.audit.Record(ctx, audit.Event{
+	if err := s.audit.Record(ctx, audit.Event{
 		ActorID:   userID,
 		SubjectID: userID,
 		Action:    action,
 		IP:        truncate(ip, 128),
-	})
+	}); err != nil {
+		observability.LoggerFor(ctx, s.logger).Warn("failed to record audit event", "action", action, "error", err)
+	}
 }
 
 func parseRefreshToken(raw string) (uuid.UUID, string, bool) {

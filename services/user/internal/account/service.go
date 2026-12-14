@@ -13,20 +13,20 @@ import (
 
 type Store interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (identity.User, error)
-	UpdateDisplayName(ctx context.Context, id uuid.UUID, displayName string) (identity.User, error)
+	// The update and revoke methods write their audit row in the same tx (I1).
+	UpdateDisplayName(ctx context.Context, id uuid.UUID, displayName string, event audit.Event) (identity.User, error)
 	ListSessions(ctx context.Context, userID uuid.UUID) ([]session.Session, error)
-	RevokeUserSession(ctx context.Context, userID, sessionID uuid.UUID) error
+	RevokeUserSession(ctx context.Context, userID, sessionID uuid.UUID, event audit.Event) error
 	ListAuditEvents(ctx context.Context, userID uuid.UUID, limit int) ([]audit.Event, error)
 }
 
 type Service struct {
 	store  Store
-	audit  audit.Recorder
 	logger *slog.Logger
 }
 
-func NewService(store Store, recorder audit.Recorder, logger *slog.Logger) *Service {
-	return &Service{store: store, audit: recorder, logger: logger}
+func NewService(store Store, logger *slog.Logger) *Service {
+	return &Service{store: store, logger: logger}
 }
 
 func (s *Service) Profile(ctx context.Context, userID uuid.UUID) (identity.User, error) {
@@ -38,17 +38,13 @@ func (s *Service) UpdateProfile(ctx context.Context, userID uuid.UUID, displayNa
 	if err != nil {
 		return identity.User{}, err
 	}
-	user, err := s.store.UpdateDisplayName(ctx, userID, normalized)
-	if err != nil {
-		return identity.User{}, err
-	}
-	_ = s.audit.Record(ctx, audit.Event{
+	event := audit.Event{
 		ActorID:   &userID,
 		SubjectID: &userID,
 		Action:    "account.updated",
 		IP:        ip,
-	})
-	return user, nil
+	}
+	return s.store.UpdateDisplayName(ctx, userID, normalized, event)
 }
 
 func (s *Service) Sessions(ctx context.Context, userID uuid.UUID) ([]session.Session, error) {
@@ -56,17 +52,14 @@ func (s *Service) Sessions(ctx context.Context, userID uuid.UUID) ([]session.Ses
 }
 
 func (s *Service) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID, ip string) error {
-	if err := s.store.RevokeUserSession(ctx, userID, sessionID); err != nil {
-		return err
-	}
-	_ = s.audit.Record(ctx, audit.Event{
+	event := audit.Event{
 		ActorID:   &userID,
 		SubjectID: &userID,
 		Action:    "session.revoked",
 		IP:        ip,
 		Metadata:  map[string]any{"session_id": sessionID.String()},
-	})
-	return nil
+	}
+	return s.store.RevokeUserSession(ctx, userID, sessionID, event)
 }
 
 func (s *Service) Events(ctx context.Context, userID uuid.UUID, limit int) ([]audit.Event, error) {
