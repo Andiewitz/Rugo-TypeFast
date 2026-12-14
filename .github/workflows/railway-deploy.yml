@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# AUTO_MIGRATE must stay false on the production service (I9). The workflow
+# below runs migrations as a one-off step before the new version serves, and
+# a failing migration stops the deploy before any new replica gets traffic.
+# Rollback never undoes schema: restore from the latest backup instead
+# (see docs/contributor-guides/ci-cd.md, Backups and restore).
+
 # One production deploy at a time. A second push waits for the first to finish
 # instead of cancelling a half-uploaded build.
 concurrency:
@@ -53,6 +59,50 @@ jobs:
       # Pinned so a CLI release cannot change what a deploy does.
       - name: Install the Railway CLI
         run: npm install --global @railway/cli@5.78.0
+
+      # I8 + I9: take a pre-deploy dump outside Railway, then migrate, and
+      # only then release. BACKUP_DEST and its rclone credentials are
+      # repository secrets (see docs/contributor-guides/ci-cd.md). When they
+      # are not set the step fails loud and the deploy stops; that is the
+      # point. To skip the backup on purpose in an emergency, set the
+      # repository variable SKIP_PREDEPLOY_BACKUP=true: CI logs a warning
+      # and the migrate step still runs first.
+      - name: Back up before deploy
+        run: |
+          if [ "${{ vars.SKIP_PREDEPLOY_BACKUP }}" = "true" ]; then
+            echo "::warning::SKIP_PREDEPLOY_BACKUP=true: deploying with no pre-deploy backup. Restore drill and nightly job still cover data loss, but a bad migration now has no same-day dump."
+            exit 0
+          fi
+          if [ -z "${{ secrets.BACKUP_DEST }}" ]; then
+            echo "::error::BACKUP_DEST secret is not set. The deploy stops here so no version ships without a same-day dump. Set BACKUP_DEST and the RCLONE_CONFIG_RUGO_BACKUPS_* secrets, or set vars.SKIP_PREDEPLOY_BACKUP=true to deploy anyway. See docs/contributor-guides/ci-cd.md."
+            exit 1
+          fi
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client rclone
+          DATABASE_URL="$(railway variables --service Rugo-TypeFast --environment production --kv | sed -n 's/^DATABASE_URL=//p')"
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Could not read DATABASE_URL from the production service variables."
+            exit 1
+          fi
+          BACKUP_LABEL=pre-deploy bash scripts/backup.sh
+        env:
+          BACKUP_DEST: ${{ secrets.BACKUP_DEST }}
+          RCLONE_CONFIG_RUGO_BACKUPS_TYPE: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_TYPE }}
+          RCLONE_CONFIG_RUGO_BACKUPS_PROVIDER: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_PROVIDER }}
+          RCLONE_CONFIG_RUGO_BACKUPS_ACCESS_KEY_ID: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_RUGO_BACKUPS_SECRET_ACCESS_KEY: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_RUGO_BACKUPS_REGION: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_REGION }}
+          RCLONE_CONFIG_RUGO_BACKUPS_ENDPOINT: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_ENDPOINT }}
+
+      # Migrations first (I9). A non-zero exit aborts before `railway up`, so
+      # the previously deployed API keeps serving untouched.
+      - name: Run migrations
+        run: |
+          commit=$(git rev-parse --short HEAD)
+          railway run --service Rugo-TypeFast --environment production \
+            /app/migrate up
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
 
       - name: Deploy the API
         run: |

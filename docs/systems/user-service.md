@@ -431,6 +431,14 @@ go -C services/user run ./cmd/admin grant-role <user-id> admin
 go -C services/user run ./cmd/admin set-status <user-id> suspended
 ```
 
+## Backups
+
+The database is dumped in PostgreSQL custom format by `scripts/backup.sh`. Each run writes a `rugo-<label>-<stamp>.dump` file plus a SHA-256 check file, uploads both outside the host with `rclone`, re-reads the uploaded check file to confirm it matches, and deletes dumps older than `BACKUP_RETENTION_DAYS` (default 14). The job fails loud: an empty dump, a failed check file, a failed upload or a failed prune all exit non-zero.
+
+Two callers use the script. The nightly `backup.yml` workflow dumps, then proves the dump by restoring the newest one into a throwaway database, comparing `users` and `audit_events` row counts with the source, and signing in against an API booted on the restored data. The Railway deploy workflow takes a `pre-deploy` dump before it runs migrations, and stops if that fails. A dump that has never been restored is not a backup, so the restore is part of the nightly job, not a separate chore.
+
+Production runs with `AUTO_MIGRATE=false`. Migrations run as a one-off step (`/app/migrate up`) before the new version serves, never inside every replica at startup. On Kubernetes later the same step becomes a Job. Image rollback never undoes schema; to undo a bad migration, restore the matching dump and redeploy the previous image. See [Backups and restore](../contributor-guides/ci-cd.md#backups-and-restore) for the commands, the secrets and the restore runbook.
+
 ## Related
 
 - [Design plan](../plans/2026-10-27-user-service.md)

@@ -1,0 +1,172 @@
+name: Backup
+
+# Nightly database backup with a restore drill in the same run. The drill is
+# the point: a dump that has never been restored is not a backup (I8). This
+# workflow needs BACKUP_DEST (an rclone destination, for example
+# r2:my-backups/rugo) and the rclone credentials for that remote set as
+# repository secrets. Without them the backup step fails loudly; it does not
+# skip. See docs/contributor-guides/ci-cd.md, Backups and restore.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup-and-restore:
+    name: Backup and restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: rugo
+          POSTGRES_PASSWORD: rugo_dev_password
+          POSTGRES_DB: rugo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rugo -d rugo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Source for the dump. The drill restores into this same server under a
+      # second database name, then boots the API on the restored data.
+      DATABASE_URL: postgres://rugo:rugo_dev_password@localhost:5432/rugo?sslmode=disable
+      RESTORE_DATABASE_URL: postgres://rugo:rugo_dev_password@localhost:5432/rugo_restore?sslmode=disable
+      BACKUP_DEST: ${{ secrets.BACKUP_DEST }}
+      RCLONE_CONFIG_RUGO_BACKUPS_TYPE: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_TYPE }}
+      RCLONE_CONFIG_RUGO_BACKUPS_PROVIDER: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_PROVIDER }}
+      RCLONE_CONFIG_RUGO_BACKUPS_ACCESS_KEY_ID: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_RUGO_BACKUPS_SECRET_ACCESS_KEY: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_RUGO_BACKUPS_REGION: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_REGION }}
+      RCLONE_CONFIG_RUGO_BACKUPS_ENDPOINT: ${{ secrets.RCLONE_CONFIG_RUGO_BACKUPS_ENDPOINT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client rclone
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache-dependency-path: services/user/go.sum
+
+      - name: Migrate the source database
+        run: go -C services/user run ./cmd/migrate up
+
+      # The drill needs a known user. It is created through the same password
+      # code the API uses, so the sign-in smoke at the end is a real check.
+      - name: Seed one user and one audit row
+        run: |
+          mkdir -p .drill/cmd/hash
+          cat > .drill/cmd/hash/main.go <<'GO'
+          package main
+          
+          import (
+          	"fmt"
+          	"os"
+          
+          	"typefast/services/user/internal/identity"
+          )
+          
+          func main() {
+          	h, err := identity.HashPassword(os.Args[1])
+          	if err != nil {
+          		panic(err)
+          	}
+          	fmt.Print(h)
+          }
+          GO
+          cp -r .drill/cmd/hash services/user/cmd/drill-hash
+          hash="$(go -C services/user run ./cmd/drill-hash "$DRILL_PASSWORD")"
+          rm -rf services/user/cmd/drill-hash .drill
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<SQL
+          insert into users (id, email, password_hash, status, email_verified_at, created_at, updated_at)
+          values ('11111111-1111-1111-1111-111111111111', 'drill@rugo.local', '${hash}', 'active', now(), now(), now())
+          on conflict (id) do update set password_hash = excluded.password_hash, status = 'active';
+          insert into audit_events (id, actor_id, subject_id, action, ip, metadata, created_at)
+          values (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111', 'user.registered', '127.0.0.1', '{}'::jsonb, now());
+          SQL
+        env:
+          DRILL_PASSWORD: drill-password-for-restore-only
+
+      - name: Record source row counts
+        run: |
+          users="$(psql "$DATABASE_URL" -Atc 'select count(*) from users')"
+          audit="$(psql "$DATABASE_URL" -Atc 'select count(*) from audit_events')"
+          echo "source_users=${users}" >> "$GITHUB_ENV"
+          echo "source_audit=${audit}" >> "$GITHUB_ENV"
+          echo "source: users=${users} audit_events=${audit}"
+
+      - name: Run the backup script
+        run: bash scripts/backup.sh
+
+      - name: Download the newest dump and check it
+        run: |
+          mkdir -p restored
+          rclone lsf "$BACKUP_DEST" 'rugo-nightly-*.dump' --format 't' | sort | tail -n 1 > restored/name.txt
+          name="$(cat restored/name.txt)"
+          test -n "$name"
+          rclone copyto "$BACKUP_DEST/$name" "restored/$name"
+          rclone copyto "$BACKUP_DEST/$name.sha256" "restored/$name.sha256"
+          (cd restored && sha256sum -c "$name.sha256")
+          echo "dump_name=${name}" >> "$GITHUB_ENV"
+
+      # The restored database starts empty. pg_restore fills it; the source
+      # database is never touched here, so a bad restore cannot hurt it.
+      - name: Restore into a throwaway database
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'drop database if exists rugo_restore'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'create database rugo_restore'
+          pg_restore --dbname="$RESTORE_DATABASE_URL" --no-owner --no-privileges --clean --if-exists "restored/$dump_name"
+
+      - name: Compare row counts with the source
+        run: |
+          users="$(psql "$RESTORE_DATABASE_URL" -Atc 'select count(*) from users')"
+          audit="$(psql "$RESTORE_DATABASE_URL" -Atc 'select count(*) from audit_events')"
+          echo "restored: users=${users} audit_events=${audit}"
+          test "$users" = "$source_users"
+          test "$audit" = "$source_audit"
+
+      - name: Boot the API on the restored database and sign in
+        run: |
+          go -C services/user build -o "$RUNNER_TEMP/rugo-api" ./cmd/api
+          (
+            APP_ENV=development \
+            DATABASE_URL="$RESTORE_DATABASE_URL" \
+            JWT_PRIVATE_KEY="$(go -C services/user run ./cmd/keygen -out "$RUNNER_TEMP/jwt.key" -force >/dev/null 2>&1; cat "$RUNNER_TEMP/jwt.key")" \
+            JWT_ISSUER=rugo-user \
+            JWT_AUDIENCE=rugo-api \
+            JWT_KEY_ID=drill \
+            COOKIE_SECURE=false \
+            MAILER=log \
+            METRICS_ADDR=off \
+            OUTBOX_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)" \
+            PORT=13001 \
+            "$RUNNER_TEMP/rugo-api" > "$RUNNER_TEMP/api.log" 2>&1 &
+            echo $! > "$RUNNER_TEMP/api.pid"
+          )
+          trap 'kill "$(cat "$RUNNER_TEMP/api.pid")" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:13001/healthz >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:13001/healthz
+          status="$(curl -s -o "$RUNNER_TEMP/login.json" -w '%{http_code}' -X POST http://127.0.0.1:13001/v1/auth/login -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -d '{"email":"drill@rugo.local","password":"drill-password-for-restore-only"}')"
+          echo "login status: $status"
+          test "$status" = "200"
+          grep -q access_token "$RUNNER_TEMP/login.json"
+          echo "restore drill passed: row counts match and sign-in works"
