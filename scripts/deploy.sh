@@ -24,7 +24,7 @@ echo "deploying ${IMAGE_TAG}"
 if [ -z "${SKIP_BACKUP:-}" ]; then
   mkdir -p "$BACKUP_DIR"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  dump="${BACKUP_DIR}/kit-${stamp}.sql"
+  dump="${BACKUP_DIR}/rugo-${stamp}.sql"
   echo "backing up the database to ${dump}"
   # shellcheck disable=SC2016
   compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dump"

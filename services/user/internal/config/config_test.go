@@ -61,7 +61,7 @@ func TestLoadDevelopmentDefaults(t *testing.T) {
 	if cfg.RevocationBus != "none" {
 		t.Fatalf("revocation bus = %q, want none", cfg.RevocationBus)
 	}
-	if cfg.RevocationChannel != "kit:revocations" {
+	if cfg.RevocationChannel != "rugo:revocations" {
 		t.Fatalf("revocation channel = %q", cfg.RevocationChannel)
 	}
 	if cfg.TrustProxy {

@@ -31,7 +31,7 @@ func run(args []string) error {
 
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		databaseURL = "postgres://kit:kit_dev_password@localhost:5432/kit?sslmode=disable"
+		databaseURL = "postgres://rugo:rugo_dev_password@localhost:5432/rugo?sslmode=disable"
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

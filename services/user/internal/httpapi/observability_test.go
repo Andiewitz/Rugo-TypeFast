@@ -101,11 +101,11 @@ func TestMetricsListenerExposesPrometheus(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected 200 for /metrics, got %d", recorder.Code)
 	}
-	if !strings.Contains(recorder.Body.String(), "kit_user_panics_total") {
-		t.Fatalf("missing kit_user metric family in /metrics output")
+	if !strings.Contains(recorder.Body.String(), "rugo_user_panics_total") {
+		t.Fatalf("missing rugo_user metric family in /metrics output")
 	}
-	if !strings.Contains(recorder.Body.String(), "kit_user_build_info") {
-		t.Fatalf("missing kit_user_build_info in /metrics output")
+	if !strings.Contains(recorder.Body.String(), "rugo_user_build_info") {
+		t.Fatalf("missing rugo_user_build_info in /metrics output")
 	}
 }
 

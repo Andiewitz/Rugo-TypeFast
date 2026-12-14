@@ -41,8 +41,8 @@ Health checks: http://localhost:3001/healthz and http://localhost:3001/readyz. E
 
 | Path | Contents |
 | --- | --- |
-| `client/app` | React course app (`@kit/app`) |
-| `client/web` | Astro site (`@kit/web`) |
+| `client/app` | React course app (`@rugo/app`) |
+| `client/web` | Astro site (`@rugo/web`) |
 | `services/user` | Go service: accounts, sessions, roles, audit, email |
 | `tests` | Course, integration, load, failure, and security tests |
 | `docs` | Everything else you are reading |
@@ -96,4 +96,4 @@ The app shows it under **Settings → Build Version**. Bump it in the same commi
 npm version minor --no-git-tag-version
 ```
 
-Workspace packages like `@kit/app` keep their own private versions; they are not the product version.
+Workspace packages like `@rugo/app` keep their own private versions; they are not the product version.

@@ -220,7 +220,7 @@ func TestLoginCountsAuditWriteFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), "kit_user_audit_write_failed_total 1") {
+	if !strings.Contains(string(body), "rugo_user_audit_write_failed_total 1") {
 		t.Fatalf("audit counter missing or not 1:\n%s", body)
 	}
 }

@@ -76,12 +76,12 @@ func Load() (Config, error) {
 		AppOrigin:     strings.TrimRight(getenv("APP_ORIGIN", "http://localhost:5173"), "/"),
 		PublicAppURL:  strings.TrimRight(getenv("PUBLIC_APP_URL", "http://localhost:5173"), "/"),
 		JWTKeyID:      getenv("JWT_KEY_ID", "dev-1"),
-		JWTIssuer:     getenv("JWT_ISSUER", "kit-user"),
-		JWTAudience:   getenv("JWT_AUDIENCE", "kit-api"),
+		JWTIssuer:     getenv("JWT_ISSUER", "rugo-user"),
+		JWTAudience:   getenv("JWT_AUDIENCE", "rugo-api"),
 		CookieDomain:  strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")),
 		Mailer:        getenv("MAILER", "log"),
 		SMTPAddr:      getenv("SMTP_ADDR", "localhost:1025"),
-		MailFrom:      getenv("MAIL_FROM", "no-reply@kit.local"),
+		MailFrom:      getenv("MAIL_FROM", "no-reply@rugo.local"),
 		InternalToken: strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN")),
 
 		CognitoRegion:     strings.TrimSpace(os.Getenv("COGNITO_REGION")),
@@ -127,7 +127,7 @@ func Load() (Config, error) {
 		if env == "production" {
 			return Config{}, errors.New("DATABASE_URL is required")
 		}
-		cfg.DatabaseURL = "postgres://kit:kit_dev_password@localhost:5432/kit?sslmode=disable"
+		cfg.DatabaseURL = "postgres://rugo:rugo_dev_password@localhost:5432/rugo?sslmode=disable"
 	}
 
 	accessTTL, err := durationEnv("ACCESS_TOKEN_TTL", 15*time.Minute)
@@ -175,7 +175,7 @@ func Load() (Config, error) {
 	// so "none" is a complete configuration for a single instance.
 	cfg.RevocationBus = strings.ToLower(strings.TrimSpace(getenv("REVOCATION_BUS", "none")))
 	cfg.RedisURL = strings.TrimSpace(os.Getenv("REDIS_URL"))
-	cfg.RevocationChannel = getenv("REVOCATION_CHANNEL", "kit:revocations")
+	cfg.RevocationChannel = getenv("REVOCATION_CHANNEL", "rugo:revocations")
 	switch cfg.RevocationBus {
 	case "none":
 	case "redis":

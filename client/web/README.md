@@ -1,4 +1,4 @@
-# @kit/web
+# @rugo/web
 
 Astro site for Rugo.
 

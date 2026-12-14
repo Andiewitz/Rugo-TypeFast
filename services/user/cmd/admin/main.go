@@ -34,7 +34,7 @@ func run(args []string) error {
 
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		databaseURL = "postgres://kit:kit_dev_password@localhost:5432/kit?sslmode=disable"
+		databaseURL = "postgres://rugo:rugo_dev_password@localhost:5432/rugo?sslmode=disable"
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -220,7 +220,7 @@ func busPublisher(logger *slog.Logger) (revocation.Publisher, func(), error) {
 	}
 	channel := strings.TrimSpace(os.Getenv("REVOCATION_CHANNEL"))
 	if channel == "" {
-		channel = "kit:revocations"
+		channel = "rugo:revocations"
 	}
 
 	client, err := bus.NewRedis(url, channel, logger)

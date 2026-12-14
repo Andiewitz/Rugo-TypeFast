@@ -26,7 +26,7 @@ type prometheusMetrics struct {
 func NewPrometheus() Metrics {
 	httpRequestsTotal := prometheus.NewCounterVec(
 		prometheus.CounterOpts{
-			Namespace: "kit",
+			Namespace: "rugo",
 			Subsystem: "user",
 			Name:      "http_requests_total",
 			Help:      "Total number of user service HTTP requests.",
@@ -35,7 +35,7 @@ func NewPrometheus() Metrics {
 	)
 	httpRequestDuration := prometheus.NewHistogramVec(
 		prometheus.HistogramOpts{
-			Namespace: "kit",
+			Namespace: "rugo",
 			Subsystem: "user",
 			Name:      "http_request_duration_seconds",
 			Help:      "User service HTTP request latency.",
@@ -45,7 +45,7 @@ func NewPrometheus() Metrics {
 	)
 	panicsTotal := prometheus.NewCounter(
 		prometheus.CounterOpts{
-			Namespace: "kit",
+			Namespace: "rugo",
 			Subsystem: "user",
 			Name:      "panics_total",
 			Help:      "Total number of recovered panics in the user service.",
@@ -54,7 +54,7 @@ func NewPrometheus() Metrics {
 
 	revocationEvents := prometheus.NewCounterVec(
 		prometheus.CounterOpts{
-			Namespace: "kit",
+			Namespace: "rugo",
 			Subsystem: "user",
 			Name:      "revocation_events_total",
 			Help:      "Revocation bus events handled, by outcome.",
@@ -65,23 +65,23 @@ func NewPrometheus() Metrics {
 	// external checker can alert on (Stage 7). Each is registered, so it is
 	// present at zero before anything fails.
 	auditWriteFailedTotal := prometheus.NewCounter(prometheus.CounterOpts{
-		Namespace: "kit", Subsystem: "user", Name: "audit_write_failed_total",
+		Namespace: "rugo", Subsystem: "user", Name: "audit_write_failed_total",
 		Help: "Best-effort audit writes that failed; the request still succeeded.",
 	})
 	outboxDeadTotal := prometheus.NewCounter(prometheus.CounterOpts{
-		Namespace: "kit", Subsystem: "user", Name: "outbox_dead_total",
+		Namespace: "rugo", Subsystem: "user", Name: "outbox_dead_total",
 		Help: "Outbox messages retired as dead (poison rows, bad tokens, exhausted retries).",
 	})
 	emailDeliveryFailedTotal := prometheus.NewCounter(prometheus.CounterOpts{
-		Namespace: "kit", Subsystem: "user", Name: "email_delivery_failed_total",
+		Namespace: "rugo", Subsystem: "user", Name: "email_delivery_failed_total",
 		Help: "Email sends that failed and will be retried.",
 	})
 	revocationRefreshFailed := prometheus.NewCounter(prometheus.CounterOpts{
-		Namespace: "kit", Subsystem: "user", Name: "revocation_refresh_failed_total",
+		Namespace: "rugo", Subsystem: "user", Name: "revocation_refresh_failed_total",
 		Help: "Revocation snapshot refreshes that failed; the previous snapshot is kept.",
 	})
 	retentionDeletedTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
-		Namespace: "kit", Subsystem: "user", Name: "retention_deleted_total",
+		Namespace: "rugo", Subsystem: "user", Name: "retention_deleted_total",
 		Help: "Rows deleted by the retention sweeper, by table.",
 	}, []string{"table"})
 	for _, table := range []string{"one_time_tokens", "sessions", "outbox_events", "audit_events"} {
@@ -90,7 +90,7 @@ func NewPrometheus() Metrics {
 
 	buildInfo := prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
-			Namespace: "kit",
+			Namespace: "rugo",
 			Subsystem: "user",
 			Name:      "build_info",
 			Help:      "Build information for the running user service binary.",

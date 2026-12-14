@@ -10,7 +10,7 @@ alerting:
 rule_files: []
 
 scrape_configs:
-  - job_name: kit-user
+  - job_name: rugo-user
     metrics_path: /metrics
     static_configs:
       - targets:

@@ -56,14 +56,13 @@ Integration tests build their own throwaway database ending in `_test` and empty
 
 ## Names in this repository
 
-You will see four names that all mean this project. This is what each one is:
+You will see three names that all mean this project. This is what each one is:
 
-- **Rugo** — the product, and what users see.
+- **Rugo** — the product, and what users see. The internal prefix is `rugo` too: database user and name, npm packages (`@rugo/app`, `@rugo/web`), the refresh cookie (`rugo_refresh`), the token issuer and audience (`rugo-user`, `rugo-api`), the mail sender (`no-reply@rugo.local`), the revocation channel (`rugo:revocations`), and the metrics namespace (`rugo_user_*`).
 - **`Rugo-TypeFast`** — the repository name on GitHub.
-- **`type-fast`** — internal infrastructure label: the Compose project, the Docker image, and the npm package.
-- **`kit`** — older internal prefix, still on the database name, the refresh cookie, the JWT issuer, and the Prometheus namespace (`kit_user_*`).
+- **`type-fast`** — internal infrastructure label: the Compose project, the Docker image, and the root npm package.
 
-Renaming the last two would touch running systems — database, cookies, token checks, dashboards — so they stay until there is a reason to migrate deliberately.
+The old `kit` prefix is gone from code, config and docs. Two places still say `kit` on purpose, so live data is not lost: the Docker volume keys are pinned to the old physical volume names (`type-fast_kit-postgres` and friends, see `compose.yaml`), and a short story in the course text mentions a kitten. Everything else that used `kit` is now `rugo`, including names a running system sees: the cookie, the token issuer and audience, the metrics names, and the default database user and password for local runs. Users must sign in again once after a deploy that picks this up, because the old cookie name and the old token issuer no longer match. Dashboards and alerts must use the new `rugo_user_*` metric names.
 
 ## Documentation
 
