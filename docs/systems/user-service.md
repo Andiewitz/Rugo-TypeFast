@@ -300,7 +300,9 @@ A message with an unknown topic or unreadable payload is retired immediately, an
 
 Links put the token in the URL fragment (`/verify-email#token=…`), so it never appears in a request line, access log, or `Referer` header. The client reads `location.hash` and posts the token.
 
-Bodies contain those tokens, so the hop matters: `SMTP_TLS=starttls` refuses a relay that cannot upgrade, `opportunistic` upgrades when offered, `none` sends in clear text. Development defaults to `none` because local Mailpit has no certificate; a clear-text relay must never carry these links.
+Bodies contain those tokens, so the hop matters: `SMTP_TLS=starttls` refuses a relay that cannot upgrade, `opportunistic` upgrades when offered, `none` sends in clear text. Development defaults to `none` because local Mailpit has no certificate; a clear-text relay must never carry these links. With `SMTP_USERNAME` and `SMTP_PASSWORD` both set (a partial pair refuses startup), the mailer signs in with AUTH PLAIN after any upgrade and before MAIL FROM. A password with `SMTP_TLS=none` refuses startup unless the relay is on localhost.
+
+One-time tokens are locked before they are stored: the outbox payload carries `enc:v1:` ciphertext, never the raw token. The worker unlocks with `OUTBOX_ENCRYPTION_KEY` (base64, 32 bytes; required in production, ephemeral with a warning in development) and builds the link at send time. A legacy plain row from before encryption is sent once unchanged; a row locked with another key is retired unsent, never retried.
 
 ## Housekeeping
 

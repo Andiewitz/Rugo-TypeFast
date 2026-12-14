@@ -11,13 +11,25 @@ import (
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/identity"
+	"typefast/services/user/internal/outbox"
 )
 
 type Store struct {
 	pool *pgxpool.Pool
+	// cipher locks one-time tokens before they reach the outbox payload.
+	// It may be nil only when every enqueue path is unused, as in a store
+	// opened for read-only queries; enqueueEmail fails then, never plain.
+	cipher *outbox.TokenCipher
 }
 
 func New(ctx context.Context, databaseURL string) (*Store, error) {
+	return NewWithCipher(ctx, databaseURL, nil)
+}
+
+// NewWithCipher opens the store and locks every outbox token it writes with
+// cipher. The API passes the configured key; a nil cipher makes enqueue fail
+// rather than store a plain token.
+func NewWithCipher(ctx context.Context, databaseURL string, cipherKey *outbox.TokenCipher) (*Store, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, err
@@ -31,7 +43,7 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{pool: pool}, nil
+	return &Store{pool: pool, cipher: cipherKey}, nil
 }
 
 func (s *Store) Ping(ctx context.Context) error {

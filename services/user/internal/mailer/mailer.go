@@ -58,9 +58,11 @@ func (l *Log) Send(_ context.Context, message Message) error {
 }
 
 type SMTP struct {
-	Addr    string
-	From    string
-	TLSMode string
+	Addr     string
+	From     string
+	TLSMode  string
+	Username string
+	Password string
 }
 
 func normalizeTLSMode(value string) (string, error) {
@@ -117,6 +119,17 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 			}
 		} else if mode == TLSRequired {
 			return fmt.Errorf("smtp server %s does not offer STARTTLS", host)
+		}
+	}
+
+	// Sign in only after the secure upgrade, so the password never crosses
+	// in clear text except where config already refused that (local dev).
+	if s.Username != "" || s.Password != "" {
+		if s.Username == "" || s.Password == "" {
+			return fmt.Errorf("smtp username and password must be set together")
+		}
+		if err := client.Auth(smtp.PlainAuth("", s.Username, s.Password, host)); err != nil {
+			return fmt.Errorf("smtp auth: %w", err)
 		}
 	}
 

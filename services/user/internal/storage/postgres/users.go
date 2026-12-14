@@ -58,7 +58,7 @@ func (s *Store) CreateRegistration(ctx context.Context, user identity.User, veri
 		return err
 	}
 
-	if err := enqueueEmail(ctx, tx, message, now); err != nil {
+	if err := s.enqueue(ctx, tx, message, now); err != nil {
 		return err
 	}
 
@@ -105,7 +105,7 @@ func (s *Store) ResendVerification(ctx context.Context, email string, verificati
 		return false, err
 	}
 
-	if err := enqueueEmail(ctx, tx, message, now); err != nil {
+	if err := s.enqueue(ctx, tx, message, now); err != nil {
 		return false, err
 	}
 
@@ -331,7 +331,7 @@ func (s *Store) CreatePasswordReset(ctx context.Context, email string, reset rec
 		return false, err
 	}
 
-	if err := enqueueEmail(ctx, tx, message, now); err != nil {
+	if err := s.enqueue(ctx, tx, message, now); err != nil {
 		return false, err
 	}
 
@@ -343,6 +343,32 @@ func (s *Store) CreatePasswordReset(ctx context.Context, email string, reset rec
 }
 
 func enqueueEmail(ctx context.Context, tx pgx.Tx, message mailer.Message, now time.Time) error {
+	return enqueueEmailWith(ctx, tx, message, now, nil)
+}
+
+// enqueue is the Store form of enqueueEmailWith. It always uses the
+// configured cipher, so a token is locked before it reaches the payload.
+// A nil cipher makes a token-bearing message fail rather than store plain.
+func (s *Store) enqueue(ctx context.Context, tx pgx.Tx, message mailer.Message, now time.Time) error {
+	return enqueueEmailWith(ctx, tx, message, now, s.cipher)
+}
+
+// enqueueEmailWith is the lock boundary: if the message carries a one-time
+// token, the stored payload gets the locked form. Callers in the public API
+// go through Store.enqueue, which always has a cipher. This free function
+// exists for the few paths that build a tx by hand; it fails on a token
+// rather than store it plain.
+func enqueueEmailWith(ctx context.Context, tx pgx.Tx, message mailer.Message, now time.Time, cipher *outbox.TokenCipher) error {
+	if message.Token != "" {
+		if cipher == nil {
+			return errors.New("outbox token cipher is not configured; refusing to store a plain token")
+		}
+		locked, err := cipher.Encrypt(message.Token)
+		if err != nil {
+			return err
+		}
+		message.Token = locked
+	}
 	payload, err := json.Marshal(message)
 	if err != nil {
 		return err

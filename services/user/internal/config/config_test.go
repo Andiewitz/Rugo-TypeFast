@@ -15,7 +15,7 @@ var envKeys = []string{
 	"APP_ENV", "PORT", "DATABASE_URL", "APP_ORIGIN", "PUBLIC_APP_URL",
 	"JWT_PRIVATE_KEY", "JWT_KEY_ID", "JWT_ISSUER", "JWT_AUDIENCE",
 	"ACCESS_TOKEN_TTL", "REFRESH_TOKEN_TTL", "COOKIE_SECURE", "COOKIE_DOMAIN",
-	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "INTERNAL_SERVICE_TOKEN",
+	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
 	"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID",
 	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
@@ -199,6 +199,85 @@ func TestLoadRejectsDevelopmentInternalTokenInProduction(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsPartialSMTPCredentials(t *testing.T) {
+	for _, test := range []struct{ name, user, pass string }{
+		{name: "username only", user: "u"},
+		{name: "password only", pass: "p"},
+	} {
+		clearEnv(t)
+		t.Setenv("SMTP_USERNAME", test.user)
+		t.Setenv("SMTP_PASSWORD", test.pass)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("%s: expected rejection", test.name)
+		}
+	}
+}
+
+func TestLoadRejectsCleartextSMTPPassword(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("SMTP_ADDR", "smtp.example.com:587")
+	t.Setenv("SMTP_TLS", "none")
+	t.Setenv("SMTP_USERNAME", "relay")
+	t.Setenv("SMTP_PASSWORD", "secret")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected rejection of a password sent with SMTP_TLS=none to a remote host")
+	}
+	clearEnv(t)
+	t.Setenv("SMTP_ADDR", "127.0.0.1:1025")
+	t.Setenv("SMTP_TLS", "none")
+	t.Setenv("SMTP_USERNAME", "relay")
+	t.Setenv("SMTP_PASSWORD", "secret")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("localhost relay should load: %v", err)
+	}
+	if cfg.SMTPUsername != "relay" {
+		t.Fatalf("username = %q", cfg.SMTPUsername)
+	}
+}
+
+func TestLoadOutboxKeyRules(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("DATABASE_URL", "postgres://example")
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JWT_PRIVATE_KEY", base64.StdEncoding.EncodeToString(privateKey.Seed()))
+	if _, err := config.Load(); err == nil {
+		t.Fatal("production without OUTBOX_ENCRYPTION_KEY must fail")
+	}
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i + 7)
+	}
+	t.Setenv("OUTBOX_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OutboxKeyIsRandom {
+		t.Fatal("configured key should not be marked random")
+	}
+	if len(cfg.OutboxEncryptionKey) != 32 {
+		t.Fatalf("key length = %d", len(cfg.OutboxEncryptionKey))
+	}
+	clearEnv(t)
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.OutboxKeyIsRandom || len(cfg.OutboxEncryptionKey) != 32 {
+		t.Fatalf("dev key: random=%v len=%d", cfg.OutboxKeyIsRandom, len(cfg.OutboxEncryptionKey))
+	}
+	clearEnv(t)
+	t.Setenv("OUTBOX_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 16)))
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected a short outbox key to be rejected")
+	}
+}
+
 func TestLoadDefaultsSMTPToNoneOutsideProduction(t *testing.T) {
 	clearEnv(t)
 
@@ -303,6 +382,7 @@ func TestLoadPrivateKey(t *testing.T) {
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("DATABASE_URL", "postgres://example")
 	t.Setenv("JWT_PRIVATE_KEY", base64.StdEncoding.EncodeToString(privateKey.Seed()))
+	t.Setenv("OUTBOX_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 
 	cfg, err := config.Load()
 	if err != nil {
