@@ -52,6 +52,11 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache-dependency-path: services/user/go.sum
+
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -116,13 +121,32 @@ jobs:
 
       # Migrations first (I9). A non-zero exit aborts before `railway up`, so
       # the previously deployed API keeps serving untouched.
+      #
+      # `railway run` executes the command on this runner with the service
+      # variables, not inside the deployed container, so /app/migrate does
+      # not exist there. Build the migrate tool here and run it against the
+      # same public address the backup step used: the Postgres variables
+      # plus the live TCP proxy. The service value points at
+      # postgres.railway.internal, which only Railway services can reach.
       - name: Run migrations
         run: |
-          commit=$(git rev-parse --short HEAD)
-          railway run --service Rugo-TypeFast --environment production \
-            /app/migrate up
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          pgvars="$(railway variables --service Postgres --environment production --json)"
+          pg_user="$(printf '%s' "$pgvars" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("PGUSER") or d.get("POSTGRES_USER") or "")')"
+          pg_pass="$(printf '%s' "$pgvars" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("PGPASSWORD") or d.get("POSTGRES_PASSWORD") or "")')"
+          pg_db="$(printf '%s' "$pgvars" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("PGDATABASE") or d.get("POSTGRES_DB") or "")')"
+          proxy="$(railway tcp-proxy list --service Postgres --environment production --json)"
+          proxy_ep="$(printf '%s' "$proxy" | python3 -c 'import json,sys; d=json.load(sys.stdin); ps=d.get("proxies") or []; print(ps[0]["endpoint"] if ps else "")')"
+          if [ -z "$pg_user" ] || [ -z "$pg_pass" ] || [ -z "$pg_db" ] || [ -z "$proxy_ep" ]; then
+            echo "::error::Could not build the public database address. Need Postgres PGUSER/PGPASSWORD/PGDATABASE and one active TCP proxy (railway tcp-proxy list --service Postgres)."
+            exit 1
+          fi
+          proxy_host="${proxy_ep%:*}"
+          proxy_port="${proxy_ep##*:}"
+          export DATABASE_URL="postgres://${pg_user}:${pg_pass}@${proxy_host}:${proxy_port}/${pg_db}?sslmode=require"
+          echo "migration source: ${proxy_host}:${proxy_port}/${pg_db} (Postgres public proxy)"
+          go run ./services/user/cmd/migrate up
 
       - name: Deploy the API
         run: |
