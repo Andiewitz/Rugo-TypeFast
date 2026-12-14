@@ -5,11 +5,14 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/retention"
 )
 
@@ -279,4 +282,50 @@ func TestRunDoesNotSweepAfterCancel(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run did not return for an already-cancelled context")
 	}
+}
+
+// The retention counter counts deletions only. A failed table sweep adds
+// nothing for that table; its Warn stays the signal (the failure surfaces as
+// the sweep error, and partial deletions from other tables still count).
+func TestSweepFailedTableCountsNoDeletions(t *testing.T) {
+	t.Parallel()
+	metrics := observability.NewPrometheus()
+	store := &fakeStore{
+		tokenErr:     errors.New("lock timeout"),
+		sessions:     4,
+		outboxEvents: 6,
+		auditErr:     errors.New("audit table locked"),
+		auditEvents:  2,
+	}
+	sweeper := &retention.Sweeper{Store: store, Logger: discardLogger(), AuditRetention: time.Hour, Metrics: metrics}
+	if _, err := sweeper.Sweep(context.Background()); err == nil {
+		t.Fatal("expected the failures to surface")
+	}
+	body := scrape(t, metrics)
+	for _, want := range []string{
+		"kit_user_retention_deleted_total{table=\"one_time_tokens\"} 0",
+		"kit_user_retention_deleted_total{table=\"sessions\"} 4",
+		"kit_user_retention_deleted_total{table=\"outbox_events\"} 6",
+		"kit_user_retention_deleted_total{table=\"audit_events\"} 0",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func scrape(t *testing.T, metrics observability.Metrics) string {
+	t.Helper()
+	server := httptest.NewServer(metrics.Handler())
+	defer server.Close()
+	response, err := http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
 }

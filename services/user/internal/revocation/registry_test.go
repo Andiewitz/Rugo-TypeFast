@@ -3,6 +3,10 @@ package revocation_test
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/revocation"
 )
 
@@ -296,4 +301,43 @@ func (s *fakeSource) setErr(err error) {
 
 func (s *fakeSource) calls() int64 {
 	return s.count.Load()
+}
+
+// A failed refresh keeps the snapshot, surfaces the error, and counts one
+// failed refresh (I7). A later success adds nothing.
+func TestRefreshCountsFailure(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	banAt := time.Now().UTC()
+	source := &fakeSource{entries: []revocation.Entry{{UserID: userID, Before: banAt, Suspended: true}}}
+	registry := revocation.NewRegistry(source, nil)
+	metrics := observability.NewPrometheus()
+	registry.SetMetrics(metrics)
+	if err := registry.Refresh(ctx); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	source.setErr(errors.New("database unavailable"))
+	if err := registry.Refresh(ctx); err == nil {
+		t.Fatal("expected the refresh error to surface")
+	}
+	body := scrape(t, metrics)
+	if !strings.Contains(body, "kit_user_revocation_refresh_failed_total 1") {
+		t.Fatalf("refresh failure counter not 1:\n%s", body)
+	}
+}
+
+func scrape(t *testing.T, metrics observability.Metrics) string {
+	t.Helper()
+	server := httptest.NewServer(metrics.Handler())
+	defer server.Close()
+	response, err := http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
 }

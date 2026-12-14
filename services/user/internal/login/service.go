@@ -30,10 +30,19 @@ type Service struct {
 	sessions SessionIssuer
 	audit    audit.Recorder
 	logger   *slog.Logger
+	metrics  observability.Metrics
 }
 
 func NewService(store Store, sessions SessionIssuer, recorder audit.Recorder, logger *slog.Logger) *Service {
-	return &Service{store: store, sessions: sessions, audit: recorder, logger: logger}
+	return &Service{store: store, sessions: sessions, audit: recorder, logger: logger, metrics: observability.NewNoopMetrics()}
+}
+
+// SetMetrics attaches the failure counters. A nil value keeps the noop
+// counters, so tests and the harness need no metrics to work.
+func (s *Service) SetMetrics(metrics observability.Metrics) {
+	if metrics != nil {
+		s.metrics = metrics
+	}
 }
 
 func (s *Service) Login(ctx context.Context, email, password, userAgent, ip string) (session.Tokens, identity.User, error) {
@@ -82,11 +91,13 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent, ip stri
 }
 
 // recordAudit is a volume path: the login already happened, so a failed audit
-// write must not fail the request. It is logged at Warn with the request id
-// (I6) and counted in Stage 5; it is never silently discarded (I1 lists this
-// under volume paths, see the plan).
+// write must not fail the request. It logs at Warn with the request id (I6)
+// and counts the failure (I7); it is never silently discarded.
 func (s *Service) recordAudit(ctx context.Context, userID *uuid.UUID, action, ip string) {
 	if err := s.audit.Record(ctx, audit.Event{SubjectID: userID, Action: action, IP: ip}); err != nil {
+		if s.metrics != nil {
+			s.metrics.AddAuditWriteFailed()
+		}
 		observability.LoggerFor(ctx, s.logger).Warn("failed to record audit event", "action", action, "error", err)
 	}
 }

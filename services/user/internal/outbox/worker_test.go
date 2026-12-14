@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"typefast/services/user/internal/mailer"
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/outbox"
 )
 
@@ -414,4 +417,45 @@ func TestProcessOnceAttachesResetLinkOnlyWhenSending(t *testing.T) {
 	if !strings.Contains(sent.Link, rawToken) {
 		t.Fatal("sent reset link must include the real token")
 	}
+}
+
+// A poison row (bad payload) is retired exactly once, and the dead counter
+// moves by one. A second claim of the same batch must not double-count in
+// this test's terms: the worker counts each retirement it performs.
+func TestProcessOnceCountsPoisonRowDeadOnce(t *testing.T) {
+	t.Parallel()
+	metrics := observability.NewPrometheus()
+	poison := outbox.Message{ID: uuid.Must(uuid.NewV7()), Topic: outbox.TopicEmailSend, Payload: []byte(`not json`)}
+	store := &fakeStore{messages: []outbox.Message{poison}}
+	worker := newWorker(store, &fakeMailer{})
+	worker.SetMetrics(metrics)
+	if err := worker.ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.dead) != 1 {
+		t.Fatalf("dead = %+v, want the poison row retired", store.dead)
+	}
+	body := scrape(t, metrics)
+	if !strings.Contains(body, "kit_user_outbox_dead_total 1") {
+		t.Fatalf("outbox dead counter not 1:\n%s", body)
+	}
+	if !strings.Contains(body, "kit_user_email_delivery_failed_total 0") {
+		t.Fatalf("no send was attempted, delivery counter must stay 0:\n%s", body)
+	}
+}
+
+func scrape(t *testing.T, metrics observability.Metrics) string {
+	t.Helper()
+	server := httptest.NewServer(metrics.Handler())
+	defer server.Close()
+	response, err := http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
 }

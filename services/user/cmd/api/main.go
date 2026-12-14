@@ -100,16 +100,19 @@ func run() error {
 		return err
 	}
 
+	// The counters exist before the first refresh, so a failed load at startup
+	// is counted, not only logged.
+	metrics := observability.NewPrometheus()
+	metrics.SetBuildInfo(observability.Version)
+
 	// Load bans recorded before startup, then keep the snapshot fresh. A failed
 	// initial load fails startup rather than serving with unknown revocations.
 	revocations := revocation.NewRegistry(store, logger)
+	revocations.SetMetrics(metrics)
 	if err := revocations.Refresh(ctx); err != nil {
 		return err
 	}
 	go revocations.Run(ctx, cfg.RevocationRefresh)
-
-	metrics := observability.NewPrometheus()
-	metrics.SetBuildInfo(observability.Version)
 
 	// The bus only makes bans travel faster. Storage is still the truth, so a
 	// broker that is down delays propagation and nothing else.
@@ -136,6 +139,7 @@ func run() error {
 	}
 
 	sessionService := session.NewService(store, tokens, cfg.RefreshTTL, store, logger)
+	sessionService.SetMetrics(metrics)
 
 	// Identity-provider sign-in is optional: without a pool the two routes
 	// answer cognito_disabled and everything else works exactly as before.
@@ -150,11 +154,13 @@ func run() error {
 			return err
 		}
 		cognitoService = cognito.NewService(store, verifier, sessionService, store, logger)
+		cognitoService.SetMetrics(metrics)
 		logger.Info("cognito sign-in enabled", "issuer", verifier.Issuer(), "client_id", cfg.CognitoClientID)
 	}
 
 	registerService := register.NewService(store, cfg.PublicAppURL, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
+	loginService.SetMetrics(metrics)
 	accountService := account.NewService(store, logger)
 	progressService := progress.NewService(store)
 	profileService := profile.NewService(store)
@@ -173,6 +179,7 @@ func run() error {
 		Interval:     time.Second,
 		PublicAppURL: cfg.PublicAppURL,
 		Cipher:       outboxCipher,
+		Metrics:      metrics,
 	}
 	go worker.Run(ctx)
 
@@ -185,6 +192,7 @@ func run() error {
 			Interval:       cfg.RetentionInterval,
 			OutboxWindow:   cfg.RetentionOutboxWindow,
 			AuditRetention: cfg.AuditRetention,
+			Metrics:        metrics,
 		}
 		go sweeper.Run(ctx)
 	} else if cfg.Env == "production" {

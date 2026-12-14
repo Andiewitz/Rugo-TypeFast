@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"typefast/services/user/internal/observability"
 )
 
 const (
@@ -69,6 +71,9 @@ type Sweeper struct {
 	Interval       time.Duration
 	OutboxWindow   time.Duration
 	AuditRetention time.Duration
+	// Metrics counts deleted rows per table. Nil records nothing; a failed
+	// table sweep adds nothing, because the counter counts deletions only.
+	Metrics observability.Metrics
 
 	// Now is replaceable so tests can pin the clock; nil means time.Now.
 	Now func() time.Time
@@ -117,6 +122,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 		failures = append(failures, fmt.Errorf("delete expired one-time tokens: %w", err))
 	} else {
 		result.OneTimeTokens = deleted
+		s.addDeleted("one_time_tokens", deleted)
 	}
 
 	deleted, err = s.Store.DeleteExpiredSessions(ctx, now)
@@ -124,6 +130,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 		failures = append(failures, fmt.Errorf("delete expired sessions: %w", err))
 	} else {
 		result.Sessions = deleted
+		s.addDeleted("sessions", deleted)
 	}
 
 	deleted, err = s.Store.DeleteProcessedOutboxEvents(ctx, now.Add(-window))
@@ -131,6 +138,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 		failures = append(failures, fmt.Errorf("delete delivered outbox events: %w", err))
 	} else {
 		result.OutboxEvents = deleted
+		s.addDeleted("outbox_events", deleted)
 	}
 
 	// The audit sweep is separate from the rest: AUDIT_RETENTION=0 disables
@@ -141,6 +149,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 			failures = append(failures, fmt.Errorf("delete old audit events: %w", err))
 		} else {
 			result.AuditEvents = deleted
+			s.addDeleted("audit_events", deleted)
 		}
 	}
 
@@ -179,4 +188,12 @@ func (s *Sweeper) logger() *slog.Logger {
 		return s.Logger
 	}
 	return slog.Default()
+}
+
+// addDeleted counts one table's deletions. A failed delete never reaches here,
+// so the counter stays a count of rows actually removed.
+func (s *Sweeper) addDeleted(table string, n int64) {
+	if s.Metrics != nil {
+		s.Metrics.AddRetentionDeleted(table, n)
+	}
 }
