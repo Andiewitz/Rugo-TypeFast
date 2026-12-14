@@ -46,3 +46,38 @@ func TestPrometheusMetricsHandler(t *testing.T) {
 		}
 	}
 }
+
+// Every failure counter (I7) must be present at zero on startup, before any\n// failure happens, so an external checker can alert on a rise from zero.
+func TestFailureCountersStartAtZero(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewPrometheus()
+	server := httptest.NewServer(metrics.Handler())
+	defer server.Close()
+
+	response, err := http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	expected := []string{
+		"kit_user_audit_write_failed_total 0",
+		"kit_user_outbox_dead_total 0",
+		"kit_user_email_delivery_failed_total 0",
+		"kit_user_revocation_refresh_failed_total 0",
+		"kit_user_retention_deleted_total{table=\"one_time_tokens\"} 0",
+		"kit_user_retention_deleted_total{table=\"sessions\"} 0",
+		"kit_user_retention_deleted_total{table=\"outbox_events\"} 0",
+		"kit_user_retention_deleted_total{table=\"audit_events\"} 0",
+	}
+	for _, needle := range expected {
+		if !strings.Contains(text, needle) {
+			t.Fatalf("metrics body missing %q at zero\\n\\n%s", needle, text)
+		}
+	}
+}

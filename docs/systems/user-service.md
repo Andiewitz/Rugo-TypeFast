@@ -222,7 +222,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
-Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID and must not fail the request. The `kit_user_audit_write_failed_total` counter for those volume failures lands in Stage 5 of the hardening plan. Audit rows past `AUDIT_RETENTION` are removed by the sweeper, so the table stays bounded; see Housekeeping.
+Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID, counted in `kit_user_audit_write_failed_total`, and must not fail the request. Audit rows past `AUDIT_RETENTION` are removed by the sweeper, so the table stays bounded; see Housekeeping.
 
 ### Cognito identity
 
@@ -331,10 +331,17 @@ Two rows are kept on purpose: a consumed but unexpired token (so replaying it st
 | `kit_user_http_request_duration_seconds` | histogram | `method`, `path` |
 | `kit_user_panics_total` | counter | none |
 | `kit_user_build_info` | gauge | `version` |
+| `kit_user_audit_write_failed_total` | counter | none |
+| `kit_user_outbox_dead_total` | counter | none |
+| `kit_user_email_delivery_failed_total` | counter | none |
+| `kit_user_revocation_refresh_failed_total` | counter | none |
+| `kit_user_retention_deleted_total` | counter | `table` |
 
 Latency buckets run from 5 ms to 10 s. The `path` label is folded into `health`, `auth_user`, `auth_session`, `account`, `admin`, `internal`, `metrics`, or `other`, so series count stays fixed as traffic and identifiers grow.
 
 A panicking request increments `kit_user_panics_total` but not the request counter, because the recoverer sits outside the logging middleware. Alert on panics directly instead of inferring them from status codes.
+
+The five failure counters count what used to be log-only failures. `kit_user_audit_write_failed_total` counts failed best-effort audit writes on the volume paths (login, refresh reuse, Cognito sign-in); the request still succeeds. `kit_user_outbox_dead_total` counts messages retired as dead. `kit_user_email_delivery_failed_total` counts sends that failed and will be retried. `kit_user_revocation_refresh_failed_total` counts snapshot reloads that failed, with the previous snapshot kept. `kit_user_retention_deleted_total{table}` counts rows the sweeper removed, per table; a failed table sweep adds nothing, because the counter is for deletions, and its `Warn` log remains the failure signal. All five are present at zero after startup.
 
 No tracing exporter is configured yet.
 

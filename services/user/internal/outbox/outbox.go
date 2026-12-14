@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"typefast/services/user/internal/mailer"
+	"typefast/services/user/internal/observability"
 )
 
 const TopicEmailSend = "email.send"
@@ -46,11 +47,17 @@ type Worker struct {
 	// Cipher unlocks a stored token at send time. A nil cipher sends legacy
 	// plain tokens unchanged and retires locked tokens it cannot open.
 	Cipher *TokenCipher
+	// Metrics counts retired messages and failed sends. Nil records nothing;
+	// cmd/api attaches the real counters.
+	Metrics observability.Metrics
 }
 
 // SetCipher sets the token cipher. It exists for wiring that builds the
 // worker before the key is loaded.
 func (w *Worker) SetCipher(c *TokenCipher) { w.Cipher = c }
+
+// SetMetrics attaches the failure counters. A nil value records nothing.
+func (w *Worker) SetMetrics(metrics observability.Metrics) { w.Metrics = metrics }
 
 func (w *Worker) Run(ctx context.Context) {
 	interval := w.Interval
@@ -114,6 +121,9 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 		}
 
 		if err := w.Mailer.Send(ctx, send); err != nil {
+			if w.Metrics != nil {
+				w.Metrics.AddEmailDeliveryFailed()
+			}
 			if message.Attempts >= MaxAttempts {
 				w.retire(ctx, message, err.Error())
 				continue
@@ -144,6 +154,9 @@ func (w *Worker) retire(ctx context.Context, message Message, reason string) {
 	if err := w.Store.MarkOutboxDead(ctx, message.ID, reason); err != nil {
 		w.Logger.Error("outbox message could not be retired", "outbox_id", message.ID, "error", err)
 		return
+	}
+	if w.Metrics != nil {
+		w.Metrics.AddOutboxDead()
 	}
 	w.Logger.Warn("outbox message retired", "outbox_id", message.ID, "reason", reason)
 }

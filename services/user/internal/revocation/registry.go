@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"typefast/services/user/internal/observability"
 )
 
 // Entry is one account's revocation state.
@@ -71,6 +73,7 @@ type Registry struct {
 	source    Source
 	publisher Publisher
 	logger    *slog.Logger
+	metrics   observability.Metrics
 }
 
 // NewRegistry creates an empty registry. Call Refresh before serving traffic so
@@ -88,10 +91,14 @@ func NewRegistry(source Source, logger *slog.Logger) *Registry {
 
 // Refresh replaces the snapshot with the current state from storage. When the
 // source fails the previous snapshot is kept, so a database hiccup cannot
-// silently un-ban everyone; the error is returned for the caller to log.
+// silently un-ban everyone; the error is returned for the caller to log and
+// counted as one failed refresh.
 func (r *Registry) Refresh(ctx context.Context) error {
 	entries, err := r.source.ListRevocations(ctx)
 	if err != nil {
+		if r.metrics != nil {
+			r.metrics.AddRevocationRefreshFailed()
+		}
 		return fmt.Errorf("revocation: refresh: %w", err)
 	}
 
@@ -152,6 +159,13 @@ func (r *Registry) SetPublisher(publisher Publisher) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.publisher = publisher
+}
+
+// SetMetrics attaches the failure counters. A nil value records nothing.
+func (r *Registry) SetMetrics(metrics observability.Metrics) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.metrics = metrics
 }
 
 // Apply merges an event received from another replica.

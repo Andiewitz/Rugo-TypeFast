@@ -10,12 +10,17 @@ import (
 )
 
 type prometheusMetrics struct {
-	registry            *prometheus.Registry
-	httpRequestsTotal   *prometheus.CounterVec
-	httpRequestDuration *prometheus.HistogramVec
-	panicsTotal         prometheus.Counter
-	revocationEvents    *prometheus.CounterVec
-	buildInfo           *prometheus.GaugeVec
+	registry                 *prometheus.Registry
+	httpRequestsTotal        *prometheus.CounterVec
+	httpRequestDuration      *prometheus.HistogramVec
+	panicsTotal              prometheus.Counter
+	revocationEvents         *prometheus.CounterVec
+	auditWriteFailedTotal    prometheus.Counter
+	outboxDeadTotal          prometheus.Counter
+	emailDeliveryFailedTotal prometheus.Counter
+	revocationRefreshFailed  prometheus.Counter
+	retentionDeletedTotal    *prometheus.CounterVec
+	buildInfo                *prometheus.GaugeVec
 }
 
 func NewPrometheus() Metrics {
@@ -56,6 +61,33 @@ func NewPrometheus() Metrics {
 		},
 		[]string{"result"},
 	)
+	// The failure counters (I7). They turn log-only failures into signals an
+	// external checker can alert on (Stage 7). Each is registered, so it is
+	// present at zero before anything fails.
+	auditWriteFailedTotal := prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: "kit", Subsystem: "user", Name: "audit_write_failed_total",
+		Help: "Best-effort audit writes that failed; the request still succeeded.",
+	})
+	outboxDeadTotal := prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: "kit", Subsystem: "user", Name: "outbox_dead_total",
+		Help: "Outbox messages retired as dead (poison rows, bad tokens, exhausted retries).",
+	})
+	emailDeliveryFailedTotal := prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: "kit", Subsystem: "user", Name: "email_delivery_failed_total",
+		Help: "Email sends that failed and will be retried.",
+	})
+	revocationRefreshFailed := prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: "kit", Subsystem: "user", Name: "revocation_refresh_failed_total",
+		Help: "Revocation snapshot refreshes that failed; the previous snapshot is kept.",
+	})
+	retentionDeletedTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Namespace: "kit", Subsystem: "user", Name: "retention_deleted_total",
+		Help: "Rows deleted by the retention sweeper, by table.",
+	}, []string{"table"})
+	for _, table := range []string{"one_time_tokens", "sessions", "outbox_events", "audit_events"} {
+		retentionDeletedTotal.WithLabelValues(table)
+	}
+
 	buildInfo := prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Namespace: "kit",
@@ -74,15 +106,20 @@ func NewPrometheus() Metrics {
 	}
 
 	registry := prometheus.NewRegistry()
-	registry.MustRegister(httpRequestsTotal, httpRequestDuration, panicsTotal, revocationEvents, buildInfo)
+	registry.MustRegister(httpRequestsTotal, httpRequestDuration, panicsTotal, revocationEvents, buildInfo, auditWriteFailedTotal, outboxDeadTotal, emailDeliveryFailedTotal, revocationRefreshFailed, retentionDeletedTotal)
 
 	return &prometheusMetrics{
-		registry:            registry,
-		httpRequestsTotal:   httpRequestsTotal,
-		httpRequestDuration: httpRequestDuration,
-		panicsTotal:         panicsTotal,
-		revocationEvents:    revocationEvents,
-		buildInfo:           buildInfo,
+		registry:                 registry,
+		httpRequestsTotal:        httpRequestsTotal,
+		httpRequestDuration:      httpRequestDuration,
+		panicsTotal:              panicsTotal,
+		revocationEvents:         revocationEvents,
+		auditWriteFailedTotal:    auditWriteFailedTotal,
+		outboxDeadTotal:          outboxDeadTotal,
+		emailDeliveryFailedTotal: emailDeliveryFailedTotal,
+		revocationRefreshFailed:  revocationRefreshFailed,
+		retentionDeletedTotal:    retentionDeletedTotal,
+		buildInfo:                buildInfo,
 	}
 }
 
@@ -98,6 +135,36 @@ func (m *prometheusMetrics) AddPanic() {
 
 func (m *prometheusMetrics) AddRevocationEvent(result string) {
 	m.revocationEvents.WithLabelValues(result).Inc()
+}
+
+func (m *prometheusMetrics) AddAuditWriteFailed() {
+	if m.auditWriteFailedTotal != nil {
+		m.auditWriteFailedTotal.Inc()
+	}
+}
+
+func (m *prometheusMetrics) AddOutboxDead() {
+	if m.outboxDeadTotal != nil {
+		m.outboxDeadTotal.Inc()
+	}
+}
+
+func (m *prometheusMetrics) AddEmailDeliveryFailed() {
+	if m.emailDeliveryFailedTotal != nil {
+		m.emailDeliveryFailedTotal.Inc()
+	}
+}
+
+func (m *prometheusMetrics) AddRevocationRefreshFailed() {
+	if m.revocationRefreshFailed != nil {
+		m.revocationRefreshFailed.Inc()
+	}
+}
+
+func (m *prometheusMetrics) AddRetentionDeleted(table string, n int64) {
+	if m.retentionDeletedTotal != nil && n > 0 {
+		m.retentionDeletedTotal.WithLabelValues(table).Add(float64(n))
+	}
 }
 
 func (m *prometheusMetrics) SetBuildInfo(version string) {

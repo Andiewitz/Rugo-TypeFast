@@ -44,10 +44,19 @@ type Service struct {
 	sessions SessionIssuer
 	audit    audit.Recorder
 	logger   *slog.Logger
+	metrics  observability.Metrics
 }
 
 func NewService(store Store, verifier IdentityVerifier, sessions SessionIssuer, recorder audit.Recorder, logger *slog.Logger) *Service {
-	return &Service{store: store, verifier: verifier, sessions: sessions, audit: recorder, logger: logger}
+	return &Service{store: store, verifier: verifier, sessions: sessions, audit: recorder, logger: logger, metrics: observability.NewNoopMetrics()}
+}
+
+// SetMetrics attaches the failure counters. A nil value keeps the noop
+// counters, so tests and the harness need no metrics to work.
+func (s *Service) SetMetrics(metrics observability.Metrics) {
+	if metrics != nil {
+		s.metrics = metrics
+	}
 }
 
 // Session exchanges a verified Cognito identity for a local session.
@@ -162,6 +171,9 @@ func (s *Service) recordAudit(ctx context.Context, userID *uuid.UUID, action str
 		Action:    action,
 		Metadata:  metadata,
 	}); err != nil {
+		if s.metrics != nil {
+			s.metrics.AddAuditWriteFailed()
+		}
 		observability.LoggerFor(ctx, s.logger).Warn("failed to record audit event", "action", action, "error", err)
 	}
 }

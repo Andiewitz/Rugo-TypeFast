@@ -14,5 +14,10 @@ func NewNoopMetrics() Metrics {
 func (NoopMetrics) ObserveHTTP(string, string, int, time.Duration) {}
 func (NoopMetrics) AddPanic()                                      {}
 func (NoopMetrics) AddRevocationEvent(string)                      {}
+func (NoopMetrics) AddAuditWriteFailed()                           {}
+func (NoopMetrics) AddOutboxDead()                                 {}
+func (NoopMetrics) AddEmailDeliveryFailed()                        {}
+func (NoopMetrics) AddRevocationRefreshFailed()                    {}
+func (NoopMetrics) AddRetentionDeleted(string, int64)              {}
 func (NoopMetrics) SetBuildInfo(string)                            {}
 func (NoopMetrics) Handler() http.Handler                          { return http.NotFoundHandler() }

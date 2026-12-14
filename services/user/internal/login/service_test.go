@@ -2,8 +2,12 @@ package login_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +17,7 @@ import (
 	"typefast/services/user/internal/audit"
 	"typefast/services/user/internal/identity"
 	"typefast/services/user/internal/login"
+	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/session"
 )
 
@@ -181,5 +186,41 @@ func TestLoginSuccess(t *testing.T) {
 	}
 	if len(events.events) != 1 || events.events[0].Action != "auth.login" {
 		t.Fatalf("events = %+v", events.events)
+	}
+}
+
+type failingRecorder struct{ err error }
+
+func (r failingRecorder) Record(context.Context, audit.Event) error { return r.err }
+
+// A forced audit failure on the volume path must not fail the login, and must
+// count exactly one audit-write failure (I7).
+func TestLoginCountsAuditWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{user: activeUser(t, "a-long-enough-password")}
+	issuer := &fakeIssuer{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	service := login.NewService(store, issuer, failingRecorder{err: errors.New("audit insert failed")}, logger)
+	metrics := observability.NewPrometheus()
+	service.SetMetrics(metrics)
+
+	if _, _, err := service.Login(context.Background(), "user@example.com", "wrong-password", "agent", ""); !apperr.IsKind(err, apperr.KindUnauthorized) {
+		t.Fatalf("expected unauthorized, got %v", err)
+	}
+
+	server := httptest.NewServer(metrics.Handler())
+	defer server.Close()
+	response, err := http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "kit_user_audit_write_failed_total 1") {
+		t.Fatalf("audit counter missing or not 1:\n%s", body)
 	}
 }
