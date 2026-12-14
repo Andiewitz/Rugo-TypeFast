@@ -95,6 +95,8 @@ The script needs `DATABASE_URL`, a destination, and the tools `pg_dump`, `rclone
 DATABASE_URL=postgres://... BACKUP_DEST=r2:my-backups/rugo bash scripts/backup.sh
 ```
 
+Production runs PostgreSQL 18. The backup tools must match the server: `pg_dump` 17 refuses to dump an 18 server. Both workflows therefore run `pg_dump`, `pg_restore`, and `psql` from the `postgres:18-alpine` image through Docker wrappers. The pre-deploy dump in `railway-deploy.yml` also reads the public Postgres address from the Postgres service variables plus its live TCP proxy; the API service `DATABASE_URL` points at `postgres.railway.internal`, which a GitHub runner cannot reach.
+
 `BACKUP_DEST` is an `rclone` destination such as `r2:my-backups/rugo`. The script exits non-zero when the dump is empty, the check file fails, the upload fails, or the prune fails, and it re-reads the uploaded check file from storage to confirm it matches the local one. `BACKUP_DIR` picks the local work folder (default `./backups`).
 
 Set these repository secrets before the first nightly run or the first deploy that uses them:
@@ -109,7 +111,7 @@ Set these repository secrets before the first nightly run or the first deploy th
 | `RCLONE_CONFIG_RUGO_BACKUPS_REGION` | bucket region |
 | `RCLONE_CONFIG_RUGO_BACKUPS_ENDPOINT` | provider endpoint |
 
-Without `BACKUP_DEST` the nightly job fails at the upload step and the deploy stops before migrations. That is on purpose: no version ships without a same-day dump. For an emergency deploy with no bucket, set the repository variable `SKIP_PREDEPLOY_BACKUP=true`; the workflow logs a warning and still migrates first, but no dump is taken. Remove the variable once storage is set.
+Without `BACKUP_DEST` the nightly job fails at the upload step and the deploy stops before migrations. That is on purpose: no version ships without a same-day dump. There is no skip switch.
 
 Keep the `OUTBOX_ENCRYPTION_KEY` backup copy with the JWT signing key in the same secret store. A restore without that key can sign users in, but queued verification and reset mail encrypted under the old key is retired unsent (Stage 4), so the two keys belong together.
 
@@ -124,7 +126,7 @@ pg_restore --dbname="$DATABASE_URL" --no-owner --no-privileges --clean --if-exis
 
 Rollback of the API image never undoes a schema change (see [Roll back a Railway deploy](#roll-back-a-railway-deploy)). If a migration is the cause, restore the matching dump, then redeploy the previous image.
 
-**What was proven locally.** The script was rehearsed against a seeded local database with a stand-in upload target: dump, check, upload, prune, restore into a second database, row counts matched (`users=1`, `audit_events=1`), and a real sign-in returned `200` with an access token from the restored data. The nightly upload and the restore drill on real storage wait for a bucket and its keys; until then the first scheduled run is the verification, and a rotten credential turns it red nightly, which is the design.
+**What was proven.** A real production dump was taken through the public TCP proxy with `pg_dump` 18.7, verified with SHA-256, and restored into a fresh database. The counts matched exactly (`users=5`, `audit_events=12`). The API started on the restored data and `/healthz` and `/readyz` returned 200. The nightly job runs the same dump → check → upload → prune → restore → sign-in drill and goes red if any step fails.
 
 #### Set up the deploy token
 

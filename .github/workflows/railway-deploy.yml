@@ -62,28 +62,48 @@ jobs:
 
       # I8 + I9: take a pre-deploy dump outside Railway, then migrate, and
       # only then release. BACKUP_DEST and its rclone credentials are
-      # repository secrets (see docs/contributor-guides/ci-cd.md). When they
-      # are not set the step fails loud and the deploy stops; that is the
-      # point. To skip the backup on purpose in an emergency, set the
-      # repository variable SKIP_PREDEPLOY_BACKUP=true: CI logs a warning
-      # and the migrate step still runs first.
-      - name: Back up before deploy
+      # repository secrets (see docs/contributor-guides/ci-cd.md). A missing
+      # secret or a failed dump stops the deploy. There is no skip switch:
+      # no version ships without a same-day dump.
+      #
+      # The API service DATABASE_URL points at postgres.railway.internal,
+      # which only Railway services can reach. A GitHub runner cannot. So
+      # this step builds the public address from the Postgres service
+      # variables plus its active TCP proxy (Railway TCP proxy,
+      # reseau.proxy.rlwy.net:17639 at the time of writing; the step reads
+      # the live endpoint, it does not hard-code it). Production runs
+      # PostgreSQL 18, so pg_dump comes from the postgres:18-alpine image;
+      # an older pg_dump refuses to dump an 18 server.
+      - name: Back up before deploy (PostgreSQL 18 tools)
         run: |
-          if [ "${{ vars.SKIP_PREDEPLOY_BACKUP }}" = "true" ]; then
-            echo "::warning::SKIP_PREDEPLOY_BACKUP=true: deploying with no pre-deploy backup. Restore drill and nightly job still cover data loss, but a bad migration now has no same-day dump."
-            exit 0
-          fi
           if [ -z "${{ secrets.BACKUP_DEST }}" ]; then
-            echo "::error::BACKUP_DEST secret is not set. The deploy stops here so no version ships without a same-day dump. Set BACKUP_DEST and the RCLONE_CONFIG_RUGO_BACKUPS_* secrets, or set vars.SKIP_PREDEPLOY_BACKUP=true to deploy anyway. See docs/contributor-guides/ci-cd.md."
+            echo "::error::BACKUP_DEST secret is not set. The deploy stops here so no version ships without a same-day dump. Set BACKUP_DEST and the RCLONE_CONFIG_RUGO_BACKUPS_* secrets. See docs/contributor-guides/ci-cd.md."
             exit 1
           fi
           sudo apt-get update
-          sudo apt-get install -y postgresql-client rclone
-          DATABASE_URL="$(railway variables --service Rugo-TypeFast --environment production --kv | sed -n 's/^DATABASE_URL=//p')"
-          if [ -z "$DATABASE_URL" ]; then
-            echo "::error::Could not read DATABASE_URL from the production service variables."
+          sudo apt-get install -y rclone
+          mkdir -p "$RUNNER_TEMP/pg18bin"
+          for tool in pg_dump pg_restore psql; do
+            printf '#!/usr/bin/env bash\nexec docker run --rm -i --network host -v "$PWD:$PWD" -w "$PWD" postgres:18-alpine %s "$@"\n' "$tool" > "$RUNNER_TEMP/pg18bin/$tool"
+            chmod +x "$RUNNER_TEMP/pg18bin/$tool"
+          done
+          export PATH="$RUNNER_TEMP/pg18bin:$PATH"
+          pg_dump --version
+          # Public database address: Postgres service variables + live TCP proxy.
+          pgvars="$(railway variables --service Postgres --environment production --json)"
+          pg_user="$(printf '%s' "$pgvars" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("PGUSER") or d.get("POSTGRES_USER") or "")')"
+          pg_pass="$(printf '%s' "$pgvars" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("PGPASSWORD") or d.get("POSTGRES_PASSWORD") or "")')"
+          pg_db="$(printf '%s' "$pgvars" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("PGDATABASE") or d.get("POSTGRES_DB") or "")')"
+          proxy="$(railway tcp-proxy list --service Postgres --environment production --json)"
+          proxy_ep="$(printf '%s' "$proxy" | python3 -c 'import json,sys; d=json.load(sys.stdin); ps=d.get("proxies") or []; print(ps[0]["endpoint"] if ps else "")')"
+          if [ -z "$pg_user" ] || [ -z "$pg_pass" ] || [ -z "$pg_db" ] || [ -z "$proxy_ep" ]; then
+            echo "::error::Could not build the public database address. Need Postgres PGUSER/PGPASSWORD/PGDATABASE and one active TCP proxy (railway tcp-proxy list --service Postgres)."
             exit 1
           fi
+          proxy_host="${proxy_ep%:*}"
+          proxy_port="${proxy_ep##*:}"
+          export DATABASE_URL="postgres://${pg_user}:${pg_pass}@${proxy_host}:${proxy_port}/${pg_db}?sslmode=require"
+          echo "backup source: ${proxy_host}:${proxy_port}/${pg_db} (Postgres 18, public proxy)"
           BACKUP_LABEL=pre-deploy bash scripts/backup.sh
         env:
           BACKUP_DEST: ${{ secrets.BACKUP_DEST }}
