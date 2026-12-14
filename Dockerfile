@@ -1,6 +1,6 @@
 # Service image for the API. CI, Compose, and Railway all build it from the
 # repository root, so the build context must stay the repository root.
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 
 WORKDIR /src
 
