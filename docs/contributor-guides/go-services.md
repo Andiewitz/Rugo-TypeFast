@@ -63,7 +63,7 @@ REVOCATION_BUS=redis REDIS_URL=redis://localhost:6379/0 \
 
 Sign in through `:3001`, suspend that account with the admin CLI, then call `/v1/account` on `:3002` with the same access token. It must answer `401 token_revoked` immediately. The refresh interval is set to five minutes on purpose: a pass cannot come from the timer.
 
-`kit_user_revocation_events_total{result=…}` on `:9091/metrics` counts `published`, `received`, `failed`, `malformed`, and `gap`, so a quiet broker is visible.
+`rugo_user_revocation_events_total{result=…}` on `:9091/metrics` counts `published`, `received`, `failed`, `malformed`, and `gap`, so a quiet broker is visible.
 
 ## Database and migrations
 
@@ -97,7 +97,7 @@ go -C services/user test -race ./...  # what CI runs
 npm run db:up && npm run test:int:user
 ```
 
-Integration tests create and migrate `kit_test` themselves. They ignore `DATABASE_URL` so your development database cannot be truncated, and they refuse any database whose name does not end in `_test`.
+Integration tests create and migrate `rugo_test` themselves. They ignore `DATABASE_URL` so your development database cannot be truncated, and they refuse any database whose name does not end in `_test`.
 
 ## Add a feature
 
@@ -145,6 +145,6 @@ It connects with `DATABASE_URL` and writes audit events for its changes.
 | `database system is starting up` | Wait for the Compose health check, then migrate |
 | `relation "users" does not exist` | Run `npm run migrate:up` |
 | `JWT_PRIVATE_KEY is not set` | Expected in development; set a key for stable sessions |
-| Refresh always fails | The client must send `kit_refresh` to `/v1/auth` and use the latest rotated value |
+| Refresh always fails | The client must send `rugo_refresh` to `/v1/auth` and use the latest rotated value |
 | Mailpit stays empty | Check `MAILER=smtp`, `SMTP_ADDR`, and the outbox worker logs |
 | `/metrics` returns 404 | Correct: scrape `METRICS_ADDR` (default `127.0.0.1:9091`) |

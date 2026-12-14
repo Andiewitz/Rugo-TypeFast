@@ -38,9 +38,9 @@ The service tells users little and tells operators everything.
 
 - HTTP problem responses never include stack traces.
 - Panics and unexpected failures are logged with a `stack_trace` field.
-- Every log line carries `service` and `version`. Lines emitted while handling a request also carry that request's ID (`request_id`), including service-layer logs, so one failed request can be traced end to end. The running build is also exposed as `kit_user_build_info{version}` on the metrics listener.
+- Every log line carries `service` and `version`. Lines emitted while handling a request also carry that request's ID (`request_id`), including service-layer logs, so one failed request can be traced end to end. The running build is also exposed as `rugo_user_build_info{version}` on the metrics listener.
 - Prometheus shows how often errors happen; Loki holds the detail.
-- Failures that used to be log-only have counters, all present at zero after startup (Stage 5, I7 first half): `kit_user_audit_write_failed_total` (a best-effort audit write failed; the request still succeeded), `kit_user_outbox_dead_total` (a message was retired as dead), `kit_user_email_delivery_failed_total` (a send failed and will be retried), `kit_user_revocation_refresh_failed_total` (a snapshot reload failed; the previous snapshot is kept), and `kit_user_retention_deleted_total{table}` (rows the sweeper removed; a failed table sweep adds nothing, because the counter counts deletions only). Alert thresholds for these belong to Stage 7's external checker.
+- Failures that used to be log-only have counters, all present at zero after startup (Stage 5, I7 first half): `rugo_user_audit_write_failed_total` (a best-effort audit write failed; the request still succeeded), `rugo_user_outbox_dead_total` (a message was retired as dead), `rugo_user_email_delivery_failed_total` (a send failed and will be retried), `rugo_user_revocation_refresh_failed_total` (a snapshot reload failed; the previous snapshot is kept), and `rugo_user_retention_deleted_total{table}` (rows the sweeper removed; a failed table sweep adds nothing, because the counter counts deletions only). Alert thresholds for these belong to Stage 7's external checker.
 
 ## Layout
 

@@ -155,7 +155,7 @@ Files: `internal/config/config.go` (+ test), `cmd/api/main.go`, `.env.example`, 
 | --- | --- | --- |
 | `REVOCATION_BUS` | `none` | `none` keeps today's polling only; `redis` turns the bus on |
 | `REDIS_URL` | empty | Required when the bus is `redis` |
-| `REVOCATION_CHANNEL` | `kit:revocations` | Channel name, so two environments can share a Redis |
+| `REVOCATION_CHANNEL` | `rugo:revocations` | Channel name, so two environments can share a Redis |
 
 Wiring in `main.go`, after the initial `Refresh`:
 

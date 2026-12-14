@@ -119,7 +119,7 @@ The production build uses the API URL compiled into `client/app/src/auth/config.
 Run the build from the repository root, then upload a minimal context containing the built `dist` plus the Dockerfile and nginx template. Do not upload the repository root: its [`Dockerfile`](../../Dockerfile) builds the Go API, not the frontend.
 
 ```bash
-npm run build --workspace @kit/app
+npm run build --workspace @rugo/app
 commit=$(git rev-parse --short HEAD)
 
 ctx=$(mktemp -d)
@@ -201,10 +201,10 @@ sudo mkdir -p /srv/type-fast && sudo chown deploy:deploy /srv/type-fast
 4. Fill `.env.production` with production values. At minimum:
 
 ```bash
-POSTGRES_USER=kit
+POSTGRES_USER=rugo
 POSTGRES_PASSWORD=<generated>
-POSTGRES_DB=kit
-DATABASE_URL=postgres://kit:<generated>@db:5432/kit?sslmode=disable
+POSTGRES_DB=rugo
+DATABASE_URL=postgres://rugo:<generated>@db:5432/rugo?sslmode=disable
 JWT_PRIVATE_KEY=<from cmd/keygen>
 COOKIE_SECURE=true
 APP_ORIGIN=https://app.example.com
@@ -267,7 +267,7 @@ To switch the bus on, add these to `.env.production` and deploy again:
 ```bash
 REVOCATION_BUS=redis
 REDIS_URL=redis://redis:6379/0
-REVOCATION_CHANNEL=kit:revocations
+REVOCATION_CHANNEL=rugo:revocations
 ```
 
 `scripts/deploy.sh` starts `redis` with the API, so there is no separate step. If the bus is set to `redis` without `REDIS_URL`, the API refuses to start and says so.
@@ -284,7 +284,7 @@ Migrations are forward-only. Rolling the API back does not undo a schema change;
 
 #### Backups
 
-`backups/kit-<timestamp>.sql` is written before each deploy. Copy it off the machine on a schedule — a backup on the same disk dies with the disk:
+`backups/rugo-<timestamp>.sql` is written before each deploy. Copy it off the machine on a schedule — a backup on the same disk dies with the disk:
 
 ```bash
 rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/

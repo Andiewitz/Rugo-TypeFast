@@ -1,4 +1,4 @@
-# @kit/app
+# @rugo/app
 
 React 19 + Vite + TypeScript client for the typing course.
 

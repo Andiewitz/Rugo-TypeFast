@@ -87,7 +87,7 @@ type problemPayload struct {
 	Detail string `json:"detail"`
 }
 
-const defaultTestDatabaseURL = "postgres://kit:kit_dev_password@localhost:5432/kit_test?sslmode=disable"
+const defaultTestDatabaseURL = "postgres://rugo:rugo_dev_password@localhost:5432/rugo_test?sslmode=disable"
 
 // databaseURL deliberately ignores DATABASE_URL. The application's development
 // database is the usual value of that variable, and every harness instance
@@ -108,7 +108,7 @@ func testDatabaseNameFrom(rawURL string) (string, error) {
 	}
 	name := strings.TrimPrefix(parsed.Path, "/")
 	if !testDatabaseName.MatchString(name) {
-		return "", fmt.Errorf("refusing to run against database %q: the suite truncates every identity table, so the database name must be lowercase and end in _test (for example kit_test)", name)
+		return "", fmt.Errorf("refusing to run against database %q: the suite truncates every identity table, so the database name must be lowercase and end in _test (for example rugo_test)", name)
 	}
 	return name, nil
 }
@@ -248,8 +248,8 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		PublicAppURL:  "http://app.local",
 		JWTPrivateKey: privateKey,
 		JWTKeyID:      "test",
-		JWTIssuer:     "kit-user",
-		JWTAudience:   "kit-api",
+		JWTIssuer:     "rugo-user",
+		JWTAudience:   "rugo-api",
 		AccessTTL:     15 * time.Minute,
 		RefreshTTL:    24 * time.Hour,
 		CookieSecure:  false,
@@ -388,7 +388,7 @@ func (h *harness) refresh(t *testing.T, rawCookie string) response {
 		t.Fatal(err)
 	}
 	request.Header.Set("Origin", h.config.AppOrigin)
-	request.AddCookie(&http.Cookie{Name: "kit_refresh", Value: rawCookie})
+	request.AddCookie(&http.Cookie{Name: "rugo_refresh", Value: rawCookie})
 	result, err := h.plain.Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -408,7 +408,7 @@ func (h *harness) refreshCookie(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, cookie := range h.client.Jar.Cookies(target) {
-		if cookie.Name == "kit_refresh" {
+		if cookie.Name == "rugo_refresh" {
 			return cookie.Value
 		}
 	}

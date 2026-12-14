@@ -53,7 +53,7 @@
       "pluginVersion": "11.5.0",
       "targets": [
         {
-          "expr": "sum(rate(kit_user_http_requests_total[5m])) by (route, status)",
+          "expr": "sum(rate(rugo_user_http_requests_total[5m])) by (route, status)",
           "instant": false,
           "refId": "A"
         }
@@ -114,7 +114,7 @@
       "pluginVersion": "11.5.0",
       "targets": [
         {
-          "expr": "100 * sum(rate(kit_user_http_requests_total{status=~\"5..|429\"}[5m])) by (route) / sum(rate(kit_user_http_requests_total[5m])) by (route)",
+          "expr": "100 * sum(rate(rugo_user_http_requests_total{status=~\"5..|429\"}[5m])) by (route) / sum(rate(rugo_user_http_requests_total[5m])) by (route)",
           "instant": false,
           "refId": "A"
         }
@@ -176,7 +176,7 @@
       "pluginVersion": "11.5.0",
       "targets": [
         {
-          "expr": "sum(rate(kit_user_panics_total[5m]))",
+          "expr": "sum(rate(rugo_user_panics_total[5m]))",
           "instant": false,
           "refId": "A"
         }

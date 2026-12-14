@@ -13,8 +13,8 @@
   },
   "scripts": {
     "dev": "npm run dev:app",
-    "dev:app": "npm run dev --workspace @kit/app",
-    "dev:web": "npm run dev --workspace @kit/web",
+    "dev:app": "npm run dev --workspace @rugo/app",
+    "dev:web": "npm run dev --workspace @rugo/web",
     "dev:user": "go -C services/user run ./cmd/api",
     "dev:services": "npm run dev:user",
     "build": "npm run build --workspaces --if-present && npm run build:user",

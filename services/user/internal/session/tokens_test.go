@@ -27,7 +27,7 @@ func newManagerWithKey(t *testing.T, audience string, ttl time.Duration) (*sessi
 	if err != nil {
 		t.Fatal(err)
 	}
-	manager, err := session.NewTokenManager(privateKey, "test-key", "kit-user", audience, ttl)
+	manager, err := session.NewTokenManager(privateKey, "test-key", "rugo-user", audience, ttl)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +50,9 @@ func validClaims() session.Claims {
 	return session.Claims{
 		SessionID: uuid.Must(uuid.NewV7()).String(),
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "kit-user",
+			Issuer:    "rugo-user",
 			Subject:   uuid.Must(uuid.NewV7()).String(),
-			Audience:  jwt.ClaimStrings{"kit-api"},
+			Audience:  jwt.ClaimStrings{"rugo-api"},
 			ExpiresAt: jwt.NewNumericDate(now.Add(15 * time.Minute)),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
@@ -63,7 +63,7 @@ func validClaims() session.Claims {
 func TestTokenManagerIssueAndParse(t *testing.T) {
 	t.Parallel()
 
-	manager := newManager(t, "kit-api")
+	manager := newManager(t, "rugo-api")
 	userID := uuid.Must(uuid.NewV7())
 	sessionID := uuid.Must(uuid.NewV7())
 
@@ -96,7 +96,7 @@ func TestTokenManagerIssueAndParse(t *testing.T) {
 func TestTokenManagerRejectsTampering(t *testing.T) {
 	t.Parallel()
 
-	manager := newManager(t, "kit-api")
+	manager := newManager(t, "rugo-api")
 	raw, _, err := manager.Issue(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestTokenManagerRejectsTampering(t *testing.T) {
 func TestTokenManagerRejectsWrongAudience(t *testing.T) {
 	t.Parallel()
 
-	issuer := newManager(t, "kit-api")
+	issuer := newManager(t, "rugo-api")
 	verifier := newManager(t, "other-api")
 
 	raw, _, err := issuer.Issue(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), nil, nil)
@@ -126,8 +126,8 @@ func TestTokenManagerRejectsWrongAudience(t *testing.T) {
 func TestTokenManagerRejectsWrongKey(t *testing.T) {
 	t.Parallel()
 
-	issuer := newManager(t, "kit-api")
-	verifier := newManager(t, "kit-api")
+	issuer := newManager(t, "rugo-api")
+	verifier := newManager(t, "rugo-api")
 
 	raw, _, err := issuer.Issue(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), nil, nil)
 	if err != nil {
@@ -143,7 +143,7 @@ func TestTokenManagerRejectsWrongKey(t *testing.T) {
 func TestTokenManagerRejectsExpiredAndUnboundedTokens(t *testing.T) {
 	t.Parallel()
 
-	manager, privateKey := newManagerWithKey(t, "kit-api", time.Minute)
+	manager, privateKey := newManagerWithKey(t, "rugo-api", time.Minute)
 
 	expired := validClaims()
 	expired.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-time.Minute))

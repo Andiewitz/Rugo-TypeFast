@@ -1,7 +1,7 @@
 # Client app
 
 - Location: `client/app`
-- Package: `@kit/app`
+- Package: `@rugo/app`
 - Runtime: browser
 - Stack: React 19, Vite, TypeScript
 - Responsibility: the typing course interface, local progress, public profile settings, and sound

@@ -321,7 +321,7 @@ func TestRefreshCountsFailure(t *testing.T) {
 		t.Fatal("expected the refresh error to surface")
 	}
 	body := scrape(t, metrics)
-	if !strings.Contains(body, "kit_user_revocation_refresh_failed_total 1") {
+	if !strings.Contains(body, "rugo_user_revocation_refresh_failed_total 1") {
 		t.Fatalf("refresh failure counter not 1:\n%s", body)
 	}
 }

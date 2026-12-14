@@ -12,7 +12,7 @@ import (
 	"typefast/services/user/internal/session"
 )
 
-const refreshCookieName = "kit_refresh"
+const refreshCookieName = "rugo_refresh"
 
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	if !s.checkOrigin(w, r) {

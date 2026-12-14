@@ -436,10 +436,10 @@ func TestProcessOnceCountsPoisonRowDeadOnce(t *testing.T) {
 		t.Fatalf("dead = %+v, want the poison row retired", store.dead)
 	}
 	body := scrape(t, metrics)
-	if !strings.Contains(body, "kit_user_outbox_dead_total 1") {
+	if !strings.Contains(body, "rugo_user_outbox_dead_total 1") {
 		t.Fatalf("outbox dead counter not 1:\n%s", body)
 	}
-	if !strings.Contains(body, "kit_user_email_delivery_failed_total 0") {
+	if !strings.Contains(body, "rugo_user_email_delivery_failed_total 0") {
 		t.Fatalf("no send was attempted, delivery counter must stay 0:\n%s", body)
 	}
 }

@@ -82,7 +82,7 @@ Registering an address that already exists returns the same `202` as a new one. 
 2. Accounts that are not `active` are refused.
 3. Roles and permissions are loaded and copied into the token.
 4. A session row is created holding a SHA-256 hash of the refresh token.
-5. `kit_refresh` is set for `/v1/auth`; the access token and user are returned in JSON.
+5. `rugo_refresh` is set for `/v1/auth`; the access token and user are returned in JSON.
 
 ### Signing in with Cognito
 
@@ -92,7 +92,7 @@ A user pool can prove identity instead of a password. It is off unless `COGNITO_
 2. The app posts it: `POST /v1/auth/cognito/session` with `{"id_token":"…"}`.
 3. The service verifies the token against the pool's JWKS. The signature method is pinned to RS256, so a token re-signed as HMAC with the public key, or one with `alg: none`, is rejected. Issuer, audience, expiry, `token_use=id`, and a verified email are all required.
 4. It finds the account by `sub`. On first sign-in it creates one, with the same default `user` role registration grants, provided the email is free.
-5. It answers with the same access token and `kit_refresh` cookie password sign-in issues.
+5. It answers with the same access token and `rugo_refresh` cookie password sign-in issues.
 
 Cognito's own access and refresh tokens are never accepted on API routes. Only the id token is read, and only once, at the exchange. Suspending an account still stops it signing in through the pool, because the status check runs after verification.
 
@@ -222,7 +222,7 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
-Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID, counted in `kit_user_audit_write_failed_total`, and must not fail the request. Audit rows past `AUDIT_RETENTION` are removed by the sweeper, so the table stays bounded; see Housekeeping.
+Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID, counted in `rugo_user_audit_write_failed_total`, and must not fail the request. Audit rows past `AUDIT_RETENTION` are removed by the sweeper, so the table stays bounded; see Housekeeping.
 
 ### Cognito identity
 
@@ -323,25 +323,25 @@ Two rows are kept on purpose: a consumed but unexpired token (so replaying it st
 
 ## Metrics
 
-`cmd/api` keeps a Prometheus registry under the `kit_user` namespace and serves it on its own listener, `METRICS_ADDR` (default `127.0.0.1:9091`, `off` disables it). The API port answers `404` for `/metrics`, so a scrape never touches the surface users reach.
+`cmd/api` keeps a Prometheus registry under the `rugo_user` namespace and serves it on its own listener, `METRICS_ADDR` (default `127.0.0.1:9091`, `off` disables it). The API port answers `404` for `/metrics`, so a scrape never touches the surface users reach.
 
 | Metric | Type | Labels |
 | --- | --- | --- |
-| `kit_user_http_requests_total` | counter | `method`, `path`, `status` |
-| `kit_user_http_request_duration_seconds` | histogram | `method`, `path` |
-| `kit_user_panics_total` | counter | none |
-| `kit_user_build_info` | gauge | `version` |
-| `kit_user_audit_write_failed_total` | counter | none |
-| `kit_user_outbox_dead_total` | counter | none |
-| `kit_user_email_delivery_failed_total` | counter | none |
-| `kit_user_revocation_refresh_failed_total` | counter | none |
-| `kit_user_retention_deleted_total` | counter | `table` |
+| `rugo_user_http_requests_total` | counter | `method`, `path`, `status` |
+| `rugo_user_http_request_duration_seconds` | histogram | `method`, `path` |
+| `rugo_user_panics_total` | counter | none |
+| `rugo_user_build_info` | gauge | `version` |
+| `rugo_user_audit_write_failed_total` | counter | none |
+| `rugo_user_outbox_dead_total` | counter | none |
+| `rugo_user_email_delivery_failed_total` | counter | none |
+| `rugo_user_revocation_refresh_failed_total` | counter | none |
+| `rugo_user_retention_deleted_total` | counter | `table` |
 
 Latency buckets run from 5 ms to 10 s. The `path` label is folded into `health`, `auth_user`, `auth_session`, `account`, `admin`, `internal`, `metrics`, or `other`, so series count stays fixed as traffic and identifiers grow.
 
-A panicking request increments `kit_user_panics_total` but not the request counter, because the recoverer sits outside the logging middleware. Alert on panics directly instead of inferring them from status codes.
+A panicking request increments `rugo_user_panics_total` but not the request counter, because the recoverer sits outside the logging middleware. Alert on panics directly instead of inferring them from status codes.
 
-The five failure counters count what used to be log-only failures. `kit_user_audit_write_failed_total` counts failed best-effort audit writes on the volume paths (login, refresh reuse, Cognito sign-in); the request still succeeds. `kit_user_outbox_dead_total` counts messages retired as dead. `kit_user_email_delivery_failed_total` counts sends that failed and will be retried. `kit_user_revocation_refresh_failed_total` counts snapshot reloads that failed, with the previous snapshot kept. `kit_user_retention_deleted_total{table}` counts rows the sweeper removed, per table; a failed table sweep adds nothing, because the counter is for deletions, and its `Warn` log remains the failure signal. All five are present at zero after startup.
+The five failure counters count what used to be log-only failures. `rugo_user_audit_write_failed_total` counts failed best-effort audit writes on the volume paths (login, refresh reuse, Cognito sign-in); the request still succeeds. `rugo_user_outbox_dead_total` counts messages retired as dead. `rugo_user_email_delivery_failed_total` counts sends that failed and will be retried. `rugo_user_revocation_refresh_failed_total` counts snapshot reloads that failed, with the previous snapshot kept. `rugo_user_retention_deleted_total{table}` counts rows the sweeper removed, per table; a failed table sweep adds nothing, because the counter is for deletions, and its `Warn` log remains the failure signal. All five are present at zero after startup.
 
 No tracing exporter is configured yet.
 
@@ -357,15 +357,15 @@ No tracing exporter is configured yet.
 | `PUBLIC_APP_URL` | `http://localhost:5173` | Links in verification and reset email |
 | `JWT_PRIVATE_KEY` | random in development | Base64 Ed25519 seed or private key; required in production |
 | `JWT_KEY_ID` | `dev-1` | Key ID in the token header |
-| `JWT_ISSUER` | `kit-user` | Token issuer |
-| `JWT_AUDIENCE` | `kit-api` | Token audience |
+| `JWT_ISSUER` | `rugo-user` | Token issuer |
+| `JWT_AUDIENCE` | `rugo-api` | Token audience |
 | `ACCESS_TOKEN_TTL` | `15m` | Must be shorter than the refresh TTL |
 | `REFRESH_TOKEN_TTL` | `720h` | Session lifetime |
 | `COOKIE_SECURE` | true in production | Also the signal that this deployment is HTTPS |
 | `COOKIE_DOMAIN` | empty | Optional cookie domain |
 | `MAILER` | `log` | `log` or `smtp` |
 | `SMTP_ADDR` | `localhost:1025` | SMTP server |
-| `MAIL_FROM` | `no-reply@kit.local` | Envelope sender |
+| `MAIL_FROM` | `no-reply@rugo.local` | Envelope sender |
 | `SMTP_TLS` | `none` in development, `starttls` in production | `starttls`, `opportunistic`, or `none` |
 | `INTERNAL_SERVICE_TOKEN` | empty | Enables the internal permission check |
 | `COGNITO_REGION` | empty | Region of the user pool; also part of the token issuer |
@@ -377,7 +377,7 @@ No tracing exporter is configured yet.
 | `REVOCATION_REFRESH_INTERVAL` | `5s` | How often replicas reload the ban list |
 | `REVOCATION_BUS` | `none` | `none` keeps bans local; `redis` shares them between instances |
 | `REDIS_URL` | empty | Required when the bus is `redis` |
-| `REVOCATION_CHANNEL` | `kit:revocations` | Channel name, so two environments can share one Redis |
+| `REVOCATION_CHANNEL` | `rugo:revocations` | Channel name, so two environments can share one Redis |
 | `RETENTION_INTERVAL` | `1h` | Cleanup cadence; `0` disables it |
 | `RETENTION_OUTBOX_WINDOW` | `168h` | How long delivered email rows are kept |
 | `AUDIT_RETENTION` | `8760h` | How long audit rows are kept; `0` disables the audit sweep; a negative value fails startup |
@@ -405,7 +405,7 @@ Generate a signing key from the repository root with `go run ./services/user/cmd
 - Permission claims inside a client's token can be up to 15 minutes stale. Use the internal check when freshness matters.
 - The refresh cookie is hardcoded to `SameSite=Lax`, which works when app and API share a site. On different registrable domains, add a configurable `SameSite=None; Secure` first.
 - Rate limits, audit entries, and session IPs use the TCP peer address by default, and proxy headers are ignored. Set `TRUST_PROXY=true` with named `TRUSTED_PROXIES` (IPs/CIDRs) only behind a trusted proxy such as Railway's, after reading the real hop count off the live deployment; startup refuses `TRUST_PROXY=true` without proxies. With trust on, the client IP is the first untrusted `X-Forwarded-For` entry from the right; an unparseable entry falls back to the TCP peer.
-- Every log line carries `service`, `version`, and the request ID when in a request, so one failed request traces through handlers and services from logs alone. `kit_user_build_info{version}` reports the running build on the metrics listener.
+- Every log line carries `service`, `version`, and the request ID when in a request, so one failed request traces through handlers and services from logs alone. `rugo_user_build_info{version}` reports the running build on the metrics listener.
 - Prometheus must scrape `METRICS_ADDR`, not `PORT`, over a private network.
 - Token rotation uses a single Ed25519 key. To rotate, deploy a new key and let old access tokens expire.
 

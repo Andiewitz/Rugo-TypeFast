@@ -61,18 +61,18 @@ jobs:
       postgres:
         image: postgres:18-alpine
         env:
-          POSTGRES_USER: kit
-          POSTGRES_PASSWORD: kit_dev_password
-          POSTGRES_DB: kit
+          POSTGRES_USER: rugo
+          POSTGRES_PASSWORD: rugo_dev_password
+          POSTGRES_DB: rugo
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U kit -d kit"
+          --health-cmd "pg_isready -U rugo -d rugo"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     env:
-      TEST_DATABASE_URL: postgres://kit:kit_dev_password@localhost:5432/kit_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://rugo:rugo_dev_password@localhost:5432/rugo_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -81,7 +81,7 @@ jobs:
           cache-dependency-path: |
             services/user/go.sum
             tests/go.sum
-      # The harness creates and migrates kit_test itself, so no manual migration step.
+      # The harness creates and migrates rugo_test itself, so no manual migration step.
       - name: Integration tests
         run: go -C tests test ./int/user/... -count=1
 

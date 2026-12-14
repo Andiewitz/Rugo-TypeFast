@@ -303,10 +303,10 @@ func TestSweepFailedTableCountsNoDeletions(t *testing.T) {
 	}
 	body := scrape(t, metrics)
 	for _, want := range []string{
-		"kit_user_retention_deleted_total{table=\"one_time_tokens\"} 0",
-		"kit_user_retention_deleted_total{table=\"sessions\"} 4",
-		"kit_user_retention_deleted_total{table=\"outbox_events\"} 6",
-		"kit_user_retention_deleted_total{table=\"audit_events\"} 0",
+		"rugo_user_retention_deleted_total{table=\"one_time_tokens\"} 0",
+		"rugo_user_retention_deleted_total{table=\"sessions\"} 4",
+		"rugo_user_retention_deleted_total{table=\"outbox_events\"} 6",
+		"rugo_user_retention_deleted_total{table=\"audit_events\"} 0",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("metrics missing %q:\n%s", want, body)
