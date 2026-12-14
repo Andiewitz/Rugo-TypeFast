@@ -76,6 +76,56 @@ The service has a GitHub deployment trigger for `main` with **Wait for CI** on, 
 
 If you later install the Railway GitHub App and want Railway's own trigger back, remove or disable this workflow first; otherwise the same push deploys twice.
 
+#### API service configuration
+
+Production runs with `AUTO_MIGRATE=false`. The deploy workflow applies migrations itself, as a one-off step, before it releases the new version (I9). Setting `AUTO_MIGRATE=true` on the service would make every replica migrate at startup, which races at more than one replica and hides a failing migration behind a boot that looks like an app crash. Keep it false, and let the workflow own the step. The self-hosted Compose path in [Self-hosted server (alternative)](#self-hosted-server-alternative) already runs `migrate` as its own container before the API starts, so it follows the same contract.
+
+#### Backups and restore
+
+Two jobs make dumps. Both call [`scripts/backup.sh`](../../scripts/backup.sh), so the format, the check file and the prune rules are the same everywhere.
+
+| Job | When | What it does |
+| --- | --- | --- |
+| Nightly | `backup.yml`, cron `17 3 * * *` UTC, plus manual dispatch | Dumps the source database, uploads dump and check file, prunes dumps older than `BACKUP_RETENTION_DAYS` (default 14), restores the newest dump into a throwaway database, compares row counts, boots the API on the restored data and signs in. The run is green or red; there is no third state. |
+| Pre-deploy | `railway-deploy.yml`, before migrations | Dumps with `BACKUP_LABEL=pre-deploy`, so a bad migration has a same-day dump taken minutes before it ran. Stops the deploy if the dump or the upload fails. |
+
+The script needs `DATABASE_URL`, a destination, and the tools `pg_dump`, `rclone` and `sha256sum`:
+
+```bash
+DATABASE_URL=postgres://... BACKUP_DEST=r2:my-backups/rugo bash scripts/backup.sh
+```
+
+`BACKUP_DEST` is an `rclone` destination such as `r2:my-backups/rugo`. The script exits non-zero when the dump is empty, the check file fails, the upload fails, or the prune fails, and it re-reads the uploaded check file from storage to confirm it matches the local one. `BACKUP_DIR` picks the local work folder (default `./backups`).
+
+Set these repository secrets before the first nightly run or the first deploy that uses them:
+
+| Secret | Value |
+| --- | --- | --- |
+| `BACKUP_DEST` | rclone destination, for example `r2:my-backups/rugo` |
+| `RCLONE_CONFIG_RUGO_BACKUPS_TYPE` | `s3` for S3-compatible storage |
+| `RCLONE_CONFIG_RUGO_BACKUPS_PROVIDER` | provider name, for example `R2` |
+| `RCLONE_CONFIG_RUGO_BACKUPS_ACCESS_KEY_ID` | storage access key |
+| `RCLONE_CONFIG_RUGO_BACKUPS_SECRET_ACCESS_KEY` | storage secret key |
+| `RCLONE_CONFIG_RUGO_BACKUPS_REGION` | bucket region |
+| `RCLONE_CONFIG_RUGO_BACKUPS_ENDPOINT` | provider endpoint |
+
+Without `BACKUP_DEST` the nightly job fails at the upload step and the deploy stops before migrations. That is on purpose: no version ships without a same-day dump. For an emergency deploy with no bucket, set the repository variable `SKIP_PREDEPLOY_BACKUP=true`; the workflow logs a warning and still migrates first, but no dump is taken. Remove the variable once storage is set.
+
+Keep the `OUTBOX_ENCRYPTION_KEY` backup copy with the JWT signing key in the same secret store. A restore without that key can sign users in, but queued verification and reset mail encrypted under the old key is retired unsent (Stage 4), so the two keys belong together.
+
+**Restore by hand.** Download a dump and its check file, verify, restore, and boot:
+
+```bash
+rclone copyto "$BACKUP_DEST/rugo-nightly-<stamp>.dump" ./rugo-nightly-<stamp>.dump
+rclone copyto "$BACKUP_DEST/rugo-nightly-<stamp>.dump.sha256" ./rugo-nightly-<stamp>.dump.sha256
+sha256sum -c "rugo-nightly-<stamp>.dump.sha256"
+pg_restore --dbname="$DATABASE_URL" --no-owner --no-privileges --clean --if-exists ./rugo-nightly-<stamp>.dump
+```
+
+Rollback of the API image never undoes a schema change (see [Roll back a Railway deploy](#roll-back-a-railway-deploy)). If a migration is the cause, restore the matching dump, then redeploy the previous image.
+
+**What was proven locally.** The script was rehearsed against a seeded local database with a stand-in upload target: dump, check, upload, prune, restore into a second database, row counts matched (`users=1`, `audit_events=1`), and a real sign-in returned `200` with an access token from the restored data. The nightly upload and the restore drill on real storage wait for a bucket and its keys; until then the first scheduled run is the verification, and a rotten credential turns it red nightly, which is the design.
+
 #### Set up the deploy token
 
 The workflow needs one secret and nothing else.
@@ -104,9 +154,9 @@ railway up --service Rugo-TypeFast --environment production --ci \
 
 Keep the builder on `DOCKERFILE`. Railpack cannot build this workspace: `go.work` lists the `tests` module, which `.dockerignore` keeps out of the build context, so `go mod download` fails before anything compiles.
 
-Apply migrations before the first boot, either as a one-off `/app/migrate up` or by setting `AUTO_MIGRATE=true` on the service.
+Apply migrations before the first boot, either as a one-off `/app/migrate up` or by setting `AUTO_MIGRATE=true` on the service. Production keeps `AUTO_MIGRATE=false` and the deploy workflow runs the one-off step itself; see [Backups and restore](#backups-and-restore).
 
-Variables go on the service, under **Variables**, not in the repository. The database comes from the Postgres service on the same project: add a variable with **Add Reference** → the Postgres service → `DATABASE_URL`, so Railway fills in its private host, port, and password instead of a public URL. Then set `APP_ENV=production`, `AUTO_MIGRATE=true` (or run the migrate binary once), `JWT_PRIVATE_KEY` from `go run ./services/user/cmd/keygen`, `APP_ORIGIN` and `PUBLIC_APP_URL` to the client's public origin, `COOKIE_SECURE=true`, `MAILER=smtp` with `SMTP_ADDR`, `MAIL_FROM`, and `SMTP_TLS`, plus a unique `INTERNAL_SERVICE_TOKEN`. Leave `PORT` alone — Railway injects it, and the container and its healthcheck both follow it. Add `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID` together only if sign-in through a user pool is wanted; two of the three stop startup on purpose.
+Variables go on the service, under **Variables**, not in the repository. The database comes from the Postgres service on the same project: add a variable with **Add Reference** → the Postgres service → `DATABASE_URL`, so Railway fills in its private host, port, and password instead of a public URL. Then set `APP_ENV=production`, `AUTO_MIGRATE=false` (the deploy workflow migrates; see [API service configuration](#api-service-configuration)), `JWT_PRIVATE_KEY` from `go run ./services/user/cmd/keygen`, `APP_ORIGIN` and `PUBLIC_APP_URL` to the client's public origin, `COOKIE_SECURE=true`, `MAILER=smtp` with `SMTP_ADDR`, `MAIL_FROM`, and `SMTP_TLS`, plus a unique `INTERNAL_SERVICE_TOKEN`. Leave `PORT` alone — Railway injects it, and the container and its healthcheck both follow it. Add `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID` together only if sign-in through a user pool is wanted; two of the three stop startup on purpose.
 
 #### Frontend service
 
@@ -295,6 +345,7 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 - Production deploys for the frontend (`rugo-web`) are manual: it has no GitHub source in Railway and every release is a fresh upload of `client/app/dist`.
 - Browser end-to-end tests: no runner is configured.
 - Load tests: `tests/k6` is opt-in and needs a running API.
+- Backups: `scripts/backup.sh` dumps the database in PostgreSQL custom format, writes a SHA-256 check file, uploads both outside the host with `rclone`, and deletes dumps older than `BACKUP_RETENTION_DAYS` (default 14). The nightly `backup.yml` workflow runs the same script and then restores the newest dump into a throwaway database, compares `users` and `audit_events` row counts, and signs in against an API booted on the restored data. A dump that has never been restored is not a backup, so the restore is part of the job, not a separate chore. See [Backups and restore](#backups-and-restore).
 - Alerting: Prometheus and Grafana run locally, not on the Railway services.
 
 The API deploy is a workflow again (`railway-deploy.yml`), because Railway's own trigger cannot receive push events without the GitHub App. It deploys only after `ci.yml` passes on `main` and needs the single `RAILWAY_TOKEN` secret.
