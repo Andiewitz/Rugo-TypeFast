@@ -38,6 +38,10 @@ type Config struct {
 	SMTPAddr              string
 	MailFrom              string
 	SMTPTLS               string
+	SMTPUsername          string
+	SMTPPassword          string
+	OutboxEncryptionKey   []byte
+	OutboxKeyIsRandom     bool
 	InternalToken         string
 	CognitoRegion         string
 	CognitoUserPoolID     string
@@ -227,6 +231,38 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("MAILER must be log or smtp, got %q", cfg.Mailer)
 	}
 
+	cfg.SMTPUsername = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))
+	cfg.SMTPPassword = strings.TrimSpace(os.Getenv("SMTP_PASSWORD"))
+	if (cfg.SMTPUsername == "") != (cfg.SMTPPassword == "") {
+		return Config{}, errors.New("SMTP_USERNAME and SMTP_PASSWORD must be set together")
+	}
+	if cfg.SMTPPassword != "" && cfg.SMTPTLS == "none" && !isLocalhostSMTP(cfg.SMTPAddr) {
+		return Config{}, errors.New("SMTP_PASSWORD must not be sent with SMTP_TLS=none outside localhost; use starttls or opportunistic, or a localhost relay in development")
+	}
+
+	// The outbox key locks one-time tokens at rest. Production requires it;
+	// development generates an ephemeral one and says so at startup, like
+	// the JWT key.
+	if raw := strings.TrimSpace(os.Getenv("OUTBOX_ENCRYPTION_KEY")); raw != "" {
+		decoded, err := decodeBase64(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("OUTBOX_ENCRYPTION_KEY: %w", err)
+		}
+		if len(decoded) != 32 {
+			return Config{}, fmt.Errorf("OUTBOX_ENCRYPTION_KEY must decode to 32 bytes, got %d", len(decoded))
+		}
+		cfg.OutboxEncryptionKey = decoded
+	} else if env == "production" {
+		return Config{}, errors.New("OUTBOX_ENCRYPTION_KEY is required in production")
+	} else {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			return Config{}, err
+		}
+		cfg.OutboxEncryptionKey = key
+		cfg.OutboxKeyIsRandom = true
+	}
+
 	cfg.JWTPrivateKey, cfg.JWTKeyIsRandom, err = loadPrivateKey(cfg.Env, os.Getenv("JWT_PRIVATE_KEY"))
 	if err != nil {
 		return Config{}, err
@@ -239,6 +275,21 @@ func Load() (Config, error) {
 // through a user pool is off unless the pool and app client are configured.
 func (c Config) CognitoEnabled() bool {
 	return c.CognitoRegion != "" && c.CognitoUserPoolID != "" && c.CognitoClientID != ""
+}
+
+// isLocalhostSMTP reports whether addr points at this machine. A password
+// over clear text is tolerated only there, in development.
+func isLocalhostSMTP(addr string) bool {
+	value := strings.TrimSpace(addr)
+	if value == "" {
+		return false
+	}
+	host := value
+	if i := strings.LastIndex(value, ":"); i > 0 {
+		host = value[:i]
+	}
+	host = strings.Trim(host, "[]")
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 // IsTrustedProxy reports whether addr is a proxy the deployment named in
