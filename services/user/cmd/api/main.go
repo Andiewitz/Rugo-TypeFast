@@ -112,6 +112,7 @@ func run() error {
 	var progressStore progress.Store
 	var profileProgress profile.ProgressReader = emptyProgress{}
 	var courseReader course.Reader
+	var learningStore *cockroach.Store
 	if cfg.LearningDatabaseURL != "" {
 		if cfg.LearningAutoMigrate {
 			if err := cockroach.Up(ctx, cfg.LearningDatabaseURL); err != nil {
@@ -127,6 +128,7 @@ func run() error {
 		if err := learning.Ping(ctx); err != nil {
 			return err
 		}
+		learningStore = learning
 		progressStore = learning
 		profileProgress = learning
 		courseReader = learning
@@ -139,6 +141,9 @@ func run() error {
 	// is counted, not only logged.
 	metrics := observability.NewPrometheus()
 	metrics.SetBuildInfo(observability.Version)
+	if learningStore != nil {
+		learningStore.SetReadRecorder(metrics.AddLearningRead)
+	}
 
 	// Load bans recorded before startup, then keep the snapshot fresh. A failed
 	// initial load fails startup rather than serving with unknown revocations.
@@ -336,4 +341,16 @@ func (emptyProgress) ProgressTotals(_ context.Context, _ uuid.UUID) (progress.To
 
 func (emptyProgress) ProgressDailySince(_ context.Context, _ uuid.UUID, _ time.Time) (progress.DailyTotals, error) {
 	return progress.DailyTotals{}, nil
+}
+
+func (emptyProgress) ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
+	return emptyProgress{}.ProgressLevels(ctx, userID)
+}
+
+func (emptyProgress) ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
+	return emptyProgress{}.ProgressTotals(ctx, userID)
+}
+
+func (emptyProgress) ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
+	return emptyProgress{}.ProgressDailySince(ctx, userID, since)
 }

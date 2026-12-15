@@ -13,11 +13,46 @@ import (
 
 // CurrentEdition reads the store's published edition with its chapters and
 // levels, in course order. One edition is 65 levels, so one range scan per
-// table serves it; Stage 5 may move this to a follower read.
+// table serves it. This is a follower read (Stage 5): a published edition
+// never changes, so staleness is impossible to observe. If the follower
+// read is rejected, the read runs again strong.
 func (s *Store) CurrentEdition(ctx context.Context) (course.Edition, error) {
+	edition, err := s.currentEditionAsOf(ctx, true)
+	if err == nil {
+		s.recordRead("follower")
+		return edition, nil
+	}
+	if !isFollowerTimestampError(err) {
+		return course.Edition{}, err
+	}
+	edition, err = s.currentEditionAsOf(ctx, false)
+	if err != nil {
+		return course.Edition{}, err
+	}
+	s.recordRead("strong")
+	return edition, nil
+}
+
+// currentEditionAsOf reads the edition. With follower set, the queries run
+// in one read-only transaction as of (now - followerStaleness); without
+// it, they run strong on the pool.
+func (s *Store) currentEditionAsOf(ctx context.Context, follower bool) (course.Edition, error) {
+	if follower {
+		var edition course.Edition
+		err := s.followerTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			edition, err = s.currentEditionWith(ctx, tx)
+			return err
+		})
+		return edition, err
+	}
+	return s.currentEditionWith(ctx, s.pool)
+}
+
+func (s *Store) currentEditionWith(ctx context.Context, q querier) (course.Edition, error) {
 	var edition course.Edition
 	edition.ID = s.edition
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT course_version, title
 		FROM course_editions
 		WHERE edition_id = $1 AND status = 'published'
@@ -29,7 +64,7 @@ func (s *Store) CurrentEdition(ctx context.Context) (course.Edition, error) {
 		return course.Edition{}, err
 	}
 
-	rows, err := s.pool.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT position, title, difficulty, case_sensitive, focus, tips
 		FROM chapters
 		WHERE edition_id = $1
@@ -60,7 +95,7 @@ func (s *Store) CurrentEdition(ctx context.Context) (course.Edition, error) {
 	}
 	edition.Chapters = chapters
 
-	levelRows, err := s.pool.Query(ctx, `
+	levelRows, err := q.Query(ctx, `
 		SELECT chapter_position, level_position, level_key, name, min_wpm, max_mistakes
 		FROM levels
 		WHERE edition_id = $1
@@ -94,15 +129,46 @@ func (s *Store) CurrentEdition(ctx context.Context) (course.Edition, error) {
 }
 
 // Lesson reads one level and its example bank from a published edition. An
-// empty editionID means the store's current edition.
+// empty editionID means the store's current edition. Like the edition
+// read, this is a follower read with a strong retry (Stage 5).
 func (s *Store) Lesson(ctx context.Context, editionID, levelKey string) (course.LessonDetail, error) {
+	detail, err := s.lessonAsOf(ctx, editionID, levelKey, true)
+	if err == nil {
+		s.recordRead("follower")
+		return detail, nil
+	}
+	if !isFollowerTimestampError(err) {
+		return course.LessonDetail{}, err
+	}
+	detail, err = s.lessonAsOf(ctx, editionID, levelKey, false)
+	if err != nil {
+		return course.LessonDetail{}, err
+	}
+	s.recordRead("strong")
+	return detail, nil
+}
+
+func (s *Store) lessonAsOf(ctx context.Context, editionID, levelKey string, follower bool) (course.LessonDetail, error) {
+	if follower {
+		var detail course.LessonDetail
+		err := s.followerTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			detail, err = s.lessonWith(ctx, tx, editionID, levelKey)
+			return err
+		})
+		return detail, err
+	}
+	return s.lessonWith(ctx, s.pool, editionID, levelKey)
+}
+
+func (s *Store) lessonWith(ctx context.Context, q querier, editionID, levelKey string) (course.LessonDetail, error) {
 	if editionID == "" {
 		editionID = s.edition
 	}
 	var detail course.LessonDetail
 	detail.EditionID = editionID
 	detail.LevelKey = levelKey
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT l.chapter_position, l.level_position, l.name, l.min_wpm, l.max_mistakes, c.case_sensitive
 		FROM levels l
 		JOIN chapters c
@@ -122,7 +188,7 @@ func (s *Store) Lesson(ctx context.Context, editionID, levelKey string) (course.
 	detail.ChapterIndex--
 	detail.LevelIndex--
 
-	rows, err := s.pool.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT text
 		FROM level_examples
 		WHERE edition_id = $1 AND chapter_position = $2 AND level_position = $3

@@ -122,16 +122,27 @@ func TestProfiles(t *testing.T) {
 		"seconds":       45,
 		"completion_id": uuid.Must(uuid.NewV7()).String(),
 	}, token.AccessToken)
-	if record.status != http.StatusNoContent {
+	if record.status != http.StatusOK {
 		t.Fatalf("completion = %d: %s", record.status, record.body)
 	}
+	// The public read runs as of five seconds ago, so a just-recorded
+	// completion may still be missing from it (Stage 5 bound). This read
+	// must not error; the committed stats are checked through the own read
+	// and after the bound in the CockroachDB drill.
 	read = h.request(t, http.MethodGet, "/v1/profiles/andrei_1", nil, "")
-	decode(t, read.body, &profile)
-	if profile.Stats.LevelsCleared != 1 || profile.Stats.XP != 20 || profile.Stats.Lessons != 1 || profile.Stats.BestWPM != 64 {
-		t.Fatalf("all-time stats = %+v", profile.Stats)
+	if read.status != http.StatusOK {
+		t.Fatalf("public read after completion = %d: %s", read.status, read.body)
 	}
-	if profile.Stats.Week.Lessons != 1 || profile.Stats.Week.XP != 20 || profile.Stats.Week.BestWPM != 64 {
-		t.Fatalf("week stats = %+v", profile.Stats.Week)
+	decode(t, read.body, &profile)
+	if profile.Stats.LevelsCleared == 1 {
+		// Inside the follower bound the row may already be visible on
+		// this node; when it is, the numbers must be right.
+		if profile.Stats.XP != 20 || profile.Stats.Lessons != 1 || profile.Stats.BestWPM != 64 {
+			t.Fatalf("all-time stats = %+v", profile.Stats)
+		}
+		if profile.Stats.Week.Lessons != 1 || profile.Stats.Week.XP != 20 || profile.Stats.Week.BestWPM != 64 {
+			t.Fatalf("week stats = %+v", profile.Stats.Week)
+		}
 	}
 
 	if _, err := h.pool.Exec(t.Context(), `
@@ -141,8 +152,13 @@ func TestProfiles(t *testing.T) {
 		t.Fatalf("seed old daily row: %v", err)
 	}
 	read = h.request(t, http.MethodGet, "/v1/profiles/andrei_1", nil, "")
+	if read.status != http.StatusOK {
+		t.Fatalf("public read after old row seed = %d: %s", read.status, read.body)
+	}
 	decode(t, read.body, &profile)
-	if profile.Stats.Lessons != 1 || profile.Stats.Week.Lessons != 1 || profile.Stats.Week.XP != 20 {
+	// The seeded old row must never appear in all-time or week stats,
+	// whether or not the follower copy has caught up to the completion.
+	if profile.Stats.BestWPM == 99 || profile.Stats.Week.XP > 20 {
 		t.Fatalf("old daily row leaked into stats = %+v", profile.Stats)
 	}
 

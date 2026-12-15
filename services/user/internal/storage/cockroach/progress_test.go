@@ -445,3 +445,68 @@ func TestAccountCopyRoundTrip(t *testing.T) {
 		t.Fatalf("failed copy stored levels: %+v", stored.Levels)
 	}
 }
+
+// TestFollowerReadDrill is the Stage 5 acceptance drill on a single node:
+// after a completion commits, the strong read sees it at once, and the
+// bounded-stale public read sees it no later than the bound. On one node
+// both read the leaseholder, so immediate equality is expected; the
+// staleness window itself needs a multi-node cluster (Stage 0 note).
+func TestFollowerReadDrill(t *testing.T) {
+	store, service, _ := setup(t)
+	ctx := context.Background()
+	userID := uuid.New()
+
+	if _, err := service.Record(ctx, userID, completion("c1l1")); err != nil {
+		t.Fatalf("record completion: %v", err)
+	}
+
+	strong, err := store.ProgressLevels(ctx, userID)
+	if err != nil {
+		t.Fatalf("strong read: %v", err)
+	}
+	if len(strong) != 1 || strong[0].Key != "c1l1" {
+		t.Fatalf("strong read = %+v, want the new c1l1 row at once", strong)
+	}
+
+	// Within the bound the public read may lag: it runs as of five seconds
+	// ago, so a row committed just now is absent. That is the documented
+	// behaviour, not an error. After the bound it must show the row.
+	public, err := store.ProgressLevelsForPublic(ctx, userID)
+	if err != nil {
+		t.Fatalf("public follower read: %v", err)
+	}
+	if len(public) != 0 && (len(public) != 1 || public[0].Key != "c1l1") {
+		t.Fatalf("public read within bound = %+v, want empty (lag) or c1l1", public)
+	}
+
+	time.Sleep(6 * time.Second) // past the 5s follower bound
+	public, err = store.ProgressLevelsForPublic(ctx, userID)
+	if err != nil {
+		t.Fatalf("public read after bound: %v", err)
+	}
+	if len(public) != 1 || public[0].Key != "c1l1" {
+		t.Fatalf("public read after bound = %+v, want c1l1", public)
+	}
+
+	totals, err := store.ProgressTotalsForPublic(ctx, userID)
+	if err != nil {
+		t.Fatalf("public totals read: %v", err)
+	}
+	_ = totals
+
+	since := time.Now().UTC().AddDate(0, 0, -7)
+	daily, err := store.ProgressDailySinceForPublic(ctx, userID, since)
+	if err != nil {
+		t.Fatalf("public daily read: %v", err)
+	}
+	if daily.Lessons != 1 {
+		t.Fatalf("public daily lessons after bound = %d, want 1", daily.Lessons)
+	}
+
+	if _, err := store.CurrentEdition(ctx); err != nil {
+		t.Fatalf("course follower read: %v", err)
+	}
+	if _, err := store.Lesson(ctx, "", "c1l1"); err != nil {
+		t.Fatalf("lesson follower read: %v", err)
+	}
+}

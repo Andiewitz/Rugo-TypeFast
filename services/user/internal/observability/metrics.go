@@ -14,6 +14,7 @@ type Metrics interface {
 	AddEmailDeliveryFailed()
 	AddRevocationRefreshFailed()
 	AddRetentionDeleted(table string, n int64)
+	AddLearningRead(kind string)
 	SetBuildInfo(version string)
 	Handler() http.Handler
 }

@@ -73,6 +73,18 @@ func (f *fakeStore) ProgressDailySince(_ context.Context, _ uuid.UUID, since tim
 	return f.daily, nil
 }
 
+func (f *fakeStore) ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
+	return f.ProgressLevels(ctx, userID)
+}
+
+func (f *fakeStore) ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
+	return f.ProgressTotals(ctx, userID)
+}
+
+func (f *fakeStore) ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
+	return f.ProgressDailySince(ctx, userID, since)
+}
+
 func pointer[T any](value T) *T {
 	return &value
 }

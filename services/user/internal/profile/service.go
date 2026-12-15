@@ -80,11 +80,16 @@ type Store interface {
 
 // ProgressReader is the learning half of a profile's stats. It is a
 // separate seam so the CockroachDB learning store can serve it while
-// profiles stay on PostgreSQL.
+// profiles stay on PostgreSQL. The own-stats methods are strong reads; the
+// ForPublic twins are bounded-stale follower reads for a stranger's view
+// (Stage 5).
 type ProgressReader interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progress.Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.Totals, error)
 	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error)
+	ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error)
+	ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error)
+	ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error)
 }
 
 type Service struct {
@@ -129,7 +134,7 @@ func (s *Service) Public(ctx context.Context, rawHandle string) (Profile, Stats,
 	if saved.Visibility != VisibilityPublic {
 		return Profile{}, Stats{}, apperr.NotFound("profile_not_found")
 	}
-	stats, err := s.stats(ctx, saved.UserID)
+	stats, err := s.publicStats(ctx, saved.UserID)
 	if err != nil {
 		return Profile{}, Stats{}, err
 	}
@@ -168,6 +173,8 @@ func (s *Service) ensure(ctx context.Context, userID uuid.UUID) (Profile, error)
 	return s.profiles.EnsureProfile(ctx, userID, defaultHandle(userID))
 }
 
+// stats is the signed-in account's own view: strong reads, so a just-made
+// completion is always in it.
 func (s *Service) stats(ctx context.Context, userID uuid.UUID) (Stats, error) {
 	levels, err := s.progress.ProgressLevels(ctx, userID)
 	if err != nil {
@@ -181,6 +188,28 @@ func (s *Service) stats(ctx context.Context, userID uuid.UUID) (Stats, error) {
 	if err != nil {
 		return Stats{}, err
 	}
+	return summarizeStats(levels, totals, week), nil
+}
+
+// publicStats is a stranger's view of one account: the bounded-stale
+// follower twins, so the leaseholder is not read for every public view.
+func (s *Service) publicStats(ctx context.Context, userID uuid.UUID) (Stats, error) {
+	levels, err := s.progress.ProgressLevelsForPublic(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	totals, err := s.progress.ProgressTotalsForPublic(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	week, err := s.progress.ProgressDailySinceForPublic(ctx, userID, weekStart(s.now()))
+	if err != nil {
+		return Stats{}, err
+	}
+	return summarizeStats(levels, totals, week), nil
+}
+
+func summarizeStats(levels []progress.Level, totals progress.Totals, week progress.DailyTotals) Stats {
 	summary := progress.Summarize(levels, totals)
 	return Stats{
 		LevelsCleared: summary.LevelsCleared,
@@ -193,7 +222,7 @@ func (s *Service) stats(ctx context.Context, userID uuid.UUID) (Stats, error) {
 			XP:      week.XP,
 			BestWPM: week.BestWPM,
 		},
-	}, nil
+	}
 }
 
 // weekStart is the Monday 00:00 UTC of the current ISO week, matching the

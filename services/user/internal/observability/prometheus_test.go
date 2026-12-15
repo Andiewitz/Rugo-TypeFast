@@ -16,6 +16,8 @@ func TestPrometheusMetricsHandler(t *testing.T) {
 	metrics.ObserveHTTP(http.MethodGet, "/v1/auth/login", http.StatusOK, 25*time.Millisecond)
 	metrics.ObserveHTTP(http.MethodGet, "/v1/auth/login", http.StatusInternalServerError, 50*time.Millisecond)
 	metrics.AddPanic()
+	metrics.AddLearningRead("strong")
+	metrics.AddLearningRead("follower")
 
 	server := httptest.NewServer(metrics.Handler())
 	defer server.Close()
@@ -39,6 +41,8 @@ func TestPrometheusMetricsHandler(t *testing.T) {
 		"rugo_user_http_requests_total{method=\"GET\",path=\"auth_session\",status=\"500\"}",
 		"rugo_user_panics_total",
 		"rugo_user_revocation_events_total",
+		`rugo_user_learning_reads_total{kind="strong"} 1`,
+		`rugo_user_learning_reads_total{kind="follower"} 1`,
 	}
 	for _, needle := range expected {
 		if !strings.Contains(text, needle) {
