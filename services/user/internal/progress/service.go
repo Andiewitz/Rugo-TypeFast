@@ -56,6 +56,9 @@ type Completion struct {
 	WPM      int
 	Seconds  int
 	ID       uuid.UUID
+	// EditionID names the course edition the level belongs to. Empty
+	// means the store's current published edition.
+	EditionID string
 }
 
 // ImportLevel is a locally cleared level a device reports when it signs in.
@@ -73,6 +76,13 @@ type DeviceTotals struct {
 	Lessons int
 	Seconds int
 	BestWPM int
+	// EditionID names the edition the imported levels belong to. Empty
+	// means the store's current published edition.
+	EditionID string
+	// ActivityDates are the UTC days the device was active. The browser
+	// keeps only dates, so the server daily rollup is never fabricated
+	// from them; they feed the streak list only.
+	ActivityDates []time.Time
 }
 
 // Totals is the part of the account's history the per-level rows cannot hold:
@@ -96,15 +106,30 @@ type DailyTotals struct {
 // MaxImportLevels bounds one backfill request; the course is far smaller.
 const MaxImportLevels = 200
 
+// maxActivityDays bounds one import's date list. A daily player for ten
+// years fits; a longer list is a mistake, not history.
+const maxActivityDays = 3660
+
 const (
 	maxDeviceLessons = 1_000_000
 	maxDeviceSeconds = 1_000_000_000
 )
 
+// RecordResult is what one recorded completion did. FirstClear and
+// XPAwarded are zero for a replayed completion_id, so a retry reports
+// the same level without awarding anything twice.
+type RecordResult struct {
+	Level      Level
+	FirstClear bool
+	XPAwarded  int
+}
+
 type Store interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
-	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (Level, error)
+	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (DailyTotals, error)
+	ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error)
+	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
 	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals, at time.Time) error
 }
 
@@ -128,9 +153,9 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 	return Snapshot{Summary: Summarize(levels, totals), Levels: levels}, nil
 }
 
-func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Completion) (Level, error) {
+func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Completion) (RecordResult, error) {
 	if err := validate(completion); err != nil {
-		return Level{}, err
+		return RecordResult{}, err
 	}
 	return s.store.RecordProgress(ctx, userID, completion, time.Now().UTC())
 }
@@ -173,6 +198,15 @@ func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportL
 		}
 		seen[level.Key] = len(unique)
 		unique = append(unique, level)
+	}
+	if len(totals.ActivityDates) > maxActivityDays {
+		return apperr.Invalid("activity_days has too many dates.")
+	}
+	for i, day := range totals.ActivityDates {
+		if day.IsZero() {
+			return apperr.Invalid("activity_days contains an invalid date.")
+		}
+		totals.ActivityDates[i] = time.Date(day.UTC().Year(), day.UTC().Month(), day.UTC().Day(), 0, 0, 0, 0, time.UTC)
 	}
 	return s.store.ImportProgress(ctx, userID, unique, totals, time.Now().UTC())
 }

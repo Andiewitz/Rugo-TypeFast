@@ -69,23 +69,35 @@ type Stats struct {
 	Week          WeekStats
 }
 
+// Store is the identity half of a profile: the account's handle and name.
+// It stays on PostgreSQL; only progress reads can move databases.
 type Store interface {
 	Profile(ctx context.Context, userID uuid.UUID) (Profile, error)
 	EnsureProfile(ctx context.Context, userID uuid.UUID, handle string) (Profile, error)
 	UpdateProfile(ctx context.Context, userID uuid.UUID, changes Changes, at time.Time) (Profile, error)
 	ProfileByHandle(ctx context.Context, handle string) (Profile, error)
+}
+
+// ProgressReader is the learning half of a profile's stats. It is a
+// separate seam so the CockroachDB learning store can serve it while
+// profiles stay on PostgreSQL.
+type ProgressReader interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progress.Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.Totals, error)
 	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error)
 }
 
 type Service struct {
-	store Store
-	now   func() time.Time
+	profiles Store
+	progress ProgressReader
+	now      func() time.Time
 }
 
-func NewService(store Store) *Service {
-	return &Service{store: store, now: time.Now}
+// NewService wires the identity profile store and the progress reader
+// separately, so progress can move to the learning database (Stage 2 of
+// the CockroachDB plan) without moving profiles.
+func NewService(store Store, progress ProgressReader) *Service {
+	return &Service{profiles: store, progress: progress, now: time.Now}
 }
 
 // Self returns the signed-in account's profile, creating it with a generated
@@ -110,7 +122,7 @@ func (s *Service) Public(ctx context.Context, rawHandle string) (Profile, Stats,
 	if err != nil {
 		return Profile{}, Stats{}, apperr.NotFound("profile_not_found")
 	}
-	saved, err := s.store.ProfileByHandle(ctx, handle)
+	saved, err := s.profiles.ProfileByHandle(ctx, handle)
 	if err != nil {
 		return Profile{}, Stats{}, err
 	}
@@ -134,7 +146,7 @@ func (s *Service) Update(ctx context.Context, userID uuid.UUID, changes Changes)
 	if _, err := s.ensure(ctx, userID); err != nil {
 		return Profile{}, Stats{}, err
 	}
-	saved, err := s.store.UpdateProfile(ctx, userID, normalized, s.now().UTC())
+	saved, err := s.profiles.UpdateProfile(ctx, userID, normalized, s.now().UTC())
 	if err != nil {
 		return Profile{}, Stats{}, err
 	}
@@ -146,26 +158,26 @@ func (s *Service) Update(ctx context.Context, userID uuid.UUID, changes Changes)
 }
 
 func (s *Service) ensure(ctx context.Context, userID uuid.UUID) (Profile, error) {
-	saved, err := s.store.Profile(ctx, userID)
+	saved, err := s.profiles.Profile(ctx, userID)
 	if err == nil {
 		return saved, nil
 	}
 	if !apperr.IsKind(err, apperr.KindNotFound) {
 		return Profile{}, err
 	}
-	return s.store.EnsureProfile(ctx, userID, defaultHandle(userID))
+	return s.profiles.EnsureProfile(ctx, userID, defaultHandle(userID))
 }
 
 func (s *Service) stats(ctx context.Context, userID uuid.UUID) (Stats, error) {
-	levels, err := s.store.ProgressLevels(ctx, userID)
+	levels, err := s.progress.ProgressLevels(ctx, userID)
 	if err != nil {
 		return Stats{}, err
 	}
-	totals, err := s.store.ProgressTotals(ctx, userID)
+	totals, err := s.progress.ProgressTotals(ctx, userID)
 	if err != nil {
 		return Stats{}, err
 	}
-	week, err := s.store.ProgressDailySince(ctx, userID, weekStart(s.now()))
+	week, err := s.progress.ProgressDailySince(ctx, userID, weekStart(s.now()))
 	if err != nil {
 		return Stats{}, err
 	}

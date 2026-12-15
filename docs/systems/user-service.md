@@ -280,8 +280,8 @@ The browser is authoritative for progress: it can be offline, and it must never 
 Both tables are built to leave:
 
 - No foreign keys, joins, or cascade to `users`, `sessions`, or roles. `user_id` is an opaque uuid the owning service reads from the access token, so copying the rows to another database keeps them valid.
-- All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly.
-- Moving out means pointing a second `postgres.Store` at the new database, copying `progress_levels`, `progress_totals`, and `progress_daily`, and giving the store its own migration path. Until then, one database keeps the bill at one instance, and progress writes cannot pile up inside the identity tables' transactions.
+- All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `ProgressDailySince`, `ActivityDays`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly.
+- The move has landed behind a switch (Stage 2 of `docs/plans/2026-12-15-cockroachdb-course-progress.md`): `internal/storage/cockroach` implements the same interface on CockroachDB, and `LEARNING_DATABASE_URL` selects it. Unset keeps the PostgreSQL store and today's behaviour. The CockroachDB side deduplicates with an `attempts` primary key and a serializable retry loop instead of the advisory lock, validates levels against the published course tables, and stores imported activity dates for the streak without fabricating a daily rollup. Identity — including profiles — stays on PostgreSQL; only progress reads moved, through a separate `profile.ProgressReader` seam. Production cutover and the one-time import are later stages; hosting and backup scheduling for the learning database are still open.
 
 Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup. Migration `0008_profiles.sql` adds the public profile table and its permissions.
 
@@ -353,6 +353,9 @@ No tracing exporter is configured yet.
 | `PORT` | `3001` | API port |
 | `METRICS_ADDR` | `127.0.0.1:9091` | Prometheus listener, separate from `PORT`; `off` disables it |
 | `DATABASE_URL` | local development URL | Required in production |
+| `LEARNING_DATABASE_URL` | empty (PostgreSQL progress) | CockroachDB URL for course progress; set to move progress writes and stats reads off PostgreSQL. Identity stays on PostgreSQL. |
+| `LEARNING_EDITION_ID` | `typing-v4` | Published course edition the learning store reads and writes by default |
+| `LEARNING_AUTO_MIGRATE` | `false` | Apply CockroachDB learning migrations at startup; needs `LEARNING_DATABASE_URL` |
 | `APP_ORIGIN` | `http://localhost:5173` | CORS and origin checks |
 | `PUBLIC_APP_URL` | `http://localhost:5173` | Links in verification and reset email |
 | `JWT_PRIVATE_KEY` | random in development | Base64 Ed25519 seed or private key; required in production |

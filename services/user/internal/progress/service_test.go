@@ -26,13 +26,21 @@ func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level
 	return f.levels, nil
 }
 
-func (f *fakeStore) RecordProgress(_ context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.Level, error) {
+func (f *fakeStore) RecordProgress(_ context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.RecordResult, error) {
 	f.userID, f.completion, f.at = userID, completion, at
-	return progress.Level{Key: completion.LevelKey, Stars: completion.Stars, BestWPM: completion.WPM, Clears: 1, Seconds: completion.Seconds}, nil
+	return progress.RecordResult{Level: progress.Level{Key: completion.LevelKey, Stars: completion.Stars, BestWPM: completion.WPM, Clears: 1, Seconds: completion.Seconds}, FirstClear: true, XPAwarded: progress.XPPerLevel}, nil
 }
 
 func (f *fakeStore) ProgressTotals(context.Context, uuid.UUID) (progress.Totals, error) {
 	return f.totals, nil
+}
+
+func (f *fakeStore) ProgressDailySince(context.Context, uuid.UUID, time.Time) (progress.DailyTotals, error) {
+	return progress.DailyTotals{}, nil
+}
+
+func (f *fakeStore) ActivityDays(context.Context, uuid.UUID) ([]time.Time, error) {
+	return nil, nil
 }
 
 func (f *fakeStore) ImportProgress(_ context.Context, userID uuid.UUID, levels []progress.ImportLevel, totals progress.DeviceTotals, at time.Time) error {
@@ -100,7 +108,7 @@ func TestImportDedupesByKey(t *testing.T) {
 	if store.imported[0] != (progress.ImportLevel{Key: "c1l1", Stars: 3}) {
 		t.Fatalf("duplicate kept %+v, want best stars", store.imported[0])
 	}
-	if store.importTotals != (progress.DeviceTotals{Lessons: 9, Seconds: 400, BestWPM: 55}) {
+	if store.importTotals.Lessons != 9 || store.importTotals.Seconds != 400 || store.importTotals.BestWPM != 55 || len(store.importTotals.ActivityDates) != 0 {
 		t.Fatalf("totals = %+v", store.importTotals)
 	}
 	if store.at.IsZero() {
@@ -175,7 +183,7 @@ func TestRecordStoresCompletion(t *testing.T) {
 	userID := uuid.Must(uuid.NewV7())
 	completion := progress.Completion{LevelKey: "c2l4", Stars: 3, WPM: 44, Seconds: 90, ID: uuid.Must(uuid.NewV7())}
 
-	level, err := service.Record(context.Background(), userID, completion)
+	result, err := service.Record(context.Background(), userID, completion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,8 +193,8 @@ func TestRecordStoresCompletion(t *testing.T) {
 	if store.at.IsZero() {
 		t.Fatal("completion time was not set")
 	}
-	if level.BestWPM != 44 || level.Stars != 3 {
-		t.Fatalf("level = %+v", level)
+	if result.Level.BestWPM != 44 || result.Level.Stars != 3 || !result.FirstClear || result.XPAwarded != progress.XPPerLevel {
+		t.Fatalf("result = %+v", result)
 	}
 }
 

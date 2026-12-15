@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/progress"
 )
 
@@ -63,6 +64,11 @@ func (s *Store) ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.
 // second totals and the per-level sums is carried on progress_totals, so a
 // device that replayed levels still shows its real totals elsewhere.
 func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []progress.ImportLevel, totals progress.DeviceTotals, at time.Time) error {
+	// The Postgres store holds one course (typing-v4) and no activity
+	// dates; the CockroachDB store is where editions and dates land.
+	if totals.EditionID != "" && totals.EditionID != "typing-v4" {
+		return apperr.Invalid("edition_id is not the current course edition.")
+	}
 	keys := make([]string, len(levels))
 	stars := make([]int32, len(levels))
 	wpms := make([]int32, len(levels))
@@ -127,17 +133,20 @@ func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []p
 // by-day slice weekly boards read, and it only moves for a genuine clear.
 // Replaying the same completion keeps both counters still, so a client retry
 // after a dropped response cannot double-count a lesson in either table.
-func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.Level, error) {
+func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.RecordResult, error) {
+	if completion.EditionID != "" && completion.EditionID != "typing-v4" {
+		return progress.RecordResult{}, apperr.Invalid("edition_id is not the current course edition.")
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return progress.Level{}, err
+		return progress.RecordResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	// Serialise completions for the same level, including the first one, so
 	// two in-flight copies of a retry cannot both look like a new clear.
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, userID.String()+"/"+completion.LevelKey); err != nil {
-		return progress.Level{}, err
+		return progress.RecordResult{}, err
 	}
 
 	// Lock the row (or find none) before deciding whether this is a first
@@ -151,7 +160,7 @@ func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion
 	`, userID, completion.LevelKey, completion.ID).Scan(&replayed)
 	firstClear := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !firstClear {
-		return progress.Level{}, err
+		return progress.RecordResult{}, err
 	}
 
 	level, err := scanProgressLevel(tx.QueryRow(ctx, `
@@ -173,7 +182,7 @@ func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion
 		userID, completion.LevelKey, completion.Stars, completion.WPM, completion.Seconds, completion.ID, at,
 	))
 	if err != nil {
-		return progress.Level{}, err
+		return progress.RecordResult{}, err
 	}
 
 	if !replayed {
@@ -190,12 +199,42 @@ func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion
 				xp = progress_daily.xp + EXCLUDED.xp,
 				best_wpm = GREATEST(progress_daily.best_wpm, EXCLUDED.best_wpm)
 		`, userID, at, completion.Seconds, xp, completion.WPM); err != nil {
-			return progress.Level{}, err
+			return progress.RecordResult{}, err
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return progress.Level{}, err
+		return progress.RecordResult{}, err
 	}
-	return level, nil
+	result := progress.RecordResult{Level: level, FirstClear: firstClear && !replayed}
+	if result.FirstClear {
+		result.XPAwarded = progress.XPPerLevel
+	}
+	return result, nil
+}
+
+// ActivityDays lists the days with signed-in completions, from the daily
+// rollup. Imported browser dates never reach this store, so a backfilled
+// account's streak starts at its first signed-in completion.
+func (s *Store) ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT day
+		FROM progress_daily
+		WHERE user_id = $1
+		ORDER BY day
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	days := make([]time.Time, 0)
+	for rows.Next() {
+		var day time.Time
+		if err := rows.Scan(&day); err != nil {
+			return nil, err
+		}
+		days = append(days, day)
+	}
+	return days, rows.Err()
 }

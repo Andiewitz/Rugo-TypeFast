@@ -19,10 +19,15 @@ import (
 const developmentInternalToken = "dev-internal-token-change-me"
 
 type Config struct {
-	Env                   string
-	Port                  string
-	MetricsAddr           string
-	DatabaseURL           string
+	Env         string
+	Port        string
+	MetricsAddr string
+	DatabaseURL string
+	// LearningDatabaseURL, when set, moves course progress storage to
+	// CockroachDB. Empty keeps progress on PostgreSQL (today's behaviour).
+	LearningDatabaseURL   string
+	LearningEditionID     string
+	LearningAutoMigrate   bool
 	AppOrigin             string
 	PublicAppURL          string
 	JWTPrivateKey         ed25519.PrivateKey
@@ -69,20 +74,22 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		Env:           env,
-		Port:          getenv("PORT", "3001"),
-		MetricsAddr:   strings.TrimSpace(getenv("METRICS_ADDR", "127.0.0.1:9091")),
-		DatabaseURL:   strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		AppOrigin:     strings.TrimRight(getenv("APP_ORIGIN", "http://localhost:5173"), "/"),
-		PublicAppURL:  strings.TrimRight(getenv("PUBLIC_APP_URL", "http://localhost:5173"), "/"),
-		JWTKeyID:      getenv("JWT_KEY_ID", "dev-1"),
-		JWTIssuer:     getenv("JWT_ISSUER", "rugo-user"),
-		JWTAudience:   getenv("JWT_AUDIENCE", "rugo-api"),
-		CookieDomain:  strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")),
-		Mailer:        getenv("MAILER", "log"),
-		SMTPAddr:      getenv("SMTP_ADDR", "localhost:1025"),
-		MailFrom:      getenv("MAIL_FROM", "no-reply@rugo.local"),
-		InternalToken: strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN")),
+		Env:                 env,
+		Port:                getenv("PORT", "3001"),
+		MetricsAddr:         strings.TrimSpace(getenv("METRICS_ADDR", "127.0.0.1:9091")),
+		DatabaseURL:         strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		LearningDatabaseURL: strings.TrimSpace(os.Getenv("LEARNING_DATABASE_URL")),
+		LearningEditionID:   getenv("LEARNING_EDITION_ID", "typing-v4"),
+		AppOrigin:           strings.TrimRight(getenv("APP_ORIGIN", "http://localhost:5173"), "/"),
+		PublicAppURL:        strings.TrimRight(getenv("PUBLIC_APP_URL", "http://localhost:5173"), "/"),
+		JWTKeyID:            getenv("JWT_KEY_ID", "dev-1"),
+		JWTIssuer:           getenv("JWT_ISSUER", "rugo-user"),
+		JWTAudience:         getenv("JWT_AUDIENCE", "rugo-api"),
+		CookieDomain:        strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")),
+		Mailer:              getenv("MAILER", "log"),
+		SMTPAddr:            getenv("SMTP_ADDR", "localhost:1025"),
+		MailFrom:            getenv("MAIL_FROM", "no-reply@rugo.local"),
+		InternalToken:       strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN")),
 
 		CognitoRegion:     strings.TrimSpace(os.Getenv("COGNITO_REGION")),
 		CognitoUserPoolID: strings.TrimSpace(os.Getenv("COGNITO_USER_POOL_ID")),
@@ -128,6 +135,15 @@ func Load() (Config, error) {
 			return Config{}, errors.New("DATABASE_URL is required")
 		}
 		cfg.DatabaseURL = "postgres://rugo:rugo_dev_password@localhost:5432/rugo?sslmode=disable"
+	}
+
+	learningAutoMigrate, err := boolEnv("LEARNING_AUTO_MIGRATE", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.LearningAutoMigrate = learningAutoMigrate
+	if cfg.LearningAutoMigrate && cfg.LearningDatabaseURL == "" {
+		return Config{}, errors.New("LEARNING_AUTO_MIGRATE needs LEARNING_DATABASE_URL; there is no learning database to migrate")
 	}
 
 	accessTTL, err := durationEnv("ACCESS_TOKEN_TTL", 15*time.Minute)

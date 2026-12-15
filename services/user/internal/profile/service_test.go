@@ -85,7 +85,7 @@ func TestSelfCreatesMissingProfile(t *testing.T) {
 	}
 	userID := uuid.New()
 
-	saved, stats, err := profile.NewService(store).Self(context.Background(), userID)
+	saved, stats, err := profile.NewService(store, store).Self(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("Self: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestPublicProfileHidesPrivate(t *testing.T) {
 		saved: profile.Profile{UserID: uuid.New(), Handle: "andrei_1", Visibility: profile.VisibilityPrivate},
 	}
 
-	_, _, err := profile.NewService(store).Public(context.Background(), "Andrei_1")
+	_, _, err := profile.NewService(store, store).Public(context.Background(), "Andrei_1")
 	if !apperr.IsKind(err, apperr.KindNotFound) {
 		t.Fatalf("Public private error = %v, want not found", err)
 	}
@@ -134,7 +134,7 @@ func TestPublicProfileReturnsPublicStats(t *testing.T) {
 		daily:  progress.DailyTotals{Lessons: 1, XP: 20, BestWPM: 72},
 	}
 
-	saved, stats, err := profile.NewService(store).Public(context.Background(), "  ANDREI_1 ")
+	saved, stats, err := profile.NewService(store, store).Public(context.Background(), "  ANDREI_1 ")
 	if err != nil {
 		t.Fatalf("Public: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestUpdateNormalizesChanges(t *testing.T) {
 		saved: profile.Profile{UserID: uuid.New(), Handle: "old_handle", Visibility: profile.VisibilityPublic},
 	}
 
-	_, _, err := profile.NewService(store).Update(context.Background(), store.saved.UserID, profile.Changes{
+	_, _, err := profile.NewService(store, store).Update(context.Background(), store.saved.UserID, profile.Changes{
 		Handle:            pointer("  ANDREI_1 "),
 		DisplayName:       pointer("  Andrei  "),
 		AvatarURL:         pointer(" https://example.com/avatar.png "),
@@ -194,7 +194,7 @@ func TestUpdateRejectsInvalidChanges(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			store := &fakeStore{has: true, saved: profile.Profile{UserID: uuid.New(), Handle: "old_handle"}}
-			_, _, err := profile.NewService(store).Update(context.Background(), store.saved.UserID, test.changes)
+			_, _, err := profile.NewService(store, store).Update(context.Background(), store.saved.UserID, test.changes)
 			if !apperr.IsKind(err, apperr.KindValidation) {
 				t.Fatalf("error = %v, want validation", err)
 			}
