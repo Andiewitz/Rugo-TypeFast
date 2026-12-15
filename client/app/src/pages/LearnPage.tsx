@@ -18,8 +18,8 @@ import { ROUNDS_PER_LEVEL } from '../components/lesson/rounds'
 import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
 import { levelIndex, levelKey } from '../progressMerge'
-import { fetchLesson, fetchServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
-import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
+import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
+import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Leagues', 'Quests', 'Profile', 'Settings']
@@ -65,6 +65,10 @@ export function LearnPage() {
   }, [progress, userId])
 
   const refreshProgress = useCallback(async (forUserId: string, token: string) => {
+    // One-time device import: an old browser blob joins this account once.
+    // It is cleared only after the server accepts it, so a failed send
+    // retries on the next load and a landed batch changes nothing twice.
+    await importLegacyProgress(token, importServerProgress)
     const flushed = await flushPendingCompletions(forUserId, token, sendCompletion)
     const server = await fetchServerProgress(token)
     const derived = server ? progressFromSnapshot(server) : null

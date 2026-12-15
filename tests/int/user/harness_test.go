@@ -40,6 +40,7 @@ import (
 	"typefast/services/user/internal/register"
 	"typefast/services/user/internal/revocation"
 	"typefast/services/user/internal/session"
+	"typefast/services/user/internal/storage/cockroach"
 	"typefast/services/user/internal/storage/migrations"
 	"typefast/services/user/internal/storage/postgres"
 )
@@ -52,10 +53,14 @@ type harness struct {
 	server *httptest.Server
 	store  *postgres.Store
 	pool   *pgxpool.Pool
-	client *http.Client
-	plain  *http.Client
-	config config.Config
-	logger *slog.Logger
+	// learning is the CockroachDB progress store. Progress tests run
+	// against it; it is nil unless COCKROACH_TEST_URL is set.
+	learning *cockroach.Store
+	lpool    *pgxpool.Pool
+	client   *http.Client
+	plain    *http.Client
+	config   config.Config
+	logger   *slog.Logger
 
 	revocations *revocation.Registry
 }
@@ -269,6 +274,36 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 
 	sessionService := session.NewService(store, tokens, cfg.RefreshTTL, store, logger)
 
+	learningURL := strings.TrimSpace(os.Getenv("COCKROACH_TEST_URL"))
+	var learning *cockroach.Store
+	var lpool *pgxpool.Pool
+	if learningURL != "" {
+		if err := cockroach.Up(ctx, learningURL); err != nil {
+			pool.Close()
+			store.Close()
+			t.Fatalf("apply cockroach migrations: %v", err)
+		}
+		lpool, err = pgxpool.New(ctx, learningURL)
+		if err != nil {
+			pool.Close()
+			store.Close()
+			t.Fatalf("open cockroach pool: %v", err)
+		}
+		if _, err := lpool.Exec(ctx, `TRUNCATE TABLE level_progress, carried_totals, progress_daily, attempts, activity_days`); err != nil {
+			lpool.Close()
+			pool.Close()
+			store.Close()
+			t.Fatalf("truncate cockroach progress: %v", err)
+		}
+		learning, err = cockroach.New(ctx, learningURL)
+		if err != nil {
+			lpool.Close()
+			pool.Close()
+			store.Close()
+			t.Fatalf("open cockroach store: %v", err)
+		}
+	}
+
 	var cognitoService *cognito.Service
 	if settings.cognitoVerifier != nil {
 		cognitoService = cognito.NewService(store, settings.cognitoVerifier, sessionService, store, logger)
@@ -277,8 +312,15 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 	registerService := register.NewService(store, cfg.PublicAppURL, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
 	accountService := account.NewService(store, logger)
-	progressService := progress.NewService(store)
-	profileService := profile.NewService(store)
+	var progressService *progress.Service
+	var profileService *profile.Service
+	if learning != nil {
+		progressService = progress.NewService(learning)
+		profileService = profile.NewService(store, learning)
+	} else {
+		progressService = progress.NewService(nil)
+		profileService = profile.NewService(store, emptyReader{})
+	}
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
 
@@ -298,6 +340,8 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		server:      server,
 		store:       store,
 		pool:        pool,
+		learning:    learning,
+		lpool:       lpool,
 		client:      &http.Client{Jar: jar},
 		plain:       &http.Client{},
 		config:      cfg,
@@ -308,6 +352,12 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		server.Close()
 		store.Close()
 		pool.Close()
+		if learning != nil {
+			learning.Close()
+		}
+		if lpool != nil {
+			lpool.Close()
+		}
 	})
 	return h
 }
@@ -569,4 +619,29 @@ func bearer(token string) string {
 		return ""
 	}
 	return "Bearer " + token
+}
+
+// emptyReader stands in for progress when no CockroachDB test URL is set:
+// profile stats read as an account with no rows. Progress routes come from
+// progress.NewService(nil) and answer 503.
+type emptyReader struct{}
+
+func (emptyReader) ProgressLevels(_ context.Context, _ uuid.UUID) ([]progress.Level, error) {
+	return nil, nil
+}
+
+func (emptyReader) ProgressTotals(_ context.Context, _ uuid.UUID) (progress.Totals, error) {
+	return progress.Totals{}, nil
+}
+
+func (emptyReader) ProgressDailySince(_ context.Context, _ uuid.UUID, _ time.Time) (progress.DailyTotals, error) {
+	return progress.DailyTotals{}, nil
+}
+
+// requireLearning skips a progress test when COCKROACH_TEST_URL is unset.
+func (h *harness) requireLearning(t *testing.T) {
+	t.Helper()
+	if h.learning == nil {
+		t.Skip("COCKROACH_TEST_URL not set; skipping CockroachDB progress test")
+	}
 }

@@ -28,6 +28,8 @@ type progressPayload struct {
 
 func TestProgressImport(t *testing.T) {
 	h := newHarness(t)
+	h.requireLearning(t)
+	seedCourse(t, h)
 	password := "correct horse battery staple"
 	user := h.registerAndVerify(t, "backfill@example.com", password)
 	token := h.login(t, user.Email, password)
@@ -99,8 +101,10 @@ func TestProgressImport(t *testing.T) {
 		XPAwarded  int  `json:"xp_awarded"`
 	}
 	decode(t, record.body, &recordResult)
-	if !recordResult.FirstClear || recordResult.XPAwarded != 20 || recordResult.Level.Key != "c1l1" {
-		t.Fatalf("completion result = %+v, want first clear with 20 XP", recordResult)
+	// The level was imported, so this completion is not the account's first
+	// clear of it and pays no XP; the summary still counts the level once.
+	if recordResult.FirstClear || recordResult.XPAwarded != 0 || recordResult.Level.Key != "c1l1" {
+		t.Fatalf("completion result = %+v, want no first clear after import", recordResult)
 	}
 	get = h.request(t, http.MethodGet, "/v1/progress", nil, token.AccessToken)
 	decode(t, get.body, &body)
@@ -139,6 +143,8 @@ func TestProgressImport(t *testing.T) {
 
 func TestProgressDailyRollup(t *testing.T) {
 	h := newHarness(t)
+	h.requireLearning(t)
+	seedCourse(t, h)
 	password := "correct horse battery staple"
 	user := h.registerAndVerify(t, "rollup@example.com", password)
 	token := h.login(t, user.Email, password)
@@ -189,7 +195,7 @@ func TestProgressDailyRollup(t *testing.T) {
 
 	var day time.Time
 	var lessons, seconds, xp, bestWPM int
-	if err := h.pool.QueryRow(t.Context(), `
+	if err := h.lpool.QueryRow(t.Context(), `
 		SELECT day, lessons, seconds, xp, best_wpm
 		FROM progress_daily
 		WHERE user_id = $1
@@ -209,10 +215,10 @@ func TestProgressDailyRollup(t *testing.T) {
 	// A row from an earlier UTC day is its own bucket; today's write must add
 	// to today instead of replacing or merging into yesterday.
 	previousDay := time.Now().UTC().AddDate(0, 0, -1)
-	if _, err := h.pool.Exec(t.Context(), `
+	if _, err := h.lpool.Exec(t.Context(), `
 		INSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
 		VALUES ($1, $2, 7, 400, 140, 55)
-	`, uuid.MustParse(user.ID), previousDay); err != nil {
+	`, uuid.MustParse(user.ID), previousDay.Format(time.DateOnly)); err != nil {
 		t.Fatalf("seed previous day: %v", err)
 	}
 
@@ -227,22 +233,22 @@ func TestProgressDailyRollup(t *testing.T) {
 		t.Fatalf("new level completion = %d: %s", newLevel.status, newLevel.body)
 	}
 
-	if err := h.pool.QueryRow(t.Context(), `
+	if err := h.lpool.QueryRow(t.Context(), `
 		SELECT lessons, seconds, xp, best_wpm
 		FROM progress_daily
-		WHERE user_id = $1 AND day = ($2 AT TIME ZONE 'UTC')::date
-	`, uuid.MustParse(user.ID), previousDay).Scan(&lessons, &seconds, &xp, &bestWPM); err != nil {
+		WHERE user_id = $1 AND day = $2::date
+	`, uuid.MustParse(user.ID), previousDay.Format(time.DateOnly)).Scan(&lessons, &seconds, &xp, &bestWPM); err != nil {
 		t.Fatalf("read previous day: %v", err)
 	}
 	if lessons != 7 || seconds != 400 || xp != 140 || bestWPM != 55 {
 		t.Fatalf("previous day changed to lessons %d, seconds %d, xp %d, best %d", lessons, seconds, xp, bestWPM)
 	}
 
-	if err := h.pool.QueryRow(t.Context(), `
+	if err := h.lpool.QueryRow(t.Context(), `
 		SELECT lessons, seconds, xp, best_wpm
 		FROM progress_daily
-		WHERE user_id = $1 AND day = (now() AT TIME ZONE 'UTC')::date
-	`, uuid.MustParse(user.ID)).Scan(&lessons, &seconds, &xp, &bestWPM); err != nil {
+		WHERE user_id = $1 AND day = $2::date
+	`, uuid.MustParse(user.ID), today).Scan(&lessons, &seconds, &xp, &bestWPM); err != nil {
 		t.Fatalf("read today: %v", err)
 	}
 	if lessons != 3 || seconds != 110 || xp != 40 || bestWPM != 50 {
@@ -264,7 +270,7 @@ func TestProgressDailyRollup(t *testing.T) {
 		t.Fatalf("import = %d: %s", imported.status, imported.body)
 	}
 	var rows int
-	if err := h.pool.QueryRow(t.Context(), `SELECT count(*) FROM progress_daily WHERE user_id = $1`, uuid.MustParse(other.ID)).Scan(&rows); err != nil {
+	if err := h.lpool.QueryRow(t.Context(), `SELECT count(*) FROM progress_daily WHERE user_id = $1`, uuid.MustParse(other.ID)).Scan(&rows); err != nil {
 		t.Fatalf("count imported daily rows: %v", err)
 	}
 	if rows != 0 {
@@ -274,6 +280,8 @@ func TestProgressDailyRollup(t *testing.T) {
 
 func TestProgressRecording(t *testing.T) {
 	h := newHarness(t)
+	h.requireLearning(t)
+	seedCourse(t, h)
 	password := "correct horse battery staple"
 	user := h.registerAndVerify(t, "progress@example.com", password)
 	token := h.login(t, user.Email, password)
@@ -364,5 +372,28 @@ func TestProgressRecording(t *testing.T) {
 	decode(t, isolated.body, &isolatedBody)
 	if len(isolatedBody.Levels) != 0 {
 		t.Fatalf("other account saw %+v", isolatedBody.Levels)
+	}
+}
+
+// seedCourse installs the published typing-v4 course the CockroachDB store
+// validates completions and imports against. The harness truncates progress
+// tables per test; the course rows are idempotent fixtures.
+func seedCourse(t *testing.T, h *harness) {
+	t.Helper()
+	if _, err := h.lpool.Exec(t.Context(), `
+		INSERT INTO course_editions (edition_id, course_version, title, status)
+		VALUES ('typing-v4', 4, 'Fixture course', 'published')
+		ON CONFLICT (edition_id) DO NOTHING;
+
+		INSERT INTO chapters (edition_id, position, title, difficulty, case_sensitive, focus, tips)
+		VALUES ('typing-v4', 1, 'Home row', 1, false, 'index fingers', '[]'::jsonb)
+		ON CONFLICT (edition_id, position) DO NOTHING;
+
+		INSERT INTO levels (edition_id, chapter_position, level_position, level_key, name, min_wpm, max_mistakes)
+		VALUES ('typing-v4', 1, 1, 'c1l1', 'First keys', 14, 5),
+		       ('typing-v4', 1, 2, 'c1l2', 'Next keys', 15, 5)
+		ON CONFLICT (edition_id, level_key) DO NOTHING
+	`); err != nil {
+		t.Fatalf("seed course: %v", err)
 	}
 }

@@ -1,7 +1,7 @@
 // Package progress records how far an account has moved through the typing
-// course. It keeps its own storage seam (and its own table, without foreign
-// keys to identity) so the data can be moved to a separate database later
-// without reshaping the account service.
+// course. The store is the CockroachDB learning database; identity stays on
+// PostgreSQL. A nil store answers an unavailable error, so a development
+// boot without LEARNING_DATABASE_URL still serves identity routes.
 package progress
 
 import (
@@ -145,7 +145,13 @@ func NewService(store Store) *Service {
 	return &Service{store: store}
 }
 
+// errUnavailable is what a nil store returns. The HTTP layer maps it to 503.
+var errUnavailable = apperr.Unavailable("progress storage is not configured")
+
 func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, error) {
+	if s.store == nil {
+		return Snapshot{}, errUnavailable
+	}
 	levels, err := s.store.ProgressLevels(ctx, userID)
 	if err != nil {
 		return Snapshot{}, err
@@ -184,6 +190,9 @@ func (s *Service) editionID() string {
 }
 
 func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Completion) (RecordResult, error) {
+	if s.store == nil {
+		return RecordResult{}, errUnavailable
+	}
 	if err := validate(completion); err != nil {
 		return RecordResult{}, err
 	}
@@ -195,6 +204,9 @@ func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Compl
 // twice (or from two devices) leaves the counters alone; only the best stars,
 // WPM, and carried totals rise.
 func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals) error {
+	if s.store == nil {
+		return errUnavailable
+	}
 	if totals.Lessons < 0 || totals.Lessons > maxDeviceLessons {
 		return apperr.Invalid("totals.lessons is out of range.")
 	}

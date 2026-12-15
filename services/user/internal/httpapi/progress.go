@@ -147,9 +147,10 @@ func (s *Server) handleImportProgress(w http.ResponseWriter, r *http.Request) {
 			WPM   int    `json:"best_wpm"`
 		} `json:"levels"`
 		Totals struct {
-			Lessons int `json:"lessons"`
-			Seconds int `json:"seconds"`
-			BestWPM int `json:"best_wpm"`
+			Lessons      int      `json:"lessons"`
+			Seconds      int      `json:"seconds"`
+			BestWPM      int      `json:"best_wpm"`
+			ActivityDays []string `json:"activity_days"`
 		} `json:"totals"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
@@ -162,6 +163,14 @@ func (s *Server) handleImportProgress(w http.ResponseWriter, r *http.Request) {
 		levels = append(levels, progress.ImportLevel{Key: level.Key, Stars: level.Stars, WPM: level.WPM})
 	}
 	totals := progress.DeviceTotals{Lessons: request.Totals.Lessons, Seconds: request.Totals.Seconds, BestWPM: request.Totals.BestWPM}
+	for _, day := range request.Totals.ActivityDays {
+		parsed, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			writeError(w, r, apperr.Invalid("activity_days entries must be YYYY-MM-DD dates."), s.logger)
+			return
+		}
+		totals.ActivityDates = append(totals.ActivityDates, parsed)
+	}
 	if err := s.progress.Import(r.Context(), userID, levels, totals); err != nil {
 		writeError(w, r, err, s.logger)
 		return

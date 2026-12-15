@@ -7,9 +7,20 @@ export { chapters, lessons } from './curriculum.ts'
 import { lessons } from './curriculum.ts'
 export const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
 export function initialProgress(): Progress { return {completed:0,stars:[],courseVersion:COURSE_VERSION,unearnedLevels:[],xp:0,bestWpm:0,lessons:0,seconds:0,dates:[],today:todayKey(),todayLessons:0,todaySeconds:0,todayBest:0} }
-export function readProgress(): Progress {
+export const LEGACY_BLOB_KEY = 'rugo-progress'
+
+/** The raw saved blob text for the one-time import, or null when absent. */
+export function readLegacyBlob(storage: { getItem: (key: string) => string | null } = localStorage, key: string = LEGACY_BLOB_KEY): string | null {
+  try { return storage.getItem(key) } catch { return null }
+}
+
+export function clearLegacyBlob(storage: { removeItem: (key: string) => void } = localStorage, key: string = LEGACY_BLOB_KEY): void {
+  try { storage.removeItem(key) } catch { /* nothing to clear in a browser that refuses storage */ }
+}
+
+export function readProgress(storage: { getItem: (key: string) => string | null } = localStorage): Progress {
   try {
-    const value = JSON.parse(localStorage.getItem('rugo-progress') || 'null')
+    const value = JSON.parse(storage.getItem(LEGACY_BLOB_KEY) || 'null')
     if (!value || typeof value.completed !== 'number' || !Array.isArray(value.dates)) return initialProgress()
     const migrated = migrateCourseProgress(value)
     const merged = {

@@ -367,3 +367,81 @@ func TestCourseReads(t *testing.T) {
 		t.Fatalf("draft lesson err = %v, want not found", err)
 	}
 }
+
+func TestAccountCopyRoundTrip(t *testing.T) {
+	store, _, _ := setup(t)
+	ctx := context.Background()
+	userID := uuid.New()
+	at := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	account := progress.StoredAccount{
+		Levels: []progress.Level{
+			{Key: "c1l1", Stars: 3, BestWPM: 41, Clears: 4, Seconds: 180,
+				FirstClearedAt: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC),
+				UpdatedAt:      time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)},
+			{Key: "c1l2", Stars: 1, BestWPM: 22, Clears: 1, Seconds: 95,
+				FirstClearedAt: time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC),
+				UpdatedAt:      time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)},
+		},
+		Totals: progress.Totals{ExtraLessons: 2, ExtraSeconds: 300, BestWPM: 55},
+		Daily: []progress.StoredDaily{
+			{Day: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), Lessons: 3, Seconds: 200, XP: 40, BestWPM: 41},
+			{Day: time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), Lessons: 2, Seconds: 150, XP: 20, BestWPM: 30},
+		},
+	}
+
+	if err := store.StoreAccountCopy(ctx, userID, account, at); err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+	// A second run writes the same values and must not add to any counter.
+	later := at.Add(time.Hour)
+	if err := store.StoreAccountCopy(ctx, userID, account, later); err != nil {
+		t.Fatalf("copy again: %v", err)
+	}
+
+	copied, err := store.StoredAccount(ctx, userID)
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	want := progress.Summarize(account.Levels, account.Totals)
+	got := progress.Summarize(copied.Levels, copied.Totals)
+	if !progress.SummariesEqual(want, got) {
+		t.Fatalf("summaries differ: want %+v, got %+v", want, got)
+	}
+	if len(copied.Levels) != 2 || len(copied.Daily) != 2 {
+		t.Fatalf("copied = %+v, want 2 levels and 2 daily rows", copied)
+	}
+	level := copied.Levels[0]
+	if level.Key != "c1l1" || level.Clears != 4 || level.Seconds != 180 || level.Stars != 3 || level.BestWPM != 41 {
+		t.Fatalf("c1l1 copied as %+v, want exact values", level)
+	}
+	if !level.FirstClearedAt.Equal(time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)) {
+		t.Fatalf("first cleared = %v, want the source timestamp", level.FirstClearedAt)
+	}
+	if copied.Totals != account.Totals {
+		t.Fatalf("carried totals = %+v, want %+v", copied.Totals, account.Totals)
+	}
+	if copied.Daily[0].Lessons != 3 || copied.Daily[1].XP != 20 {
+		t.Fatalf("daily copied as %+v, want exact slices", copied.Daily)
+	}
+	days, err := store.ActivityDays(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(days) != 2 {
+		t.Fatalf("activity days = %v, want the two copied days", days)
+	}
+
+	// An unknown level fails the whole copy and writes nothing.
+	other := uuid.New()
+	bad := progress.StoredAccount{Levels: []progress.Level{{Key: "c9l9", Stars: 3, BestWPM: 40, Clears: 1}}}
+	if err := store.StoreAccountCopy(ctx, other, bad, at); !apperr.IsKind(err, apperr.KindValidation) {
+		t.Fatalf("unknown level copy err = %v, want a validation error", err)
+	}
+	stored, err := store.StoredAccount(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Levels) != 0 {
+		t.Fatalf("failed copy stored levels: %+v", stored.Levels)
+	}
+}

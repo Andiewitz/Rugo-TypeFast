@@ -1,7 +1,7 @@
 import { apiBaseURL } from './auth/config'
 import type { ImportLevel, ServerProgress } from './progressMerge'
 
-export type DeviceTotals = { lessons: number; seconds: number; best_wpm: number }
+export type DeviceTotals = { lessons: number; seconds: number; best_wpm: number; activity_days?: string[] }
 
 export type Completion = {
   level_key: string
@@ -25,18 +25,20 @@ export async function fetchServerProgress(accessToken: string): Promise<ServerPr
 }
 
 /**
- * Upload levels this device cleared before signing in. Safe to repeat: the
- * server only raises stars and WPM and never counts a level twice.
+ * Upload levels this device cleared before signing in. Returns true only
+ * when the server accepted the batch, so the caller can clear the old blob.
+ * Safe to repeat either way: the server only raises stars and WPM and never
+ * counts a level twice, and activity dates only join the streak list.
  */
-export async function importServerProgress(accessToken: string, levels: ImportLevel[], totals: DeviceTotals): Promise<void> {
+export async function importServerProgress(accessToken: string, levels: ImportLevel[], totals: DeviceTotals): Promise<boolean> {
   try {
-    await fetch(`${apiBaseURL}/v1/progress`, {
+    return (await fetch(`${apiBaseURL}/v1/progress`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ levels, totals }),
-    })
+    })).ok
   } catch {
-    // The local copy is untouched; the next sign-in retries the backfill.
+    return false
   }
 }
 
