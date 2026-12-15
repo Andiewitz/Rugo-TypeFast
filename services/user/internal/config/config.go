@@ -61,6 +61,10 @@ type Config struct {
 	AutoMigrate           bool
 	TrustProxy            bool
 	TrustedProxies        []netip.Prefix
+	// RailwayEdgeIP turns on the X-Real-IP edge path (RAILWAY_REQUEST_IP).
+	// Railway publishes no stable proxy CIDR, so named-proxy trust cannot
+	// cover its edge; this opt-in reads the edge-set header instead.
+	RailwayEdgeIP bool
 	RevocationRefresh     time.Duration
 	RetentionInterval     time.Duration
 	RetentionOutboxWindow time.Duration
@@ -181,6 +185,10 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.TrustProxy, err = boolEnv("TRUST_PROXY", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RailwayEdgeIP, err = boolEnv("RAILWAY_REQUEST_IP", false)
 	if err != nil {
 		return Config{}, err
 	}

@@ -371,6 +371,39 @@ func TestRequestID(t *testing.T) {
 	}
 }
 
+// TestClientIPEdgePath pins the Railway edge rule: with the opt-in stamped
+// on the request, a valid X-Real-IP wins; without it, the header is ignored
+// like any other spoofable header; a malformed value falls back to the peer.
+func TestClientIPEdgePath(t *testing.T) {
+	t.Parallel()
+
+	on := &Server{config: config.Config{RailwayEdgeIP: true}}
+	off := &Server{}
+
+	stamp := func(server *Server, request *http.Request) *http.Request {
+		ctx := request.Context()
+		ctx = contextWithEdge(ctx, server.config.RailwayEdgeIP)
+		return request.WithContext(ctx)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.RemoteAddr = "10.0.0.1:5555"
+	request.Header.Set("X-Real-IP", "203.0.113.7")
+	if got := clientIP(stamp(on, request), on.config); got != "203.0.113.7" {
+		t.Fatalf("edge on: got %q, want the edge IP", got)
+	}
+	if got := clientIP(stamp(off, request), off.config); got != "10.0.0.1" {
+		t.Fatalf("edge off: got %q, want the peer", got)
+	}
+
+	bad := httptest.NewRequest(http.MethodGet, "/", nil)
+	bad.RemoteAddr = "10.0.0.1:5555"
+	bad.Header.Set("X-Real-IP", "bogus")
+	if got := clientIP(stamp(on, bad), on.config); got != "10.0.0.1" {
+		t.Fatalf("malformed edge IP: got %q, want the peer", got)
+	}
+}
+
 func TestRateLimit(t *testing.T) {
 	t.Parallel()
 

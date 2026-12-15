@@ -142,7 +142,7 @@ func (s *Server) Routes() http.Handler {
 
 	mux.Handle("POST /internal/v1/authz/check", s.rateLimit(rate.Every(50*time.Millisecond), 20, http.HandlerFunc(s.handleInternalAuthz)))
 
-	handler := s.withRequestID(
+	handler := s.withRailwayEdgeIP(s.withRequestID(
 		s.recoverer(
 			s.logRequests(
 				s.cors(
@@ -152,7 +152,7 @@ func (s *Server) Routes() http.Handler {
 				),
 			),
 		),
-	)
+	))
 	return handler
 }
 

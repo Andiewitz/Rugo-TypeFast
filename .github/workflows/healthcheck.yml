@@ -1,0 +1,93 @@
+name: External health check
+
+# Stage 7 (ideal-state hardening plan): an outside checker that watches the
+# production API so an outage alerts even when the app itself cannot speak.
+# GitHub Actions cron runs at most every 5 minutes, so /healthz and /readyz
+# are probed in this one job, and a failure is confirmed by a second probe
+# about a minute later in the same run. Two consecutive failed probes alert;
+# one is logged only, because a brief blip during a deploy is not an outage.
+#
+# Set the ALERT_WEBHOOK_URL repository secret to a generic webhook that
+# accepts a JSON POST. Until it is set, the job still runs, still turns red
+# on a confirmed outage, and logs the alert it would have sent. It never
+# passes silently while the site is down.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Base URL to check (defaults to production)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-healthcheck
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe health and readiness
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://rugo-typefast-production.up.railway.app' }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -u
+
+          probe_once() {
+            # Prints "health ready kind". Kind separates a dead process
+            # (both probes fail) from a dead database (/readyz fails
+            # while /healthz still answers).
+            health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$BASE_URL/healthz" 2>/dev/null || echo 000)"
+            ready="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$BASE_URL/readyz" 2>/dev/null || echo 000)"
+            if [ "$health" = "200" ] && [ "$ready" = "200" ]; then
+              kind="ok"
+            elif [ "$health" != "200" ]; then
+              kind="process down"
+            else
+              kind="database unavailable"
+            fi
+            echo "$health $ready $kind"
+          }
+
+          first="$(probe_once)"
+          echo "healthcheck: first probe: $first"
+          case "$first" in
+            *" ok") echo "healthcheck: /healthz 200, /readyz 200"; exit 0 ;;
+          esac
+
+          echo "healthcheck: first probe failed; confirming in 60 seconds"
+          sleep 60
+          second="$(probe_once)"
+          echo "healthcheck: second probe: $second"
+          case "$second" in
+            *" ok") echo "healthcheck: recovered on second probe; no alert"; exit 0 ;;
+          esac
+
+          kind="$(echo "$second" | awk '{$1=""; $2=""; sub(/^  /,""); print}')"
+          health="$(echo "$second" | awk '{print $1}')"
+          ready="$(echo "$second" | awk '{print $2}')"
+          payload="$(printf '{"source":"rugo-external-healthcheck","kind":"%s","healthz":"%s","readyz":"%s","base_url":"%s","consecutive_failures":2,"run_id":"%s"}' \
+            "$kind" "$health" "$ready" "$BASE_URL" "$RUN_ID")"
+
+          if [ -z "${ALERT_WEBHOOK_URL:-}" ]; then
+            echo "healthcheck: ALERT_WEBHOOK_URL is not set; alert would be: $payload"
+          else
+            if curl -sS --max-time 15 -X POST -H 'Content-Type: application/json' -d "$payload" "$ALERT_WEBHOOK_URL" >/dev/null; then
+              echo "healthcheck: alert posted ($kind)"
+            else
+              echo "healthcheck: WARNING alert post failed"
+            fi
+          fi
+
+          # A confirmed outage must turn the run red, so the failure is
+          # visible even before a webhook secret exists.
+          exit 1

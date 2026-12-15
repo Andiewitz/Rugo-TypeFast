@@ -220,8 +220,64 @@ func (s *Server) checkOrigin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// RailwayRequestIP is the environment knob that turns on the edge client-IP
+// path. Railway's HTTP edge publishes no stable proxy CIDR and overwrites
+// X-Real-IP and X-Forwarded-For on every edge request, replacing (not
+// appending) caller-supplied values, so the edge path reads X-Real-IP
+// directly and never names a proxy range. Requests that skip the edge
+// (private networking inside the same environment) can forge that header,
+// so this path is off unless the deployment opts in.
+const RailwayRequestIP = "RAILWAY_REQUEST_IP"
+
+type railwayEdgeKey struct{}
+
+// edgeIPEnabled reports whether the X-Real-IP edge path is on for this
+// request. The server stamps it from config in withRailwayEdgeIP; requests
+// built outside the server (tests) default to off.
+func edgeIPEnabled(r *http.Request) bool {
+	enabled, _ := r.Context().Value(railwayEdgeKey{}).(bool)
+	return enabled
+}
+
+// withRailwayEdgeIP stamps the config flag onto every request context.
+func (s *Server) withRailwayEdgeIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := contextWithEdge(r.Context(), s.config.RailwayEdgeIP)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// railwayEdgeIP returns the client IP Railway's edge put in X-Real-IP, or
+// "" when the opt-in is off or the header is absent or malformed.
+func railwayEdgeIP(r *http.Request) string {
+	if !edgeIPEnabled(r) {
+		return ""
+	}
+	value := strings.TrimSpace(r.Header.Get("X-Real-IP"))
+	if value == "" {
+		return ""
+	}
+	addr, err := netip.ParseAddr(value)
+	if err != nil {
+		return ""
+	}
+	return addr.String()
+}
+
+// contextWithEdge stamps the edge opt-in on a context. withRailwayEdgeIP
+// (the middleware) and tests both use it, so the key lives in one place.
+func contextWithEdge(ctx context.Context, enabled bool) context.Context {
+	return context.WithValue(ctx, railwayEdgeKey{}, enabled)
+}
+
 func clientIP(r *http.Request, cfg config.Config) string {
 	remote := remoteAddr(r)
+	// Edge path (opt-in): Railway overwrites X-Real-IP on edge traffic, so a
+	// valid value there is the client the edge saw. A malformed value falls
+	// back to the peer, never to a guess.
+	if ip := railwayEdgeIP(r); ip != "" {
+		return ip
+	}
 	if !cfg.TrustProxy {
 		return remote
 	}
