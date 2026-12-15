@@ -20,6 +20,7 @@ type prometheusMetrics struct {
 	emailDeliveryFailedTotal prometheus.Counter
 	revocationRefreshFailed  prometheus.Counter
 	retentionDeletedTotal    *prometheus.CounterVec
+	learningReadsTotal       *prometheus.CounterVec
 	buildInfo                *prometheus.GaugeVec
 }
 
@@ -87,6 +88,16 @@ func NewPrometheus() Metrics {
 	for _, table := range []string{"one_time_tokens", "sessions", "outbox_events", "audit_events"} {
 		retentionDeletedTotal.WithLabelValues(table)
 	}
+	// Learning reads (Stage 5): course and public-profile reads run on
+	// follower replicas, own-snapshot reads stay strong. The label is the
+	// read kind, so the split shows up in the scrape.
+	learningReadsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Namespace: "rugo", Subsystem: "user", Name: "learning_reads_total",
+		Help: "Learning-database reads by kind: strong, follower.",
+	}, []string{"kind"})
+	for _, kind := range []string{"strong", "follower"} {
+		learningReadsTotal.WithLabelValues(kind)
+	}
 
 	buildInfo := prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
@@ -106,7 +117,7 @@ func NewPrometheus() Metrics {
 	}
 
 	registry := prometheus.NewRegistry()
-	registry.MustRegister(httpRequestsTotal, httpRequestDuration, panicsTotal, revocationEvents, buildInfo, auditWriteFailedTotal, outboxDeadTotal, emailDeliveryFailedTotal, revocationRefreshFailed, retentionDeletedTotal)
+	registry.MustRegister(httpRequestsTotal, httpRequestDuration, panicsTotal, revocationEvents, buildInfo, auditWriteFailedTotal, outboxDeadTotal, emailDeliveryFailedTotal, revocationRefreshFailed, retentionDeletedTotal, learningReadsTotal)
 
 	return &prometheusMetrics{
 		registry:                 registry,
@@ -119,6 +130,7 @@ func NewPrometheus() Metrics {
 		emailDeliveryFailedTotal: emailDeliveryFailedTotal,
 		revocationRefreshFailed:  revocationRefreshFailed,
 		retentionDeletedTotal:    retentionDeletedTotal,
+		learningReadsTotal:       learningReadsTotal,
 		buildInfo:                buildInfo,
 	}
 }
@@ -164,6 +176,12 @@ func (m *prometheusMetrics) AddRevocationRefreshFailed() {
 func (m *prometheusMetrics) AddRetentionDeleted(table string, n int64) {
 	if m.retentionDeletedTotal != nil && n > 0 {
 		m.retentionDeletedTotal.WithLabelValues(table).Add(float64(n))
+	}
+}
+
+func (m *prometheusMetrics) AddLearningRead(kind string) {
+	if m.learningReadsTotal != nil {
+		m.learningReadsTotal.WithLabelValues(kind).Inc()
 	}
 }
 

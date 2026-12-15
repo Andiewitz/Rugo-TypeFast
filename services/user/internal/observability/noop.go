@@ -19,5 +19,6 @@ func (NoopMetrics) AddOutboxDead()                                 {}
 func (NoopMetrics) AddEmailDeliveryFailed()                        {}
 func (NoopMetrics) AddRevocationRefreshFailed()                    {}
 func (NoopMetrics) AddRetentionDeleted(string, int64)              {}
+func (NoopMetrics) AddLearningRead(string)                         {}
 func (NoopMetrics) SetBuildInfo(string)                            {}
 func (NoopMetrics) Handler() http.Handler                          { return http.NotFoundHandler() }

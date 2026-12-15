@@ -649,6 +649,14 @@ read public profile immediately (may lag within the bound), read own
 snapshot (never lags); documented bounds match observed behaviour; no
 regression in the profile/progress suites.
 
+*Stage 5 outcome (2026-12-15):*
+
+- Course reads: `CurrentEdition` and `Lesson` now run as bounded follower reads (as of five seconds ago, one read-only transaction per read). A published edition never changes, so the bound cannot be observed for course content. If CockroachDB rejects the as-of timestamp, the read runs once more strong. Course responses now carry `Cache-Control: public, max-age=86400` and an `ETag` of `"course-<edition_id>"`; `writeJSON` keeps a preset Cache-Control instead of forcing `no-store` on every response.
+- Public profile stats: a new `ForPublic` twin on each progress read. Public profile reads use the twins; own profile and own snapshot reads keep the strong methods and always see the signed-in account's latest write. The completion write path is unchanged and stays strong.
+- Metric: `rugo_user_learning_reads_total` counts reads by `kind` (`strong` or `follower`); both series start at zero. The store records through `SetReadRecorder`, wired in `cmd/api` to the Prometheus counter.
+- Drill: `TestFollowerReadDrill` on CockroachDB v26.4.2 single-node passes — after a completion, the strong read shows the row at once; the public read may lag inside the five-second bound (observed empty), and shows the row after the bound. This proves the bound logic; true follower lag needs a multi-node cluster (Stage 0 note). `TestCourseReads` passes. `TestProfiles`, `TestProgressImport`, `TestProgressDailyRollup`, and `TestProgressRecording` pass against local PostgreSQL + CockroachDB. One stale expectation was corrected: the int profile test still expected the pre-Stage-3 `204` completion response; it now expects `200`.
+- Not done here: no multi-node lag measurement (no cluster in this environment); course/lesson follower reads were exercised on one node, where they read the leaseholder as of five seconds ago.
+
 **Stage 6 — Docs and cleanup** (`dev/cockroach-docs-cleanup`)
 Rewrite the storage sections of `docs/systems/client-app.md`,
 `docs/systems/learning-path.md`, and `docs/systems/user-service.md`

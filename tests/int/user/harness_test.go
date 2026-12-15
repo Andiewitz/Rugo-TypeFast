@@ -638,6 +638,18 @@ func (emptyReader) ProgressDailySince(_ context.Context, _ uuid.UUID, _ time.Tim
 	return progress.DailyTotals{}, nil
 }
 
+func (emptyReader) ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
+	return emptyReader{}.ProgressLevels(ctx, userID)
+}
+
+func (emptyReader) ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
+	return emptyReader{}.ProgressTotals(ctx, userID)
+}
+
+func (emptyReader) ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
+	return emptyReader{}.ProgressDailySince(ctx, userID, since)
+}
+
 // requireLearning skips a progress test when COCKROACH_TEST_URL is unset.
 func (h *harness) requireLearning(t *testing.T) {
 	t.Helper()

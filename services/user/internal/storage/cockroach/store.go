@@ -17,6 +17,19 @@ const DefaultEdition = "typing-v4"
 type Store struct {
 	pool    *pgxpool.Pool
 	edition string
+	// onRead, when set, fires once per read with "strong" or "follower"
+	// (Stage 5). The API wiring attaches the Prometheus counter.
+	onRead func(kind string)
+}
+
+// SetReadRecorder attaches the read-kind recorder. A nil value or no call
+// records nothing.
+func (s *Store) SetReadRecorder(fn func(kind string)) { s.onRead = fn }
+
+func (s *Store) recordRead(kind string) {
+	if s.onRead != nil {
+		s.onRead(kind)
+	}
 }
 
 func New(ctx context.Context, databaseURL string) (*Store, error) {

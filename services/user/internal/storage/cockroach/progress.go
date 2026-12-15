@@ -59,8 +59,52 @@ func levelExists(ctx context.Context, tx pgx.Tx, editionID, levelKey string) (bo
 	return exists, err
 }
 
+// ProgressLevelsForPublic reads one account's stats for a public profile
+// (Stage 5). It is the same read as ProgressLevels, but bounded-stale: a
+// stranger may miss a just-finished lesson by up to followerStaleness. If
+// the follower read is rejected, it runs again strong. Own-profile and
+// own-snapshot reads keep using ProgressLevels and stay strong, so the
+// signed-in user always sees their own latest write.
+func (s *Store) ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
+	levels, err := s.progressLevelsAsOf(ctx, userID, true)
+	if err == nil {
+		s.recordRead("follower")
+		return levels, nil
+	}
+	if !isFollowerTimestampError(err) {
+		return nil, err
+	}
+	levels, err = s.progressLevelsAsOf(ctx, userID, false)
+	if err != nil {
+		return nil, err
+	}
+	s.recordRead("strong")
+	return levels, nil
+}
+
 func (s *Store) ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
-	rows, err := s.pool.Query(ctx, `
+	levels, err := s.progressLevelsWith(ctx, s.pool, userID)
+	if err == nil {
+		s.recordRead("strong")
+	}
+	return levels, err
+}
+
+func (s *Store) progressLevelsAsOf(ctx context.Context, userID uuid.UUID, follower bool) ([]progress.Level, error) {
+	if follower {
+		var levels []progress.Level
+		err := s.followerTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			levels, err = s.progressLevelsWith(ctx, tx, userID)
+			return err
+		})
+		return levels, err
+	}
+	return s.progressLevelsWith(ctx, s.pool, userID)
+}
+
+func (s *Store) progressLevelsWith(ctx context.Context, q querier, userID uuid.UUID) ([]progress.Level, error) {
+	rows, err := q.Query(ctx, `
 		SELECT `+levelColumns+`
 		FROM level_progress
 		WHERE user_id = $1 AND edition_id = $2
@@ -83,8 +127,45 @@ func (s *Store) ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progres
 }
 
 func (s *Store) ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
+	return s.progressTotalsWith(ctx, s.pool, userID)
+}
+
+// ProgressTotalsForPublic is the bounded-stale twin of ProgressTotals for
+// public profile stats (Stage 5), with the same strong retry as
+// ProgressLevelsForPublic.
+func (s *Store) ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
+	totals, err := s.progressTotalsAsOf(ctx, userID, true)
+	if err == nil {
+		s.recordRead("follower")
+		return totals, nil
+	}
+	if !isFollowerTimestampError(err) {
+		return progress.Totals{}, err
+	}
+	totals, err = s.progressTotalsAsOf(ctx, userID, false)
+	if err != nil {
+		return progress.Totals{}, err
+	}
+	s.recordRead("strong")
+	return totals, nil
+}
+
+func (s *Store) progressTotalsAsOf(ctx context.Context, userID uuid.UUID, follower bool) (progress.Totals, error) {
+	if follower {
+		var totals progress.Totals
+		err := s.followerTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			totals, err = s.progressTotalsWith(ctx, tx, userID)
+			return err
+		})
+		return totals, err
+	}
+	return s.progressTotalsWith(ctx, s.pool, userID)
+}
+
+func (s *Store) progressTotalsWith(ctx context.Context, q querier, userID uuid.UUID) (progress.Totals, error) {
 	var totals progress.Totals
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT extra_lessons, extra_seconds, best_wpm
 		FROM carried_totals
 		WHERE user_id = $1
@@ -96,8 +177,45 @@ func (s *Store) ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.
 }
 
 func (s *Store) ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
+	return s.progressDailySinceWith(ctx, s.pool, userID, since)
+}
+
+// ProgressDailySinceForPublic is the bounded-stale twin of
+// ProgressDailySince for public profile stats (Stage 5), with the same
+// strong retry as ProgressLevelsForPublic.
+func (s *Store) ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
+	totals, err := s.progressDailySinceAsOf(ctx, userID, since, true)
+	if err == nil {
+		s.recordRead("follower")
+		return totals, nil
+	}
+	if !isFollowerTimestampError(err) {
+		return progress.DailyTotals{}, err
+	}
+	totals, err = s.progressDailySinceAsOf(ctx, userID, since, false)
+	if err != nil {
+		return progress.DailyTotals{}, err
+	}
+	s.recordRead("strong")
+	return totals, nil
+}
+
+func (s *Store) progressDailySinceAsOf(ctx context.Context, userID uuid.UUID, since time.Time, follower bool) (progress.DailyTotals, error) {
+	if follower {
+		var totals progress.DailyTotals
+		err := s.followerTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			totals, err = s.progressDailySinceWith(ctx, tx, userID, since)
+			return err
+		})
+		return totals, err
+	}
+	return s.progressDailySinceWith(ctx, s.pool, userID, since)
+}
+
+func (s *Store) progressDailySinceWith(ctx context.Context, q querier, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
 	var totals progress.DailyTotals
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT COALESCE(SUM(lessons), 0),
 			COALESCE(SUM(seconds), 0),
 			COALESCE(SUM(xp), 0),
