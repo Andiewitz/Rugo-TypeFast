@@ -41,19 +41,45 @@ export async function importServerProgress(accessToken: string, levels: ImportLe
 }
 
 /**
- * Report one cleared level. Local progress is already saved, so a failed
- * request costs nothing on this device; the next sign-in merges what the
- * server did receive.
+ * Report one cleared level. Returns true only when the server accepted it,
+ * so the pending queue keeps the entry (with its persisted completion_id)
+ * and retries it later. A network failure and a rejection both keep it:
+ * the server is idempotent on completion_id, so a repeat send is safe.
  */
-export async function sendCompletion(accessToken: string, completion: Completion): Promise<void> {
+export async function sendCompletion(accessToken: string, completion: Completion): Promise<boolean> {
   try {
-    await fetch(`${apiBaseURL}/v1/progress/completions`, {
+    return (await fetch(`${apiBaseURL}/v1/progress/completions`, {
       method: 'POST',
       keepalive: true,
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(completion),
-    })
+    })).ok
   } catch {
-    // Offline or the API rejected it; the device keeps the result.
+    return false
+  }
+}
+
+export type ServerLesson = {
+  edition_id: string
+  level_key: string
+  name: string
+  chapter_index: number
+  level_index: number
+  min_wpm: number
+  max_mistakes: number
+  case_sensitive: boolean
+  rounds: string[]
+}
+
+/** Read one level's server-assembled rounds. Null means: use the bundled course. */
+export async function fetchLesson(editionID: string, levelKey: string): Promise<ServerLesson | null> {
+  try {
+    const response = await fetch(`${apiBaseURL}/v1/courses/${encodeURIComponent(editionID)}/lessons/${encodeURIComponent(levelKey)}`)
+    if (!response.ok) return null
+    const lesson = await response.json() as ServerLesson
+    if (!Array.isArray(lesson.rounds) || lesson.rounds.length === 0) return null
+    return lesson
+  } catch {
+    return null
   }
 }

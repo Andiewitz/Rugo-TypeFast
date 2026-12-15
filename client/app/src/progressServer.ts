@@ -1,0 +1,250 @@
+import { lessons } from './curriculum.ts'
+import { isFirstClear, sanitizeCompleted, sanitizeUnearnedLevels } from './courseProgress.ts'
+import { sanitizeStars } from './components/lesson/savedStars.ts'
+import { resetDailyTotals } from './dailyProgress.ts'
+import { initialProgress, todayKey, type Progress } from './progress.ts'
+import { levelIndex } from './progressMerge.ts'
+import type { ServerProgress } from './progressMerge.ts'
+import { recordBestStars } from './components/lesson/stars.ts'
+import type { Completion } from './progressSync.ts'
+
+// The server is the source of truth for progress (CockroachDB plan Stage 3).
+// This module derives the same `Progress` shape the components already read
+// from a server snapshot, keeps a per-account cache of the last snapshot for
+// instant/offline display, and holds completions the server has not yet
+// confirmed in a per-account pending queue. The browser never decides XP,
+// stars, or completion counts on its own: those come back with the snapshot
+// (and, for a just-finished level, the pending entry and the optimistic
+// apply below are replaced by the next snapshot).
+
+export type CacheStorage = {
+  getItem: (key: string) => string | null
+  setItem: (key: string, value: string) => void
+  removeItem: (key: string) => void
+}
+
+function defaultStorage(): CacheStorage | undefined {
+  try {
+    return localStorage
+  } catch {
+    return undefined
+  }
+}
+
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+}
+
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+function cleanDays(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const days = (value as unknown[]).filter((day): day is string => typeof day === 'string' && DAY_PATTERN.test(day))
+  return [...new Set(days)].sort()
+}
+
+/**
+ * Derive display progress from a server snapshot. `completed` is the highest
+ * cleared level plus one (the path frontier the UI expects); levels below
+ * that frontier with no server row are the unearned ones. Today comes from
+ * the snapshot's own day slice, never from local guesses; if the snapshot's
+ * day is not the local today, today's totals start at zero.
+ */
+export function progressFromSnapshot(snapshot: ServerProgress | null, today: string = todayKey()): Progress | null {
+  if (!snapshot || !Array.isArray(snapshot.levels)) return null
+
+  const stars = sanitizeStars(new Array(lessons.length).fill(0), lessons.length)
+  const cleared = new Set<number>()
+  for (const level of snapshot.levels) {
+    if (!level || typeof level.key !== 'string') continue
+    const index = levelIndex(level.key)
+    if (index < 0) continue
+    cleared.add(index)
+    stars[index] = Math.max(stars[index] || 0, Math.min(3, count(level.stars)))
+  }
+
+  const completed = cleared.size ? Math.max(...cleared) + 1 : 0
+  const unearnedLevels = Array.from({ length: completed }, (_, index) => index).filter(index => !cleared.has(index))
+  const summary = snapshot.summary || {}
+  const serverToday = snapshot.today && snapshot.today.day === today ? snapshot.today : null
+
+  return {
+    ...initialProgress(),
+    completed: sanitizeCompleted(completed, lessons.length),
+    stars,
+    unearnedLevels,
+    xp: count(summary.xp),
+    bestWpm: count(summary.best_wpm),
+    lessons: count(summary.lessons),
+    seconds: count(summary.seconds),
+    dates: cleanDays(snapshot.activity_days),
+    today,
+    todayLessons: serverToday ? count(serverToday.lessons) : 0,
+    todaySeconds: serverToday ? count(serverToday.seconds) : 0,
+    todayBest: serverToday ? count(serverToday.best_wpm) : 0,
+  }
+}
+
+/**
+ * Show a just-cleared level right away, before the server confirms it. The
+ * next snapshot replaces this entirely; the pending queue entry is what
+ * guarantees the clear reaches the server exactly once.
+ */
+export function applyCompletion(progress: Progress, index: number, stars: number, wpm: number, seconds: number): Progress {
+  const today = todayKey()
+  const base = resetDailyTotals(progress, today)
+  const firstClear = isFirstClear(base, index)
+  return {
+    ...base,
+    completed: Math.max(base.completed, index + 1),
+    stars: recordBestStars(base.stars, index, stars),
+    unearnedLevels: base.unearnedLevels.filter(level => level !== index),
+    xp: base.xp + (firstClear ? 20 : 0),
+    bestWpm: Math.max(base.bestWpm, wpm),
+    lessons: base.lessons + 1,
+    seconds: base.seconds + seconds,
+    dates: base.dates.includes(today) ? base.dates : [...base.dates, today],
+    todayLessons: base.todayLessons + 1,
+    todaySeconds: base.todaySeconds + seconds,
+    todayBest: Math.max(base.todayBest, wpm),
+  }
+}
+
+// --- Per-account cache -----------------------------------------------------
+
+export const progressCacheKey = (userId: string) => `rugo-progress-cache-${userId}`
+export const pendingKey = (userId: string) => `rugo-pending-${userId}`
+
+function sanitizeCached(value: unknown): Progress | null {
+  if (!value || typeof value !== 'object') return null
+  const cached = value as Partial<Progress>
+  if (typeof cached.completed !== 'number' || !Array.isArray(cached.dates)) return null
+  const merged: Progress = {
+    ...initialProgress(),
+    ...cached,
+    completed: sanitizeCompleted(cached.completed, lessons.length),
+    stars: sanitizeStars(cached.stars, lessons.length),
+    unearnedLevels: sanitizeUnearnedLevels(cached.unearnedLevels, lessons.length),
+    xp: count(cached.xp),
+    bestWpm: count(cached.bestWpm),
+    lessons: count(cached.lessons),
+    seconds: count(cached.seconds),
+    dates: cleanDays(cached.dates),
+    today: typeof cached.today === 'string' && DAY_PATTERN.test(cached.today) ? cached.today : todayKey(),
+    todayLessons: count(cached.todayLessons),
+    todaySeconds: count(cached.todaySeconds),
+    todayBest: count(cached.todayBest),
+    legacyCourse: undefined,
+    previousCourse: undefined,
+  }
+  return resetDailyTotals(merged, todayKey())
+}
+
+/** The last snapshot-derived progress for this account, or null. */
+export function readProgressCache(userId: string, storage: CacheStorage | undefined = defaultStorage()): Progress | null {
+  if (!storage || !userId) return null
+  try {
+    return sanitizeCached(JSON.parse(storage.getItem(progressCacheKey(userId)) || 'null'))
+  } catch {
+    return null
+  }
+}
+
+/** Replace this account's cache wholesale. Returns false when storage failed. */
+export function writeProgressCache(userId: string, progress: Progress, storage: CacheStorage | undefined = defaultStorage()): boolean {
+  if (!storage || !userId) return false
+  try {
+    storage.setItem(progressCacheKey(userId), JSON.stringify(progress))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Drop this account's cached copy (on sign-out). Pending entries stay. */
+export function clearProgressCache(userId: string, storage: CacheStorage | undefined = defaultStorage()): void {
+  if (!storage || !userId) return
+  try {
+    storage.removeItem(progressCacheKey(userId))
+  } catch {
+    // Nothing to clean up in a browser that refuses storage.
+  }
+}
+
+// --- Per-account pending queue ---------------------------------------------
+
+export type PendingCompletion = Completion
+
+/** Completions saved for this account that the server has not confirmed. */
+export function readPending(userId: string, storage: CacheStorage | undefined = defaultStorage()): PendingCompletion[] {
+  if (!storage || !userId) return []
+  try {
+    const value = JSON.parse(storage.getItem(pendingKey(userId)) || 'null')
+    if (!Array.isArray(value)) return []
+    return value.filter((entry): entry is PendingCompletion =>
+      !!entry && typeof entry === 'object'
+      && typeof entry.level_key === 'string'
+      && typeof entry.completion_id === 'string' && entry.completion_id.length > 0)
+  } catch {
+    return []
+  }
+}
+
+function writePending(userId: string, queue: PendingCompletion[], storage: CacheStorage | undefined): void {
+  if (!storage) return
+  try {
+    storage.setItem(pendingKey(userId), JSON.stringify(queue))
+  } catch {
+    // The completion id was generated by the caller; if storage refuses the
+    // write we still try to send now, so the clear is not lost silently.
+  }
+}
+
+/**
+ * Save a completion before its first send. Persisting the `completion_id`
+ * first is what makes a retry the same completion, so the server counts it
+ * once even when the first response never arrived.
+ */
+export function enqueuePending(userId: string, completion: PendingCompletion, storage: CacheStorage | undefined = defaultStorage()): void {
+  if (!userId) return
+  const queue = readPending(userId, storage)
+  if (queue.some(entry => entry.completion_id === completion.completion_id)) return
+  writePending(userId, [...queue, completion], storage)
+}
+
+const flushing = new Map<string, Promise<boolean>>()
+
+/**
+ * Send this account's saved completions in order. Stops at the first failure
+ * so order is kept; whatever remains retries on the next flush (sign-in
+ * load, lesson finish, reconnect, or tab focus). Concurrent flushes for one
+ * account share a single run. Returns true when the queue is empty.
+ */
+export function flushPendingCompletions(
+  userId: string,
+  accessToken: string,
+  send: (accessToken: string, completion: Completion) => Promise<boolean>,
+  storage: CacheStorage | undefined = defaultStorage(),
+): Promise<boolean> {
+  if (!userId || !accessToken) return Promise.resolve(false)
+  const running = flushing.get(userId)
+  if (running) return running
+  const run = (async () => {
+    for (;;) {
+      const queue = readPending(userId, storage)
+      const next = queue[0]
+      if (!next) return true
+      let sent = false
+      try {
+        sent = await send(accessToken, next)
+      } catch {
+        sent = false
+      }
+      if (!sent) return false
+      writePending(userId, readPending(userId, storage).filter(entry => entry.completion_id !== next.completion_id), storage)
+    }
+  })()
+  flushing.set(userId, run)
+  void run.finally(() => flushing.delete(userId))
+  return run
+}

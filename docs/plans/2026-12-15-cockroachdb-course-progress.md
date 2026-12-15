@@ -602,6 +602,13 @@ sends once) and cache isolation between two accounts on one device.
 manual two-account browser check shows each account its own progress and
 never the other's; offline finish queues and syncs on reconnect.
 
+*Stage 3 outcome (2026-12-15):*
+
+- Backend: `GET /v1/courses/current` and `GET /v1/courses/{edition_id}/lessons/{level_key}` serve the published edition from CockroachDB; when `LEARNING_DATABASE_URL` is empty the course reader is nil and both return `404 course_unavailable`, so today's bundled course still works. `POST /v1/progress/completions` returns `200 {level, first_clear, xp_awarded}` (a replay returns the stored level with `first_clear=false`, `xp_awarded=0`). `GET /v1/progress` adds `edition_id`, `activity_days`, and a `today` day slice. Service-side round assembly ports `rounds.ts` (dedup, shuffle, take 10, pair short texts, 50% extra combine), minus hand-practice, which stays client-side.
+- Client: snapshot-driven state in new `progressServer.ts` (`progressFromSnapshot` derives completed/stars/XP/totals/dates/today from the server snapshot). Per-account cache `rugo-progress-cache-<user_id>` replaces `rugo-progress` writes; the old blob is left untouched for the Stage 4 one-time import, and `readProgress`/`mergeServerProgress`/`progressToImport` exports stay for that import and their tests. `finish` queues the completion first with its persisted `completion_id`, applies an optimistic view, then flushes and refetches; flush retries on sign-in load, finish, `online`, and tab visibility, and a queued entry for one account is never sent with another account's token. Lesson rounds come from the lesson endpoint during `LessonLoading`, with the bundled `createRounds` as fallback (including on retry).
+- Tests: `npm run test:lesson` passes with 9 new tests in `tests/progress-server.test.mjs` (snapshot derivation, two-account cache isolation, pending queue fail-then-retry sends once, order kept on failure, concurrent flush shares one run); `npm run typecheck` and `npm run lint` exit 0 (7 pre-existing-style warnings, 0 errors); `go -C services/user test ./...` exit 0; CockroachDB `TestCourseReads` passes on v26.4.2.
+- Not done here: the browser two-account manual check and the offline finish check need a running stack with both databases (not run in this environment); the Stage 4 device import replaces the kept exports, and sign-in no longer backfills from the browser.
+
 **Stage 4 — One-time import and cutover** (`dev/progress-import`)
 Two importers, both idempotent (safe to re-run):
 (a) Device import: on sign-in, if an old `rugo-progress` blob exists for

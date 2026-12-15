@@ -283,7 +283,7 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 	authorizationService := authorization.NewService(store, revocations, logger)
 
 	metrics := observability.NewPrometheus()
-	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, recoveryService, authorizationService, tokens, revocations, cognitoService)
+	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, recoveryService, authorizationService, nil, tokens, revocations, cognitoService)
 	server := httptest.NewServer(api.Routes())
 
 	jar, err := cookiejar.New(nil)

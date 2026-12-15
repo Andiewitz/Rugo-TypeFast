@@ -15,6 +15,7 @@ import (
 	"typefast/services/user/internal/authorization"
 	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
+	"typefast/services/user/internal/course"
 	"typefast/services/user/internal/httpapi"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/mailer"
@@ -107,6 +108,9 @@ func run() error {
 	// database; identity (profiles included) stays on PostgreSQL.
 	var progressStore progress.Store = store
 	var profileProgress profile.ProgressReader = store
+	// Only the CockroachDB store serves course content; with PostgreSQL the
+	// course reader stays nil and the client falls back to its bundle.
+	var courseReader course.Reader
 	if cfg.LearningDatabaseURL != "" {
 		if cfg.LearningAutoMigrate {
 			if err := cockroach.Up(ctx, cfg.LearningDatabaseURL); err != nil {
@@ -124,6 +128,7 @@ func run() error {
 		}
 		progressStore = learning
 		profileProgress = learning
+		courseReader = learning
 		logger.Info("progress storage uses the learning database", "edition", learning.Edition())
 	}
 
@@ -239,6 +244,7 @@ func run() error {
 		progressService,
 		recoveryService,
 		authorizationService,
+		courseReader,
 		tokens,
 		revocations,
 		cognitoService,

@@ -20,6 +20,8 @@ type fakeStore struct {
 	importUser   uuid.UUID
 	totals       progress.Totals
 	importTotals progress.DeviceTotals
+	activityDays []time.Time
+	edition      string
 }
 
 func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
@@ -40,8 +42,10 @@ func (f *fakeStore) ProgressDailySince(context.Context, uuid.UUID, time.Time) (p
 }
 
 func (f *fakeStore) ActivityDays(context.Context, uuid.UUID) ([]time.Time, error) {
-	return nil, nil
+	return f.activityDays, nil
 }
+
+func (f *fakeStore) Edition() string { return f.edition }
 
 func (f *fakeStore) ImportProgress(_ context.Context, userID uuid.UUID, levels []progress.ImportLevel, totals progress.DeviceTotals, at time.Time) error {
 	f.importUser, f.imported, f.importTotals, f.at = userID, levels, totals, at
@@ -211,5 +215,28 @@ func TestSnapshot(t *testing.T) {
 	}
 	if len(snapshot.Levels) != 1 || snapshot.Summary.XP != 20 || snapshot.Summary.Stars != 2 {
 		t.Fatalf("snapshot = %+v", snapshot)
+	}
+}
+
+func TestSnapshotCarriesEditionAndActivity(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{
+		levels:       []progress.Level{{Key: "c1l1", Stars: 2, BestWPM: 28, Clears: 1, Seconds: 30}},
+		edition:      "typing-v4",
+		activityDays: []time.Time{time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)},
+	}
+	snapshot, err := progress.NewService(store).Snapshot(context.Background(), uuid.Must(uuid.NewV7()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.EditionID != "typing-v4" {
+		t.Fatalf("edition = %q, want typing-v4", snapshot.EditionID)
+	}
+	if len(snapshot.ActivityDays) != 1 || !snapshot.ActivityDays[0].Equal(time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("activity days = %v", snapshot.ActivityDays)
+	}
+	if snapshot.TodayDay.IsZero() {
+		t.Fatal("today day was not set")
 	}
 }
