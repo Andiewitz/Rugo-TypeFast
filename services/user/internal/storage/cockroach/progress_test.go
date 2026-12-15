@@ -336,3 +336,34 @@ func TestDailyRollupAndActivityDays(t *testing.T) {
 		t.Fatalf("activity days = %v, want [2026-12-14]", days)
 	}
 }
+
+func TestCourseReads(t *testing.T) {
+	store, _, _ := setup(t)
+	ctx := context.Background()
+
+	edition, err := store.CurrentEdition(ctx)
+	if err != nil {
+		t.Fatalf("current edition: %v", err)
+	}
+	if edition.ID != "typing-v4" || len(edition.Chapters) != 1 || len(edition.Chapters[0].Levels) != 2 {
+		t.Fatalf("edition = %+v, want typing-v4 with one chapter of two levels", edition)
+	}
+	if edition.Chapters[0].Levels[0].Key != "c1l1" || edition.Chapters[0].Levels[0].MinWPM != 14 {
+		t.Fatalf("first level = %+v, want c1l1 at 14 WPM", edition.Chapters[0].Levels[0])
+	}
+
+	detail, err := store.Lesson(ctx, "", "c1l2")
+	if err != nil {
+		t.Fatalf("lesson: %v", err)
+	}
+	if detail.ChapterIndex != 0 || detail.LevelIndex != 1 || detail.MinWPM != 15 || detail.CaseSensitive {
+		t.Fatalf("lesson = %+v, want chapter 0 level 1 at 15 WPM case-insensitive", detail)
+	}
+
+	if _, err := store.Lesson(ctx, "", "c9l9"); !apperr.IsKind(err, apperr.KindNotFound) {
+		t.Fatalf("unknown level err = %v, want not found", err)
+	}
+	if _, err := store.Lesson(ctx, "typing-draft", "c1l1"); !apperr.IsKind(err, apperr.KindNotFound) {
+		t.Fatalf("draft lesson err = %v, want not found", err)
+	}
+}

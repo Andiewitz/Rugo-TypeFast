@@ -20,6 +20,10 @@ func scanProgressLevel(row pgx.Row) (progress.Level, error) {
 	return level, err
 }
 
+// Edition names the one course this store knows. It lets the progress
+// service report an edition id without a course table (Stage 3).
+func (s *Store) Edition() string { return "typing-v4" }
+
 func (s *Store) ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+progressColumns+`

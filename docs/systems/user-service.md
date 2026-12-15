@@ -262,9 +262,11 @@ The browser is authoritative for progress: it can be offline, and it must never 
 
 | Method | Path | Body |
 | --- | --- | --- |
-| `GET` | `/v1/progress` | — returns `summary` and `levels` |
-| `POST` | `/v1/progress/completions` | `{level_key, stars, wpm, seconds, completion_id}`; `204`, no body |
+| `GET` | `/v1/progress` | — returns `summary`, `levels`, `edition_id`, `activity_days`, and today's totals (`today`) |
+| `POST` | `/v1/progress/completions` | `{level_key, stars, wpm, seconds, completion_id, edition_id?}`; `200` with `{level, first_clear, xp_awarded}` (a replayed `completion_id` returns the stored level with `first_clear=false`, `xp_awarded=0`) |
 | `PUT` | `/v1/progress` | `{levels: [{key, stars, best_wpm}], totals: {lessons, seconds, best_wpm}}`, up to 200 levels; backfills a device's local clears and totals; `204`, no body |
+| `GET` | `/v1/courses/current` | public; the published edition with chapters, levels, and pass rules. `404 course_unavailable` when progress runs on PostgreSQL (no course tables) |
+| `GET` | `/v1/courses/{edition_id}/lessons/{level_key}` | public; the 10 assembled round texts, pass rules, and `case_sensitive` for one level. Assembly ports the client's selection and pairing rules; hand-practice strings stay client-side |
 
 `level_key` is `c<chapter>l<level>` (for example `c1l3`), checked against the course bounds. Stars, WPM, and seconds are range-checked before they reach storage; a bad body is `400 invalid_request`.
 
@@ -281,7 +283,7 @@ Both tables are built to leave:
 
 - No foreign keys, joins, or cascade to `users`, `sessions`, or roles. `user_id` is an opaque uuid the owning service reads from the access token, so copying the rows to another database keeps them valid.
 - All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `ProgressDailySince`, `ActivityDays`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly.
-- The move has landed behind a switch (Stage 2 of `docs/plans/2026-12-15-cockroachdb-course-progress.md`): `internal/storage/cockroach` implements the same interface on CockroachDB, and `LEARNING_DATABASE_URL` selects it. Unset keeps the PostgreSQL store and today's behaviour. The CockroachDB side deduplicates with an `attempts` primary key and a serializable retry loop instead of the advisory lock, validates levels against the published course tables, and stores imported activity dates for the streak without fabricating a daily rollup. Identity — including profiles — stays on PostgreSQL; only progress reads moved, through a separate `profile.ProgressReader` seam. Production cutover and the one-time import are later stages; hosting and backup scheduling for the learning database are still open.
+- The move has landed behind a switch (Stages 2-3 of `docs/plans/2026-12-15-cockroachdb-course-progress.md`): `internal/storage/cockroach` implements the same interface on CockroachDB, and `LEARNING_DATABASE_URL` selects it. Unset keeps the PostgreSQL store and today's behaviour. The CockroachDB side deduplicates with an `attempts` primary key and a serializable retry loop instead of the advisory lock, validates levels against the published course tables, and stores imported activity dates for the streak without fabricating a daily rollup. Identity — including profiles — stays on PostgreSQL; only progress reads moved, through a separate `profile.ProgressReader` seam. Stage 3 added the course reads (`internal/course`, served only by the CockroachDB store), the `200` completion response, and `edition_id` / `activity_days` / `today` in the snapshot. Production cutover and the one-time import are later stages; hosting and backup scheduling for the learning database are still open.
 
 Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup. Migration `0008_profiles.sql` adds the public profile table and its permissions.
 

@@ -87,8 +87,20 @@ func TestProgressImport(t *testing.T) {
 		"seconds":       45,
 		"completion_id": uuid.Must(uuid.NewV7()).String(),
 	}, token.AccessToken)
-	if record.status != http.StatusNoContent {
+	if record.status != http.StatusOK {
 		t.Fatalf("record status = %d: %s", record.status, record.body)
+	}
+	var recordResult struct {
+		Level struct {
+			Key   string `json:"key"`
+			Stars int    `json:"stars"`
+		} `json:"level"`
+		FirstClear bool `json:"first_clear"`
+		XPAwarded  int  `json:"xp_awarded"`
+	}
+	decode(t, record.body, &recordResult)
+	if !recordResult.FirstClear || recordResult.XPAwarded != 20 || recordResult.Level.Key != "c1l1" {
+		t.Fatalf("completion result = %+v, want first clear with 20 XP", recordResult)
 	}
 	get = h.request(t, http.MethodGet, "/v1/progress", nil, token.AccessToken)
 	decode(t, get.body, &body)
@@ -139,7 +151,7 @@ func TestProgressDailyRollup(t *testing.T) {
 		"seconds":       60,
 		"completion_id": completionID,
 	}, token.AccessToken)
-	if first.status != http.StatusNoContent {
+	if first.status != http.StatusOK {
 		t.Fatalf("first completion = %d: %s", first.status, first.body)
 	}
 
@@ -152,8 +164,16 @@ func TestProgressDailyRollup(t *testing.T) {
 		"seconds":       60,
 		"completion_id": completionID,
 	}, token.AccessToken)
-	if replay.status != http.StatusNoContent {
+	if replay.status != http.StatusOK {
 		t.Fatalf("replay completion = %d: %s", replay.status, replay.body)
+	}
+	var replayResult struct {
+		FirstClear bool `json:"first_clear"`
+		XPAwarded  int  `json:"xp_awarded"`
+	}
+	decode(t, replay.body, &replayResult)
+	if replayResult.FirstClear || replayResult.XPAwarded != 0 {
+		t.Fatalf("replay result = %+v, want no first clear and no XP", replayResult)
 	}
 
 	second := h.request(t, http.MethodPost, "/v1/progress/completions", map[string]any{
@@ -163,7 +183,7 @@ func TestProgressDailyRollup(t *testing.T) {
 		"seconds":       30,
 		"completion_id": uuid.Must(uuid.NewV7()).String(),
 	}, token.AccessToken)
-	if second.status != http.StatusNoContent {
+	if second.status != http.StatusOK {
 		t.Fatalf("second completion = %d: %s", second.status, second.body)
 	}
 
@@ -203,7 +223,7 @@ func TestProgressDailyRollup(t *testing.T) {
 		"seconds":       20,
 		"completion_id": uuid.Must(uuid.NewV7()).String(),
 	}, token.AccessToken)
-	if newLevel.status != http.StatusNoContent {
+	if newLevel.status != http.StatusOK {
 		t.Fatalf("new level completion = %d: %s", newLevel.status, newLevel.body)
 	}
 
@@ -276,7 +296,7 @@ func TestProgressRecording(t *testing.T) {
 		"seconds":       60,
 		"completion_id": completionID,
 	}, token.AccessToken)
-	if first.status != http.StatusNoContent {
+	if first.status != http.StatusOK {
 		t.Fatalf("record status = %d: %s", first.status, first.body)
 	}
 
@@ -288,7 +308,7 @@ func TestProgressRecording(t *testing.T) {
 		"seconds":       60,
 		"completion_id": completionID,
 	}, token.AccessToken)
-	if replay.status != http.StatusNoContent {
+	if replay.status != http.StatusOK {
 		t.Fatalf("replay status = %d: %s", replay.status, replay.body)
 	}
 
@@ -299,7 +319,7 @@ func TestProgressRecording(t *testing.T) {
 		"seconds":       30,
 		"completion_id": uuid.Must(uuid.NewV7()).String(),
 	}, token.AccessToken)
-	if second.status != http.StatusNoContent {
+	if second.status != http.StatusOK {
 		t.Fatalf("second record status = %d: %s", second.status, second.body)
 	}
 

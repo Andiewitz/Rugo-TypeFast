@@ -12,6 +12,7 @@ import (
 	"typefast/services/user/internal/authorization"
 	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
+	"typefast/services/user/internal/course"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/profile"
@@ -37,6 +38,7 @@ type Server struct {
 	account       *account.Service
 	profile       *profile.Service
 	progress      *progress.Service
+	courses       course.Reader
 	recovery      *recovery.Service
 	authorization *authorization.Service
 	cognito       *cognito.Service
@@ -59,6 +61,7 @@ func New(
 	progressService *progress.Service,
 	recoveryService *recovery.Service,
 	authorizationService *authorization.Service,
+	courseReader course.Reader,
 	tokens *session.TokenManager,
 	revocations *revocation.Registry,
 	cognitoService *cognito.Service,
@@ -78,6 +81,7 @@ func New(
 		account:       accountService,
 		profile:       profileService,
 		progress:      progressService,
+		courses:       courseReader,
 		recovery:      recoveryService,
 		authorization: authorizationService,
 		cognito:       cognitoService,
@@ -119,6 +123,11 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /v1/progress", s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleGetProgress)))
 	mux.Handle("POST /v1/progress/completions", s.rateLimit(rate.Every(2*time.Second), 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
 	mux.Handle("PUT /v1/progress", s.rateLimit(rate.Every(2*time.Second), 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
+
+	// Course content is public and edition-addressed; lesson assembly is the
+	// hot read, so it carries its own limiter.
+	mux.Handle("GET /v1/courses/current", s.rateLimit(rate.Every(200*time.Millisecond), 20, http.HandlerFunc(s.handleCurrentCourse)))
+	mux.Handle("GET /v1/courses/{edition_id}/lessons/{level_key}", s.rateLimit(rate.Every(200*time.Millisecond), 20, http.HandlerFunc(s.handleLesson)))
 
 	// A profile handle is public; the signed-in view and edits are not.
 	mux.Handle("GET /v1/profile", s.requirePermission(permissionProfileRead, http.HandlerFunc(s.handleGetProfile)))

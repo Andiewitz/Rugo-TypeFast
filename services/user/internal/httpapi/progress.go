@@ -58,7 +58,20 @@ func (s *Server) handleGetProgress(w http.ResponseWriter, r *http.Request) {
 	for _, level := range snapshot.Levels {
 		levels = append(levels, newProgressLevelResponse(level))
 	}
+	days := make([]string, 0, len(snapshot.ActivityDays))
+	for _, day := range snapshot.ActivityDays {
+		days = append(days, day.Format(time.DateOnly))
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"edition_id":    snapshot.EditionID,
+		"activity_days": days,
+		"today": map[string]any{
+			"day":      snapshot.TodayDay.Format(time.DateOnly),
+			"lessons":  snapshot.Today.Lessons,
+			"seconds":  snapshot.Today.Seconds,
+			"xp":       snapshot.Today.XP,
+			"best_wpm": snapshot.Today.BestWPM,
+		},
 		"summary": progressSummaryResponse{
 			LevelsCleared: snapshot.Summary.LevelsCleared,
 			Stars:         snapshot.Summary.Stars,
@@ -86,6 +99,7 @@ func (s *Server) handleRecordProgress(w http.ResponseWriter, r *http.Request) {
 		WPM          int    `json:"wpm"`
 		Seconds      int    `json:"seconds"`
 		CompletionID string `json:"completion_id"`
+		EditionID    string `json:"edition_id"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, r, err, s.logger)
@@ -97,17 +111,23 @@ func (s *Server) handleRecordProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := s.progress.Record(r.Context(), userID, progress.Completion{
-		LevelKey: request.LevelKey,
-		Stars:    request.Stars,
-		WPM:      request.WPM,
-		Seconds:  request.Seconds,
-		ID:       completionID,
-	}); err != nil {
+	result, err := s.progress.Record(r.Context(), userID, progress.Completion{
+		LevelKey:  request.LevelKey,
+		Stars:     request.Stars,
+		WPM:       request.WPM,
+		Seconds:   request.Seconds,
+		ID:        completionID,
+		EditionID: request.EditionID,
+	})
+	if err != nil {
 		writeError(w, r, err, s.logger)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"level":       newProgressLevelResponse(result.Level),
+		"first_clear": result.FirstClear,
+		"xp_awarded":  result.XPAwarded,
+	})
 }
 
 // handleImportProgress backfills levels a device cleared before signing in.

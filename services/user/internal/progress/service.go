@@ -45,8 +45,12 @@ type Summary struct {
 }
 
 type Snapshot struct {
-	Summary Summary
-	Levels  []Level
+	Summary      Summary
+	Levels       []Level
+	EditionID    string
+	ActivityDays []time.Time
+	Today        DailyTotals
+	TodayDay     time.Time
 }
 
 // Completion is one finished round of a level as the client reports it.
@@ -150,7 +154,33 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return Snapshot{Summary: Summarize(levels, totals), Levels: levels}, nil
+	activityDays, err := s.store.ActivityDays(ctx, userID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	now := time.Now().UTC()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	today, err := s.store.ProgressDailySince(ctx, userID, todayStart)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return Snapshot{
+		Summary:      Summarize(levels, totals),
+		Levels:       levels,
+		EditionID:    s.editionID(),
+		ActivityDays: activityDays,
+		Today:        today,
+		TodayDay:     todayStart,
+	}, nil
+}
+
+// editionID names the store's course edition. Stores without a course
+// (PostgreSQL holds one course) fall back to typing-v4.
+func (s *Service) editionID() string {
+	if named, ok := s.store.(interface{ Edition() string }); ok && named.Edition() != "" {
+		return named.Edition()
+	}
+	return "typing-v4"
 }
 
 func (s *Service) Record(ctx context.Context, userID uuid.UUID, completion Completion) (RecordResult, error) {
