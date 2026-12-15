@@ -787,6 +787,25 @@ decided with the owner before Stage 3 starts.
   *Stage 0 note:* local development uses a single node in Docker (version
   pinned by the spike: v26.4.2). The production hosting decision is still
   open and still blocks Stage 4 cutover; nothing in the spike changes it.
+  *Decision (2026-12-15): CockroachDB Cloud free (serverless).* Self-host
+  on Railway is blocked: the project is on a trial plan where every
+  volume caps at 500 MB (`subscriptionPlanLimit.volumes.maxSizeMB = 500`),
+  and CockroachDB refuses to start below a 640 MiB store
+  (`MinimumStoreSize = 10 * 64 << 20`). Replacing PostgreSQL with
+  CockroachDB would not help: a new volume also caps at 500 MB, and
+  identity still needs PostgreSQL. The crashed Railway CockroachDB
+  service and its volume were deleted; the entries were removed from
+  `.railway/railway.ts` in the same commit, and `railway config plan`
+  confirmed no change to the other services. Cutover now needs the owner
+  to create a Cloud cluster (signup needs human OAuth + 2FA), pick the
+  region closest to Railway `iad`, create a SQL user, and set the
+  connection string as `LEARNING_DATABASE_URL` on the `Rugo-TypeFast`
+  service and as the GitHub secret of the same name. Order matters:
+  apply `cmd/learning-setup up` (migrate + seed + verify 13/65/650),
+  run `cmd/progress-import` from production PostgreSQL, then set the
+  Railway variable, then merge the stack. Merging Stage 4+ to `main`
+  before the variable exists deploys code that refuses to boot in
+  production.
 - **Attempts retention window**: 90 days proposed. Confirm the pending
   queue can never legitimately retry older than the window (a device
   offline for months with a queued completion would double-count its
@@ -795,6 +814,18 @@ decided with the owner before Stage 3 starts.
 - **Backup scheduling**: who runs CockroachDB backups, into which bucket,
   and does the nightly restore drill grow a second database? Must be
   answered before Stage 4 is declared production-safe.
+  *Answer (2026-12-15):* `scripts/backup-learning.sh` dumps the learning
+  tables with `pg_dump` (schema + data, `.sql.gz`, SHA-256 check file,
+  rclone upload to the existing `rugo-backups` bucket, 14-day prune).
+  `cockroach dump` was removed in v26.4, so `pg_dump` in CockroachDB
+  compatibility mode is the portable path for Cloud and local clusters.
+  The nightly job is `backup-learning.yml`: it skips green with a
+  warning until the `LEARNING_DATABASE_URL` secret exists, then fails
+  red on any dump error. It is not production-safe until the first green
+  run after that secret is set. See `docs/contributor-guides/ci-cd.md`.
+  `cmd/learning-setup` (`up`/`status`) applies the learning migrations,
+  loads the checked-in typing-v4 seed, and verifies the counts; both
+  steps are idempotent.
 - **Account timezone**: `progress_daily.day` is UTC. A future "your day"
   board needs each account's timezone. Storing it on the account row is an
   identity-side change; out of scope here, noted so the UTC choice is a
