@@ -258,7 +258,7 @@ The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the prog
 
 ## Learning progress
 
-The browser is authoritative for progress: it can be offline, and it must never lose a clear. The API keeps a copy so a second device can catch up and an account's course is not tied to one browser.
+The server is authoritative for progress. The browser keeps a per-account cache of the last snapshot and a per-account pending-completion queue; a queued clear is saved with its `completion_id` before its first send and retries until the server confirms it, so an offline clear is not lost and is still counted only once.
 
 | Method | Path | Body |
 | --- | --- | --- |

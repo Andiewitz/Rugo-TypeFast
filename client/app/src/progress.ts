@@ -1,10 +1,10 @@
-import { sanitizeStars } from './components/lesson/savedStars'
-import { resetDailyTotals } from './dailyProgress'
-import { COURSE_VERSION, migrateCourseProgress, sanitizeArchivedCourse, sanitizeCompleted, sanitizeUnearnedLevels } from './courseProgress'
+import { sanitizeStars } from './components/lesson/savedStars.ts'
+import { resetDailyTotals } from './dailyProgress.ts'
+import { COURSE_VERSION, migrateCourseProgress, sanitizeArchivedCourse, sanitizeCompleted, sanitizeUnearnedLevels } from './courseProgress.ts'
 export type Page = 'Learn' | 'Practice' | 'Leagues' | 'Quests' | 'Profile' | 'Settings'
 export type Progress = { completed: number; stars: number[]; courseVersion: number; unearnedLevels: number[]; legacyCourse?: { completed: number; stars: number[] }; previousCourse?: { completed: number; stars: number[] }; xp: number; bestWpm: number; lessons: number; seconds: number; dates: string[]; today: string; todayLessons: number; todaySeconds: number; todayBest: number }
-export { chapters, lessons } from './curriculum'
-import { lessons } from './curriculum'
+export { chapters, lessons } from './curriculum.ts'
+import { lessons } from './curriculum.ts'
 export const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
 export function initialProgress(): Progress { return {completed:0,stars:[],courseVersion:COURSE_VERSION,unearnedLevels:[],xp:0,bestWpm:0,lessons:0,seconds:0,dates:[],today:todayKey(),todayLessons:0,todaySeconds:0,todayBest:0} }
 export function readProgress(): Progress {

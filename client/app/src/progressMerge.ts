@@ -5,7 +5,8 @@ import type { Progress } from './progress.ts'
 // key is stable across curriculum edits that reorder or rename drills.
 export type ServerLevel = { key: string; stars: number; best_wpm: number; clears: number; seconds: number }
 export type ServerSummary = { levels_cleared?: number; stars?: number; xp?: number; best_wpm?: number; lessons?: number; seconds?: number }
-export type ServerProgress = { summary?: ServerSummary; levels?: ServerLevel[] }
+export type ServerToday = { day?: string; lessons?: number; seconds?: number; xp?: number; best_wpm?: number }
+export type ServerProgress = { edition_id?: string; activity_days?: string[]; today?: ServerToday; summary?: ServerSummary; levels?: ServerLevel[] }
 export type ImportLevel = { key: string; stars: number; best_wpm: number }
 
 const KEY_PATTERN = /^c([0-9]{1,2})l([0-9]{1,2})$/

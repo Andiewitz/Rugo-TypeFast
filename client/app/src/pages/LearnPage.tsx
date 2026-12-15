@@ -10,15 +10,16 @@ import { InfoPage } from './InfoPage'
 import { PracticePage } from './PracticePage'
 import { ProfilePage } from './ProfilePage'
 import { SettingsPage } from './SettingsPage'
-import { lessons, readProgress, todayKey, type Page } from '../progress'
+import { initialProgress, lessons, todayKey, type Page, type Progress } from '../progress'
 import { useSound } from '../sound/SoundProvider'
 import { useAuth } from '../auth/AuthProvider'
-import { recordBestStars, starsFor } from '../components/lesson/stars'
+import { starsFor } from '../components/lesson/stars'
 import { ROUNDS_PER_LEVEL } from '../components/lesson/rounds'
 import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
-import { levelKey, mergeServerProgress, progressToImport } from '../progressMerge'
-import { fetchServerProgress, importServerProgress, sendCompletion } from '../progressSync'
+import { levelIndex, levelKey } from '../progressMerge'
+import { fetchLesson, fetchServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
+import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Leagues', 'Quests', 'Profile', 'Settings']
@@ -37,7 +38,8 @@ function pressedOrigin(): LaunchPoint {
 
 export function LearnPage() {
   const { play } = useSound()
-  const { status: authStatus, accessToken, openAuthPrompt } = useAuth()
+  const { status: authStatus, accessToken, openAuthPrompt, user } = useAuth()
+  const userId = user?.id ?? ''
   const reduceMotion = useReducedMotion()
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [page, setPage] = useState<Page>('Learn')
@@ -46,44 +48,71 @@ export function LearnPage() {
   const [loadingLesson, setLoadingLesson] = useState<number | null>(null)
   const [justCleared, setJustCleared] = useState<number | null>(null)
   const [launch, setLaunch] = useState<Launch | null>(null)
-  const [progress, setProgress] = useState(readProgress)
+  const [progress, setProgress] = useState<Progress>(initialProgress)
+  const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
+  const editionRef = useRef('typing-v4')
+  const lessonRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
   const progressRef = useRef(progress)
 
   useEffect(() => { progressRef.current = progress }, [progress])
 
-  useEffect(() => { try { localStorage.setItem('rugo-progress', JSON.stringify(progress)); setStorageUnavailable(false) } catch { setStorageUnavailable(true) } }, [progress])
+  // The browser cache is per account and is not truth. It only shows the last
+  // server snapshot fast, while a fresh snapshot loads or the device is offline.
+  useEffect(() => {
+    if (!userId) return
+    if (!writeProgressCache(userId, progress)) setStorageUnavailable(true)
+  }, [progress, userId])
+
+  const refreshProgress = useCallback(async (forUserId: string, token: string) => {
+    const flushed = await flushPendingCompletions(forUserId, token, sendCompletion)
+    const server = await fetchServerProgress(token)
+    const derived = server ? progressFromSnapshot(server) : null
+    if (server?.edition_id) editionRef.current = server.edition_id
+    if (derived) {
+      let next = derived
+      // Completions still queued were not in that snapshot. Show them now;
+      // the next good snapshot replaces this view with server truth.
+      for (const pending of readPending(forUserId)) {
+        const index = levelIndex(pending.level_key)
+        if (index >= 0) next = applyCompletion(next, index, pending.stars, pending.wpm, pending.seconds)
+      }
+      setProgress(next)
+    }
+    void flushed
+    setAccountSyncVersion(version => version + 1)
+  }, [])
+
+  const previousUserRef = useRef('')
+  useEffect(() => {
+    const previousUserId = previousUserRef.current
+    if (previousUserId && previousUserId !== userId) clearProgressCache(previousUserId)
+    previousUserRef.current = userId
+    if (authStatus !== 'signed-in' || !accessToken || !userId) {
+      if (authStatus === 'signed-out') setProgress(initialProgress())
+      return
+    }
+    const cached = readProgressCache(userId)
+    if (cached) setProgress(cached)
+    void refreshProgress(userId, accessToken)
+  }, [authStatus, accessToken, userId, refreshProgress])
+
+  // Retry saved completions when the connection returns or the tab is seen again.
+  useEffect(() => {
+    if (!userId || !accessToken) return
+    const retry = () => { void refreshProgress(userId, accessToken) }
+    const onVisible = () => { if (document.visibilityState === 'visible') retry() }
+    window.addEventListener('online', retry)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { window.removeEventListener('online', retry); document.removeEventListener('visibilitychange', onVisible) }
+  }, [accessToken, refreshProgress, userId])
+
   useEffect(() => {
     const refresh = () => setProgress(old => resetDailyTotals(old, todayKey()))
     const timer = window.setInterval(refresh, 60_000)
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  // Signing in pulls the account's saved levels, uploads anything this device
-  // cleared before it was signed in, and folds the result in. Local progress
-  // is never lowered, because it can hold unsynced clears.
-  useEffect(() => {
-    if (authStatus !== 'signed-in' || !accessToken) return
-    let active = true
-    fetchServerProgress(accessToken).then(async server => {
-      if (!active) return
-      if (!server) {
-        setAccountSyncVersion(version => version + 1)
-        return
-      }
-      const local = progressRef.current
-      setProgress(old => mergeServerProgress(old, server))
-      const totals = { lessons: local.lessons, seconds: Math.round(local.seconds), best_wpm: Math.round(local.bestWpm) }
-      if (local.completed > 0 || local.lessons > 0 || local.seconds > 0 || local.bestWpm > 0) {
-        await importServerProgress(accessToken, progressToImport(local, server), totals)
-      }
-      if (!active) return
-      // A profile opened during sign-in may have fetched its stats before the
-      // backfill landed. Signal completion so it reads them again.
-      setAccountSyncVersion(version => version + 1)
-    })
-    return () => { active = false }
-  }, [authStatus, accessToken])
   useEffect(() => {
     if (!launch) return
     const timer = window.setTimeout(() => setLaunch(null), 1000)
@@ -112,16 +141,28 @@ export function LearnPage() {
     }
     play('select')
     setJustCleared(null)
+    setServerLesson(null)
     setLesson(null)
     setLoadingLesson(index)
+    const request = ++lessonRequestRef.current
+    const key = levelKey(index)
+    if (key) void fetchLesson(editionRef.current, key).then(found => { if (lessonRequestRef.current === request) setServerLesson(found) })
     window.scrollTo(0, 0)
   }
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
     const earnedStars = starsFor(true, accuracy)
     setJustCleared(index)
-    setProgress(old => { const today = todayKey(); const same = old.today === today; const firstClear = isFirstClear(old, index); return { ...old, completed: Math.max(old.completed, index + 1), stars: recordBestStars(old.stars, index, earnedStars), unearnedLevels: old.unearnedLevels.filter(level => level !== index), xp: old.xp + (firstClear ? 20 : 0), bestWpm: Math.max(old.bestWpm, wpm), lessons: old.lessons + 1, seconds: old.seconds + seconds, dates: old.dates.includes(today) ? old.dates : [...old.dates, today], today, todayLessons: (same ? old.todayLessons : 0) + 1, todaySeconds: (same ? old.todaySeconds : 0) + seconds, todayBest: Math.max(same ? old.todayBest : 0, wpm) } })
+    setProgress(old => applyCompletion(old, index, earnedStars, wpm, seconds))
     const key = levelKey(index)
-    if (key && accessToken) void sendCompletion(accessToken, { level_key: key, stars: earnedStars, wpm: Math.round(wpm), seconds: Math.round(seconds), completion_id: crypto.randomUUID() })
+    if (key && accessToken && userId) {
+      const completion = { level_key: key, stars: earnedStars, wpm: Math.round(wpm), seconds: Math.round(seconds), completion_id: crypto.randomUUID() }
+      // Persist the id before the first send. A retry is then the same
+      // completion, so the server still counts it only once.
+      enqueuePending(userId, completion)
+      void flushPendingCompletions(userId, accessToken, sendCompletion).then(sent => {
+        if (sent) void refreshProgress(userId, accessToken)
+      })
+    }
   }
 
   const launchOverlay = <AnimatePresence>{launch && <LessonLaunch key="launch" eyebrow={launch.eyebrow} title={launch.title} detail={launch.detail} origin={launch.origin} />}</AnimatePresence>
@@ -133,7 +174,7 @@ export function LearnPage() {
         {loadingLesson !== null
           ? <LessonLoading key={`loading-${loadingLesson}`} index={loadingLesson} onReady={openLesson}/>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson key={lesson ?? 0} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish}/>
+              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish}/>
             </motion.div>}
       </AnimatePresence>
     </>
