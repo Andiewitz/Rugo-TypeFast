@@ -511,6 +511,28 @@ levels, `min_wpm`/`max_mistakes` equal to today's computed values for every
 level, and at least 10 examples per level; `go test ./...` in the service
 still passes (nothing wired yet).
 
+*Stage 1 outcome (2026-12-15, CockroachDB v26.4.2 single-node in Docker):*
+
+- Generator `scripts/generate-course-seed.mjs` reads `curriculum.ts` plus
+  the three content-bank files and is the only writer of
+  `seed_typing_v4.sql`. It is byte-reproducible (no timestamp): three runs
+  gave the same md5. It fails loud on a chapter with no bank, a drill
+  count other than 5, fewer than 10 examples, or duplicate example texts.
+- Migration `services/user/internal/storage/cockroach/migrations/0001_course.sql`
+  creates `course_editions`, `chapters`, `levels`, `level_examples`.
+  `INTERLEAVE IN PARENT levels` was removed: v26.4.2 rejected it with
+  `ERROR: at or near "in": syntax error (SQLSTATE 42601)`. The level
+  primary key order still groups a level's examples for one range walk.
+  The migration directory is a new CockroachDB set under `storage/cockroach`,
+  separate from the PostgreSQL migrations; nothing runs it yet.
+- Round-trip test `TestCourseSeedRoundTrip` (`tests/cockroachspike`):
+  loads the seed twice into a throwaway database (idempotent), then
+  checks 13 chapters, 65 levels, `typing-v4` published at course
+  version 4, no duplicate level keys, `min_wpm`/`max_mistakes` equal to
+  the `curriculum.ts` rules for every level, at least 10 distinct
+  examples per level, and no orphan examples. PASS. Skipped unless
+  `COCKROACH_URL` is set.
+
 **Stage 2 — Progress store on CockroachDB** (`dev/cockroach-progress-store`)
 New store implementation of `progress.Store` against CockroachDB:
 `RecordProgress` as the transaction above (attempts dedupe, retry loop,
