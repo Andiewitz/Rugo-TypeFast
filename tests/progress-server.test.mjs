@@ -5,6 +5,7 @@ import {
   clearProgressCache,
   enqueuePending,
   flushPendingCompletions,
+  importLegacyProgress,
   progressFromSnapshot,
   readPending,
   readProgressCache,
@@ -13,12 +14,13 @@ import {
 import { initialProgress } from '../client/app/src/progress.ts'
 
 function memoryStorage() {
-  const data = new Map()
-  return {
-    getItem: key => (data.has(key) ? data.get(key) : null),
-    setItem: (key, value) => { data.set(key, String(value)) },
-    removeItem: key => { data.delete(key) },
+  const state = new Map()
+  const storage = {
+    getItem: key => (state.has(key) ? state.get(key) : null),
+    setItem: (key, value) => { state.set(key, String(value)) },
+    removeItem: key => { state.delete(key) },
   }
+  return { storage, state }
 }
 
 test('snapshot decides completed, stars, xp, dates, and today', () => {
@@ -77,7 +79,7 @@ test('optimistic apply shows the clear now and pays first-clear XP once', () => 
 })
 
 test('two accounts keep separate caches on one device', () => {
-  const storage = memoryStorage()
+  const { storage } = memoryStorage()
   const alice = { ...initialProgress(), completed: 4, xp: 80 }
   const bob = { ...initialProgress(), completed: 1, xp: 20 }
   assert.equal(writeProgressCache('alice', alice, storage), true)
@@ -90,7 +92,7 @@ test('two accounts keep separate caches on one device', () => {
 })
 
 test('pending completions are saved per account before the first send', () => {
-  const storage = memoryStorage()
+  const { storage } = memoryStorage()
   const completion = { level_key: 'c1l1', stars: 3, wpm: 25, seconds: 42, completion_id: 'id-1' }
   enqueuePending('alice', completion, storage)
   enqueuePending('alice', completion, storage)
@@ -99,7 +101,7 @@ test('pending completions are saved per account before the first send', () => {
 })
 
 test('a failed send keeps the entry and a retry sends it once', async () => {
-  const storage = memoryStorage()
+  const { storage } = memoryStorage()
   const completion = { level_key: 'c1l1', stars: 3, wpm: 25, seconds: 42, completion_id: 'id-9' }
   enqueuePending('alice', completion, storage)
   let attempts = 0
@@ -114,7 +116,7 @@ test('a failed send keeps the entry and a retry sends it once', async () => {
 })
 
 test('a queue stops at the first failure so order is kept', async () => {
-  const storage = memoryStorage()
+  const { storage } = memoryStorage()
   const first = { level_key: 'c1l1', stars: 1, wpm: 10, seconds: 5, completion_id: 'id-a' }
   const second = { level_key: 'c1l2', stars: 1, wpm: 10, seconds: 5, completion_id: 'id-b' }
   enqueuePending('alice', first, storage)
@@ -127,7 +129,7 @@ test('a queue stops at the first failure so order is kept', async () => {
 })
 
 test('concurrent flushes for one account share one run', async () => {
-  const storage = memoryStorage()
+  const { storage } = memoryStorage()
   const completion = { level_key: 'c1l1', stars: 3, wpm: 25, seconds: 42, completion_id: 'id-c' }
   enqueuePending('alice', completion, storage)
   let attempts = 0
@@ -138,4 +140,43 @@ test('concurrent flushes for one account share one run', async () => {
   ])
   assert.deepEqual(results, [true, true])
   assert.equal(attempts, 1)
+})
+
+test('a legacy blob imports once and is cleared after the server accepts it', async () => {
+  const { storage, state } = memoryStorage()
+  storage.setItem('rugo-progress', JSON.stringify({
+    completed: 2, stars: [3, 1], courseVersion: 4, unearnedLevels: [], xp: 40, bestWpm: 45,
+    lessons: 7, seconds: 300, dates: ['2026-12-13', '2026-12-14'],
+    today: '2026-12-14', todayLessons: 1, todaySeconds: 60, todayBest: 40,
+  }))
+  let sent = null
+  let accepted = false
+  const send = async (_token, levels, totals) => { sent = { levels, totals }; return accepted }
+
+  // First send fails: the blob stays, so the next sign-in retries.
+  assert.equal(await importLegacyProgress('token', send, storage), false)
+  assert.deepEqual(sent.levels, [
+    { key: 'c1l1', stars: 3, best_wpm: 0 },
+    { key: 'c1l2', stars: 1, best_wpm: 0 },
+  ])
+  assert.equal(sent.totals.lessons, 7)
+  assert.equal(sent.totals.seconds, 300)
+  assert.deepEqual(sent.totals.activity_days, ['2026-12-13', '2026-12-14'])
+  assert.notEqual(state.get('rugo-progress'), undefined)
+
+  // Server accepts: the blob is cleared and a second run sends nothing.
+  accepted = true
+  assert.equal(await importLegacyProgress('token', send, storage), true)
+  assert.equal(state.get('rugo-progress'), undefined)
+  sent = null
+  assert.equal(await importLegacyProgress('token', send, storage), true)
+  assert.equal(sent, null)
+})
+
+test('no legacy blob means no import and no clear', async () => {
+  const { storage } = memoryStorage()
+  let calls = 0
+  const send = async () => { calls++; return true }
+  assert.equal(await importLegacyProgress('token', send, storage), true)
+  assert.equal(calls, 0)
 })

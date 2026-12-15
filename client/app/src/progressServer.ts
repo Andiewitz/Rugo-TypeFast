@@ -2,8 +2,9 @@ import { lessons } from './curriculum.ts'
 import { isFirstClear, sanitizeCompleted, sanitizeUnearnedLevels } from './courseProgress.ts'
 import { sanitizeStars } from './components/lesson/savedStars.ts'
 import { resetDailyTotals } from './dailyProgress.ts'
-import { initialProgress, todayKey, type Progress } from './progress.ts'
-import { levelIndex } from './progressMerge.ts'
+import { clearLegacyBlob, initialProgress, readLegacyBlob, readProgress, todayKey, type Progress } from './progress.ts'
+import { levelIndex, progressToImport } from './progressMerge.ts'
+import type { DeviceTotals } from './progressSync.ts'
 import type { ServerProgress } from './progressMerge.ts'
 import { recordBestStars } from './components/lesson/stars.ts'
 import type { Completion } from './progressSync.ts'
@@ -247,4 +248,50 @@ export function flushPendingCompletions(
   flushing.set(userId, run)
   void run.finally(() => flushing.delete(userId))
   return run
+}
+
+// --- One-time device import (Stage 4) --------------------------------------
+
+/**
+ * The old browser blob, if any, as import-ready progress. `readProgress`
+ * runs it through the same sanitizers a returning device always used, and
+ * `progressToImport` maps cleared indexes to level keys. The archived-course
+ * fields are dropped on purpose: the server course is the only history that
+ * survives, and archived stars must never resurrect if the blob is replayed.
+ * Activity dates ride along for the streak list only — the server never
+ * fabricates a daily rollup from them.
+ */
+export function legacyProgressToImport(
+  storage: CacheStorage | undefined = defaultStorage(),
+): { levels: ReturnType<typeof progressToImport>; totals: DeviceTotals } | null {
+  if (!storage) return null
+  if (!readLegacyBlob(storage)) return null
+  const local = readProgress(storage)
+  const levels = progressToImport(local, null)
+  const totals: DeviceTotals = {
+    lessons: local.lessons,
+    seconds: local.seconds,
+    best_wpm: local.bestWpm,
+    activity_days: cleanDays(local.dates),
+  }
+  if (levels.length === 0 && totals.lessons === 0 && totals.seconds === 0 && (totals.activity_days?.length ?? 0) === 0) return null
+  return { levels, totals }
+}
+
+/**
+ * Run the one-time import for a signed-in account. The blob is cleared only
+ * after the server accepts the batch, so a failed send retries on the next
+ * sign-in load. Because the server import is idempotent, a retry that lands
+ * twice changes nothing.
+ */
+export async function importLegacyProgress(
+  accessToken: string,
+  send: (accessToken: string, levels: ReturnType<typeof progressToImport>, totals: DeviceTotals) => Promise<boolean>,
+  storage: CacheStorage | undefined = defaultStorage(),
+): Promise<boolean> {
+  const batch = legacyProgressToImport(storage)
+  if (!batch) return true
+  const accepted = await send(accessToken, batch.levels, batch.totals)
+  if (accepted) clearLegacyBlob(storage)
+  return accepted
 }
