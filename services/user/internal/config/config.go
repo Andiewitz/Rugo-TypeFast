@@ -27,44 +27,44 @@ type Config struct {
 	// course content, and profile stats read and write it. Required in
 	// production; empty in development keeps the API booting for identity
 	// work, with progress routes answering 503 (see cmd/api).
-	LearningDatabaseURL   string
-	LearningEditionID     string
-	LearningAutoMigrate   bool
-	AppOrigin             string
-	PublicAppURL          string
-	JWTPrivateKey         ed25519.PrivateKey
-	JWTKeyID              string
-	JWTIssuer             string
-	JWTAudience           string
-	JWTKeyIsRandom        bool
-	AccessTTL             time.Duration
-	RefreshTTL            time.Duration
-	CookieSecure          bool
-	CookieDomain          string
-	Mailer                string
-	SMTPAddr              string
-	MailFrom              string
-	SMTPTLS               string
-	SMTPUsername          string
-	SMTPPassword          string
-	OutboxEncryptionKey   []byte
-	OutboxKeyIsRandom     bool
-	InternalToken         string
-	CognitoRegion         string
-	CognitoUserPoolID     string
-	CognitoClientID       string
-	RateLimit             bool
-	RevocationBus         string
-	RedisURL              string
-	RevocationChannel     string
-	LogLevel              slog.Level
-	AutoMigrate           bool
-	TrustProxy            bool
-	TrustedProxies        []netip.Prefix
+	LearningDatabaseURL string
+	LearningEditionID   string
+	LearningAutoMigrate bool
+	AppOrigin           string
+	PublicAppURL        string
+	JWTPrivateKey       ed25519.PrivateKey
+	JWTKeyID            string
+	JWTIssuer           string
+	JWTAudience         string
+	JWTKeyIsRandom      bool
+	AccessTTL           time.Duration
+	RefreshTTL          time.Duration
+	CookieSecure        bool
+	CookieDomain        string
+	Mailer              string
+	SMTPAddr            string
+	MailFrom            string
+	SMTPTLS             string
+	SMTPUsername        string
+	SMTPPassword        string
+	OutboxEncryptionKey []byte
+	OutboxKeyIsRandom   bool
+	InternalToken       string
+	CognitoRegion       string
+	CognitoUserPoolID   string
+	CognitoClientID     string
+	RateLimit           bool
+	RevocationBus       string
+	RedisURL            string
+	RevocationChannel   string
+	LogLevel            slog.Level
+	AutoMigrate         bool
+	TrustProxy          bool
+	TrustedProxies      []netip.Prefix
 	// RailwayEdgeIP turns on the X-Real-IP edge path (RAILWAY_REQUEST_IP).
 	// Railway publishes no stable proxy CIDR, so named-proxy trust cannot
 	// cover its edge; this opt-in reads the edge-set header instead.
-	RailwayEdgeIP bool
+	RailwayEdgeIP         bool
 	RevocationRefresh     time.Duration
 	RetentionInterval     time.Duration
 	RetentionOutboxWindow time.Duration

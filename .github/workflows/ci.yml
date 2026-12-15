@@ -71,8 +71,20 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      cockroachdb:
+        image: cockroachdb/cockroach:v26.4.2
+        env:
+          COCKROACH_ARGS: start-single-node --insecure
+        ports:
+          - 26257:26257
+        options: >-
+          --health-cmd "/cockroach/cockroach sql --insecure --host=localhost -e 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://rugo:rugo_dev_password@localhost:5432/rugo_test?sslmode=disable
+      COCKROACH_TEST_URL: postgres://root@localhost:26257/defaultdb?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
