@@ -22,9 +22,9 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 
 ## Progress and storage
 
-- Progress, XP, best WPM, activity dates, and daily goal totals live on the server. The browser keeps only a per-account cache of the last server snapshot (`rugo-progress-cache-<user_id>`) and a per-account pending-completion queue (`rugo-pending-<user_id>`) for clears the server has not confirmed yet. The old `rugo-progress` blob is read only by the one-time device import on sign-in; it is cleared after the server accepts it, and the second device import changes nothing.
+- Progress, XP, best WPM, activity dates, and daily goal totals live on the server (CockroachDB). The browser keeps only a per-account cache of the last server snapshot (`rugo-progress-cache-<user_id>`) and a per-account pending-completion queue (`rugo-pending-<user_id>`) for clears the server has not confirmed yet. The cache is replaced wholesale by every fetch and deleted on sign-out; it never wins a disagreement. The old `rugo-progress` blob is read only by the one-time device import on sign-in; it is cleared after the server accepts it, and a second import changes nothing.
 - A pending entry is saved with its `completion_id` before its first send, so a retry is the same completion and the server counts it once. Entries retry on sign-in load, on `online`, and when the tab becomes visible again. When storage is unavailable, the main screen says so.
-- Daily goals reset at the next local calendar day. The league page is informational until an online leaderboard exists.
+- Daily goals reset at the next server (UTC) day. The league page is informational until an online leaderboard exists.
 - Six-level course progress is archived in `legacyCourse`. Upgrading from the previous three-level chapters keeps original completed levels, stars, unlocks, XP, and records; the newly added fourth and fifth levels in previously unlocked chapters are available but marked uncompleted.
 - Original chapter-course results are archived in `previousCourse` and can be reviewed in Profile.
 

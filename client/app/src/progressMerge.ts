@@ -51,39 +51,3 @@ export function progressToImport(local: Progress, server: ServerProgress | null)
   }
   return levels
 }
-
-/**
- * Folds a server snapshot into local progress without ever lowering a value.
- * The device stays authoritative: it can hold unsynced clears, so totals take
- * the larger side instead of being overwritten. Activity dates and today's
- * totals stay local because the table does not store daily activity.
- */
-export function mergeServerProgress(local: Progress, server: ServerProgress | null): Progress {
-  if (!server || !Array.isArray(server.levels)) return local
-
-  let completed = local.completed
-  const stars = [...local.stars]
-  const unearnedLevels = [...local.unearnedLevels]
-
-  for (const level of server.levels) {
-    if (!level || typeof level.key !== 'string') continue
-    const index = levelIndex(level.key)
-    if (index < 0) continue
-    completed = Math.max(completed, index + 1)
-    stars[index] = Math.max(stars[index] || 0, Math.min(3, count(level.stars)))
-    const unearned = unearnedLevels.indexOf(index)
-    if (unearned >= 0) unearnedLevels.splice(unearned, 1)
-  }
-
-  const summary = server.summary || {}
-  return {
-    ...local,
-    completed,
-    stars,
-    unearnedLevels,
-    xp: Math.max(local.xp, count(summary.xp)),
-    bestWpm: Math.max(local.bestWpm, count(summary.best_wpm)),
-    lessons: Math.max(local.lessons, count(summary.lessons)),
-    seconds: Math.max(local.seconds, count(summary.seconds)),
-  }
-}

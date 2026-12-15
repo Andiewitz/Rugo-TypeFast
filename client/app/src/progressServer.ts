@@ -2,8 +2,9 @@ import { lessons } from './curriculum.ts'
 import { isFirstClear, sanitizeCompleted, sanitizeUnearnedLevels } from './courseProgress.ts'
 import { sanitizeStars } from './components/lesson/savedStars.ts'
 import { resetDailyTotals } from './dailyProgress.ts'
-import { clearLegacyBlob, initialProgress, readLegacyBlob, readProgress, todayKey, type Progress } from './progress.ts'
+import { clearLegacyBlob, initialProgress, readLegacyBlob, todayKey, type Progress } from './progress.ts'
 import { levelIndex, progressToImport } from './progressMerge.ts'
+import { migrateCourseProgress, sanitizeArchivedCourse } from './courseProgress.ts'
 import type { DeviceTotals } from './progressSync.ts'
 import type { ServerProgress } from './progressMerge.ts'
 import { recordBestStars } from './components/lesson/stars.ts'
@@ -252,8 +253,35 @@ export function flushPendingCompletions(
 
 // --- One-time device import (Stage 4) --------------------------------------
 
+
+/** Parse the old `rugo-progress` blob into display progress. This is the
+ *  one-time import reader only; nothing in the app reads it as truth. A
+ *  blob without `courseVersion` is treated as the old six-level course
+ *  and archived by `migrateCourseProgress`, matching what previous
+ *  builds showed before the import.
+ */
+function readLegacyProgress(storage: CacheStorage): Progress {
+  try {
+    const value = JSON.parse(storage.getItem('rugo-progress') || 'null')
+    if (!value || typeof value.completed !== 'number' || !Array.isArray(value.dates)) return initialProgress()
+    const migrated = migrateCourseProgress(value)
+    const merged: Progress = {
+      ...initialProgress(),
+      ...migrated,
+      completed: sanitizeCompleted(migrated.completed, lessons.length),
+      stars: sanitizeStars(migrated.stars, lessons.length),
+      unearnedLevels: sanitizeUnearnedLevels(migrated.unearnedLevels, lessons.length),
+      legacyCourse: sanitizeArchivedCourse(migrated.legacyCourse),
+      previousCourse: sanitizeArchivedCourse(migrated.previousCourse),
+    }
+    return resetDailyTotals(merged, todayKey())
+  } catch {
+    return initialProgress()
+  }
+}
+
 /**
- * The old browser blob, if any, as import-ready progress. `readProgress`
+ * The old browser blob, if any, as import-ready progress. This reader
  * runs it through the same sanitizers a returning device always used, and
  * `progressToImport` maps cleared indexes to level keys. The archived-course
  * fields are dropped on purpose: the server course is the only history that
@@ -266,7 +294,7 @@ export function legacyProgressToImport(
 ): { levels: ReturnType<typeof progressToImport>; totals: DeviceTotals } | null {
   if (!storage) return null
   if (!readLegacyBlob(storage)) return null
-  const local = readProgress(storage)
+  const local = readLegacyProgress(storage)
   const levels = progressToImport(local, null)
   const totals: DeviceTotals = {
     lessons: local.lessons,

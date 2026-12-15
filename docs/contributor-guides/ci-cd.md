@@ -126,6 +126,8 @@ pg_restore --dbname="$DATABASE_URL" --no-owner --no-privileges --clean --if-exis
 
 Rollback of the API image never undoes a schema change (see [Roll back a Railway deploy](#roll-back-a-railway-deploy)). If a migration is the cause, restore the matching dump, then redeploy the previous image.
 
+**CockroachDB is not covered yet.** The backup script dumps PostgreSQL only (`pg_dump` cannot dump CockroachDB). Course and progress data live in CockroachDB since the split. Before the split is called production-safe, learning data needs its own backup: a `BACKUP INTO <external store>` job (for example the same Railway bucket or R2), verified with `SHOW BACKUP`, then a restore drill into a scratch cluster. Until that job exists, a CockroachDB loss loses course seed (recoverable by re-seeding) and all learner progress (not recoverable). See `docs/systems/user-service.md` and the Risks table in `docs/plans/2026-12-15-cockroachdb-course-progress.md`.
+
 **What was proven.** A real production dump was taken through the public TCP proxy with `pg_dump` 18.7, verified with SHA-256, and restored into a fresh database. The counts matched exactly (`users=5`, `audit_events=12`). The API started on the restored data and `/healthz` and `/readyz` returned 200. The nightly job runs the same dump → check → upload → prune → restore → sign-in drill and goes red if any step fails.
 
 #### Set up the deploy token
