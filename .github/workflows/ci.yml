@@ -73,6 +73,7 @@ jobs:
           --health-retries 20
       cockroachdb:
         image: cockroachdb/cockroach:v26.4.2
+        cmd: start-single-node --insecure
         ports:
           - 26257:26257
         options: >-
