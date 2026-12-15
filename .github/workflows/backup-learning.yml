@@ -23,16 +23,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Check learning URL secret
+        id: checksecret
+        env:
+          LEARNING_DATABASE_URL: ${{ secrets.LEARNING_DATABASE_URL }}
+        run: |
+          if [ -z "${LEARNING_DATABASE_URL}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Skip until the learning URL is set
-        if: ${{ secrets.LEARNING_DATABASE_URL == '' }}
+        if: ${{ steps.checksecret.outputs.configured == 'false' }}
         run: |
           echo "::warning::LEARNING_DATABASE_URL secret is not set. Skipping the learning backup. Set it to the CockroachDB Cloud connection string to turn these backups on. See docs/contributor-guides/ci-cd.md."
 
       - uses: actions/checkout@v4
-        if: ${{ secrets.LEARNING_DATABASE_URL != '' }}
+        if: ${{ steps.checksecret.outputs.configured == 'true' }}
 
       - name: Back up the learning database
-        if: ${{ secrets.LEARNING_DATABASE_URL != '' }}
+        if: ${{ steps.checksecret.outputs.configured == 'true' }}
         env:
           LEARNING_DATABASE_URL: ${{ secrets.LEARNING_DATABASE_URL }}
           BACKUP_DEST: ${{ secrets.LEARNING_BACKUP_DEST }}
