@@ -82,6 +82,9 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, logger *slog.
 		case apperr.KindRateLimited:
 			status = http.StatusTooManyRequests
 			title = "Too Many Requests"
+		case apperr.KindUnavailable:
+			status = http.StatusServiceUnavailable
+			title = "Service Unavailable"
 		case apperr.KindInternal:
 			observability.LoggerFor(r.Context(), logger).Error("request failed", "error", err)
 		}

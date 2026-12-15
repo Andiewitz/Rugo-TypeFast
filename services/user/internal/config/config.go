@@ -23,8 +23,10 @@ type Config struct {
 	Port        string
 	MetricsAddr string
 	DatabaseURL string
-	// LearningDatabaseURL, when set, moves course progress storage to
-	// CockroachDB. Empty keeps progress on PostgreSQL (today's behaviour).
+	// LearningDatabaseURL is the CockroachDB learning database. Progress,
+	// course content, and profile stats read and write it. Required in
+	// production; empty in development keeps the API booting for identity
+	// work, with progress routes answering 503 (see cmd/api).
 	LearningDatabaseURL   string
 	LearningEditionID     string
 	LearningAutoMigrate   bool
@@ -144,6 +146,9 @@ func Load() (Config, error) {
 	cfg.LearningAutoMigrate = learningAutoMigrate
 	if cfg.LearningAutoMigrate && cfg.LearningDatabaseURL == "" {
 		return Config{}, errors.New("LEARNING_AUTO_MIGRATE needs LEARNING_DATABASE_URL; there is no learning database to migrate")
+	}
+	if env == "production" && cfg.LearningDatabaseURL == "" {
+		return Config{}, errors.New("LEARNING_DATABASE_URL is required in production; progress storage has no PostgreSQL fallback (run cmd/progress-import first, then set it)")
 	}
 
 	accessTTL, err := durationEnv("ACCESS_TOKEN_TTL", 15*time.Minute)

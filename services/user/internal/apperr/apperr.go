@@ -11,6 +11,7 @@ const (
 	KindNotFound
 	KindConflict
 	KindRateLimited
+	KindUnavailable
 	KindInternal
 )
 
@@ -78,6 +79,10 @@ func Forbidden(code string) *Error {
 
 func NotFound(code string) *Error {
 	return New(KindNotFound, code, "The requested resource was not found.")
+}
+
+func Unavailable(code string) *Error {
+	return New(KindUnavailable, code, "The service is temporarily unavailable.")
 }
 
 func Conflict(code string) *Error {
