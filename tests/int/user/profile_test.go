@@ -40,6 +40,8 @@ type publicProfilePayload struct {
 
 func TestProfiles(t *testing.T) {
 	h := newHarness(t)
+	h.requireLearning(t)
+	seedCourse(t, h)
 	password := "correct horse battery staple"
 	user := h.registerAndVerify(t, "profile@example.com", password)
 	token := h.login(t, user.Email, password)
@@ -145,7 +147,7 @@ func TestProfiles(t *testing.T) {
 		}
 	}
 
-	if _, err := h.pool.Exec(t.Context(), `
+	if _, err := h.lpool.Exec(t.Context(), `
 		INSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
 		VALUES ($1, (now() AT TIME ZONE 'UTC')::date - 10, 5, 400, 100, 99)
 	`, uuid.MustParse(user.ID)); err != nil {
