@@ -1,10 +1,10 @@
 name: Backup learning database
 
-# Nightly dump of the CockroachDB learning database (course + progress)
-# to the same bucket as the PostgreSQL backups. Until the
-# LEARNING_DATABASE_URL secret exists, the job skips with a warning and
-# stays green: there is no learning database to protect yet. Once the
-# secret is set, a failed dump turns red.
+# Nightly backup of the CockroachDB learning database (course + progress)
+# to the same bucket as the PostgreSQL backups, using the native BACKUP
+# statement. Until the LEARNING_DATABASE_URL secret exists, the job skips
+# with a warning and stays green: there is no learning database to protect
+# yet. Once the secret is set, a failed backup turns red.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -19,20 +19,31 @@ concurrency:
 
 jobs:
   backup:
-    name: Dump and upload learning database
+    name: Back up learning database
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Check learning URL secret
+        id: checksecret
+        env:
+          LEARNING_DATABASE_URL: ${{ secrets.LEARNING_DATABASE_URL }}
+        run: |
+          if [ -z "${LEARNING_DATABASE_URL}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Skip until the learning URL is set
-        if: ${{ secrets.LEARNING_DATABASE_URL == '' }}
+        if: ${{ steps.checksecret.outputs.configured == 'false' }}
         run: |
           echo "::warning::LEARNING_DATABASE_URL secret is not set. Skipping the learning backup. Set it to the CockroachDB Cloud connection string to turn these backups on. See docs/contributor-guides/ci-cd.md."
 
       - uses: actions/checkout@v4
-        if: ${{ secrets.LEARNING_DATABASE_URL != '' }}
+        if: ${{ steps.checksecret.outputs.configured == 'true' }}
 
       - name: Back up the learning database
-        if: ${{ secrets.LEARNING_DATABASE_URL != '' }}
+        if: ${{ steps.checksecret.outputs.configured == 'true' }}
         env:
           LEARNING_DATABASE_URL: ${{ secrets.LEARNING_DATABASE_URL }}
           BACKUP_DEST: ${{ secrets.LEARNING_BACKUP_DEST }}
@@ -50,7 +61,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y rclone
           mkdir -p "$RUNNER_TEMP/pg18bin"
-          for tool in pg_dump; do
+          for tool in psql; do
             printf '#!/usr/bin/env bash\nexec docker run --rm -i --network host -v "$PWD:$PWD" -w "$PWD" postgres:18-alpine %s "$@"\n' "$tool" > "$RUNNER_TEMP/pg18bin/$tool"
             chmod +x "$RUNNER_TEMP/pg18bin/$tool"
           done
