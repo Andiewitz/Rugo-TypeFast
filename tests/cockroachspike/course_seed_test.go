@@ -75,7 +75,7 @@ func TestCourseSeedRoundTrip(t *testing.T) {
 		}
 	}
 
-	seedSQL, err := os.ReadFile(filepath.Join(migrationsDir, "seed_typing_v4.sql"))
+	seedSQL, err := os.ReadFile(filepath.Join("..", "..", "services", "user", "internal", "storage", "cockroach", "seeds", "seed_typing_v4.sql"))
 	if err != nil {
 		t.Fatalf("read seed: %v", err)
 	}

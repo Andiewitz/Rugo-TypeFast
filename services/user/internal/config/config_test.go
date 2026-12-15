@@ -21,6 +21,7 @@ var envKeys = []string{
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
 	"REVOCATION_REFRESH_INTERVAL", "RETENTION_INTERVAL", "RETENTION_OUTBOX_WINDOW", "AUDIT_RETENTION",
 	"TRUST_PROXY", "TRUSTED_PROXIES",
+	"LEARNING_DATABASE_URL", "LEARNING_EDITION_ID", "LEARNING_AUTO_MIGRATE",
 }
 
 func clearEnv(t *testing.T) {
@@ -69,6 +70,45 @@ func TestLoadDevelopmentDefaults(t *testing.T) {
 	}
 	if len(cfg.TrustedProxies) != 0 {
 		t.Fatalf("trusted proxies = %v, want empty by default", cfg.TrustedProxies)
+	}
+}
+
+func TestLoadLearningDatabaseDefaults(t *testing.T) {
+	clearEnv(t)
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LearningDatabaseURL != "" {
+		t.Fatalf("learning database = %q, want empty (Postgres progress)", cfg.LearningDatabaseURL)
+	}
+	if cfg.LearningEditionID != "typing-v4" {
+		t.Fatalf("learning edition = %q, want typing-v4", cfg.LearningEditionID)
+	}
+	if cfg.LearningAutoMigrate {
+		t.Fatal("learning auto-migrate should default to false")
+	}
+}
+
+func TestLoadLearningAutoMigrateNeedsURL(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("LEARNING_AUTO_MIGRATE", "true")
+
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected an error when LEARNING_AUTO_MIGRATE is true and LEARNING_DATABASE_URL is empty")
+	}
+
+	clearEnv(t)
+	t.Setenv("LEARNING_AUTO_MIGRATE", "true")
+	t.Setenv("LEARNING_DATABASE_URL", "postgres://root@127.0.0.1:26257/defaultdb?sslmode=disable")
+	t.Setenv("LEARNING_EDITION_ID", "typing-v5")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.LearningDatabaseURL == "" || !cfg.LearningAutoMigrate || cfg.LearningEditionID != "typing-v5" {
+		t.Fatalf("learning config = %+v", cfg)
 	}
 }
 

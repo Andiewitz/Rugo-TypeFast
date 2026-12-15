@@ -5,7 +5,7 @@
 // docs/plans/2026-12-15-cockroachdb-course-progress.md (Stage 1).
 //
 // Usage:
-//   node scripts/generate-course-seed.mjs > services/user/internal/storage/cockroach/migrations/seed_typing_v4.sql
+//   node scripts/generate-course-seed.mjs > services/user/internal/storage/cockroach/seeds/seed_typing_v4.sql
 //
 // The pass rules mirror curriculum.ts exactly:
 //   minWpm      = min(30, 12 + difficulty * 2 + levelIndex)

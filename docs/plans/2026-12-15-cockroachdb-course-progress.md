@@ -549,6 +549,45 @@ rejected, first-clear XP exactly once across two racing completions.
 *Acceptance:* those tests pass against a CockroachDB test instance; the
 existing Postgres suite passes unchanged with the env unset.
 
+*Stage 2 outcome (2026-12-15, CockroachDB v26.4.2 single-node in Docker):*
+
+- Migration `0002_progress.sql` creates `level_progress`, `progress_daily`,
+  `carried_totals`, `attempts`, and `activity_days`. The store in
+  `storage/cockroach` implements `progress.Store`: serializable
+  transactions with a 12-attempt jittered retry loop on `40001`, attempts
+  primary-key deduplication, first-clear XP awarded only when the level
+  row is created, and published-edition validation inside the write
+  transaction. `progress.ProfileReader` split lets profile stats read
+  the learning store while profiles stay on PostgreSQL.
+- Selectors: `LEARNING_DATABASE_URL` (empty keeps the PostgreSQL store
+  and today's behaviour), `LEARNING_EDITION_ID` (default `typing-v4`),
+  and `LEARNING_AUTO_MIGRATE` (needs the URL). The PostgreSQL store
+  adapts to the widened interface and rejects non-`typing-v4` editions.
+  HTTP is unchanged this stage: completions still return `204`.
+- Integration tests (`storage/cockroach`, skipped unless `COCKROACH_URL`
+  is set, 5 tests PASS): 20 concurrent sends of one `completion_id`
+  count once (`attempts=1`, one first-clear XP); 10 racing distinct
+  completions raise `clears` to 10 with XP awarded once; unknown levels
+  and draft or unknown editions are validation errors; import preserves
+  PostgreSQL semantics (new rows `clears=1`, existing rows only raise
+  stars/WPM, residual in `carried_totals`, activity dates stored for the
+  streak with no fabricated daily rollup, re-import is a no-op); daily
+  rollup and `ActivityDays` verified.
+- Two defects found by the tests and fixed in this stage: goose cannot
+  parse `seed_typing_v4.sql` inside the migrations directory, so the
+  seed moved to `storage/cockroach/seeds/` (spike test and generator
+  paths updated; generator re-run twice gives the same md5 as the
+  committed seed, and `TestCourseSeedRoundTrip` passes again after the
+  move); and CockroachDB rejects a bound timestamp in
+  `AT TIME ZONE` (22007), so day values are formatted as UTC date
+  strings in Go and cast in SQL.
+- Service gate: `gofmt` clean, `go vet ./...` exit 0, and
+  `go test ./...` in `services/user` exit 0 with the env unset.
+- Not done here, by design: the `200` completion response, course and
+  lesson endpoints, and the client cache/pending queue (Stage 3); the
+  one-time import and production cutover (Stage 4, still blocked on the
+  hosting and backup decisions in Open questions).
+
 **Stage 3 — Server-first client** (`dev/server-first-progress`)
 API: `GET /v1/courses/current`, lesson endpoint, the `200` completion
 response, `activity_days` in the snapshot. Service-side round assembly

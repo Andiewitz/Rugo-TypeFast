@@ -28,6 +28,7 @@ import (
 	"typefast/services/user/internal/revocation"
 	"typefast/services/user/internal/revocation/bus"
 	"typefast/services/user/internal/session"
+	"typefast/services/user/internal/storage/cockroach"
 	"typefast/services/user/internal/storage/migrations"
 	"typefast/services/user/internal/storage/postgres"
 )
@@ -100,6 +101,32 @@ func run() error {
 		return err
 	}
 
+	// Progress storage is selectable: unset LEARNING_DATABASE_URL keeps
+	// progress on PostgreSQL, byte-for-byte today's behaviour. When set,
+	// completions, snapshots, and profile stats read the learning
+	// database; identity (profiles included) stays on PostgreSQL.
+	var progressStore progress.Store = store
+	var profileProgress profile.ProgressReader = store
+	if cfg.LearningDatabaseURL != "" {
+		if cfg.LearningAutoMigrate {
+			if err := cockroach.Up(ctx, cfg.LearningDatabaseURL); err != nil {
+				return err
+			}
+			logger.Info("learning migrations applied")
+		}
+		learning, err := cockroach.NewWithEdition(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID)
+		if err != nil {
+			return err
+		}
+		defer learning.Close()
+		if err := learning.Ping(ctx); err != nil {
+			return err
+		}
+		progressStore = learning
+		profileProgress = learning
+		logger.Info("progress storage uses the learning database", "edition", learning.Edition())
+	}
+
 	// The counters exist before the first refresh, so a failed load at startup
 	// is counted, not only logged.
 	metrics := observability.NewPrometheus()
@@ -162,8 +189,8 @@ func run() error {
 	loginService := login.NewService(store, sessionService, store, logger)
 	loginService.SetMetrics(metrics)
 	accountService := account.NewService(store, logger)
-	progressService := progress.NewService(store)
-	profileService := profile.NewService(store)
+	progressService := progress.NewService(progressStore)
+	profileService := profile.NewService(store, profileProgress)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
 
