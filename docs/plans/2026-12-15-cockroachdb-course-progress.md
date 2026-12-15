@@ -672,6 +672,14 @@ PostgreSQL; learning data needs its own backup before Stage 4 is called
 fully safe — see Risks). *Acceptance:* docs grep-clean for "local storage
 is the source of truth"; suites green.
 
+*Stage 6 outcome (2026-12-15):*
+
+- Docs rewritten: `docs/systems/client-app.md`, `docs/systems/learning-path.md`, and `docs/systems/user-service.md` now say the server (CockroachDB) is the source of truth, the browser keeps only a per-account cache and pending queue, the one-time import reads the old blob once, and the split section reads "already split". The old backfill and merge prose is gone. `docs/tests-docs/user-service.md` documents the CockroachDB test instance beside PostgreSQL. The CI/CD guide now states that `pg_dump` does not cover CockroachDB and points at a `BACKUP INTO` follow-up; that job does not exist yet, so the split is not production-safe until it does. No doc in the systems set still calls local storage the source of truth.
+- Dead client code removed: `mergeServerProgress` (the merge-on-sign-in fold) and the `readProgress` truth reader are deleted, with their tests. `progressMerge.ts` keeps `levelKey`, `levelIndex`, and `progressToImport` for the import and for snapshot derivation; `progress.ts` keeps the types, the streak helper, and the legacy blob key helpers. The one-time import parses the old blob through a private reader inside `progressServer.ts` (`readLegacyProgress`), so migrations and sanitizers run only inside that import. `courseProgress.ts` stays whole: `sanitizeCompleted`, `sanitizeUnearnedLevels`, and `isFirstClear` still serve the cache reader and the optimistic apply, and `migrateCourseProgress` still serves the import.
+- PR #15: not closed and not reduced here. It is the owner's call (Stage 3 superseded its mechanism; the per-account cache in Stage 3 already prevents one account showing another's clears). This stage only records that; closing it needs the owner's word.
+- Checks seen: `npm run test:lesson` 66 pass 0 fail (4 merge tests removed with the function); `npm run typecheck` exit 0; `npm run lint` exit 0; `go -C services/user vet ./...` exit 0; `go -C services/user test ./...` exit 0. Integration tests were not rerun: this stage changed no Go code.
+- Open items carried forward, unchanged: CockroachDB hosting and backup scheduling (live cutover still blocked; learning data has no backup until `BACKUP INTO` exists), the Stage 7 alert destination secret, the live `TRUSTED_PROXIES` value, and the `attempts` retention window.
+
 ## Alternatives considered
 
 - **Stay on PostgreSQL, keep the current design.** Rejected by the owner:

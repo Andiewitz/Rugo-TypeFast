@@ -63,6 +63,12 @@ go -C tests test ./int/user/... -count=1
 - Profiles over HTTP: first read creating the row and placeholder handle, partial edits normalizing the handle and display name, a private profile hidden from the public route but visible to its owner, the public payload omitting email/seconds/private settings, current-week stats including today but excluding an older daily row, handle collisions returning `409 handle_taken`, invalid fields rejected, signed-out edits returning `401`, a foreign origin returning `403`, and each account resolving only its own profile.
 - Retention against real rows: expired tokens and sessions deleted; live and revoked-but-unexpired sessions kept; delivered outbox rows past the window deleted; a backlog larger than one batch fully drained.
 
+## Learning database harness
+
+- Integration tests run against a real PostgreSQL 18 (identity) and a real CockroachDB (course and progress). See `tests/int/user/harness_test.go`: `TEST_DATABASE_URL` points at PostgreSQL, `COCKROACH_TEST_URL` at CockroachDB. Progress and course tests seed a small fixture course (`c1l1`, `c1l2`) into CockroachDB through the store pool and read totals back from there.
+- Without `COCKROACH_TEST_URL` the learning tests skip. The CockroachDB store unit tests under `services/user/internal/storage/cockroach` skip without `COCKROACH_URL`.
+- Public profile reads are follower reads with a five-second bound (Stage 5), so an immediate read after a completion may lag. The int tests assert no error inside the bound and check committed stats through the own strong read; the bound drill itself is `TestFollowerReadDrill` in the CockroachDB store tests.
+
 ## Load
 
 `tests/k6/user-session.k6.js` runs login, account read, refresh, and logout against a dedicated environment with a pre-verified account.
