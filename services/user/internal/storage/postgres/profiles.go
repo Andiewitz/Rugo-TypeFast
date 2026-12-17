@@ -104,6 +104,40 @@ func (s *Store) ProfileByHandle(ctx context.Context, handle string) (profile.Pro
 	return saved, nil
 }
 
+// LeaderboardProfiles returns the requested profiles that are public and
+// opted in to the leaderboard. The privacy rule lives in this query, so a
+// private profile's handle never leaves the identity database for the board.
+func (s *Store) LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]profile.Profile, error) {
+	saved := make([]profile.Profile, 0)
+	if len(userIDs) == 0 {
+		return saved, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT `+profileColumns+`
+		FROM profiles
+		WHERE user_id = ANY($1::uuid[])
+		  AND visibility = 'public'
+		  AND show_on_leaderboard = true
+		ORDER BY user_id
+	`, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		candidate, err := scanProfile(rows)
+		if err != nil {
+			return nil, err
+		}
+		saved = append(saved, candidate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return saved, nil
+}
+
 // ProgressDailySince sums the rollup from a UTC date onward. Days before the
 // rollup existed are absent, so an old account's first week starts at zero.
 func (s *Store) ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {

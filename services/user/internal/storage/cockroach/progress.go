@@ -227,6 +227,41 @@ func (s *Store) progressDailySinceWith(ctx context.Context, q querier, userID uu
 	return totals, err
 }
 
+// DailyLeaderboard returns one UTC day's rollup in ranking order. The
+// leaderboard index covers day, lessons, best WPM, XP, and user id in this
+// exact order, so the query reads at most limit rows. It is a strong read:
+// the learner's own lesson must count as soon as it is recorded.
+func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int) ([]progress.DailyBoardEntry, error) {
+	entries := make([]progress.DailyBoardEntry, 0)
+	if limit <= 0 {
+		return entries, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT user_id, lessons, xp, best_wpm
+		FROM progress_daily
+		WHERE day = $1::date
+		ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC
+		LIMIT $2
+	`, day.UTC().Format(time.DateOnly), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var entry progress.DailyBoardEntry
+		if err := rows.Scan(&entry.UserID, &entry.Lessons, &entry.XP, &entry.BestWPM); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	s.recordRead("strong")
+	return entries, nil
+}
+
 func (s *Store) ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT day

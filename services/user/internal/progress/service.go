@@ -107,6 +107,16 @@ type DailyTotals struct {
 	BestWPM int
 }
 
+// DailyBoardEntry is one account's score for a UTC day, without identity.
+// It is the learning-database half of the daily league; identity is joined
+// from profiles in another database.
+type DailyBoardEntry struct {
+	UserID  uuid.UUID
+	Lessons int
+	XP      int
+	BestWPM int
+}
+
 // MaxImportLevels bounds one backfill request; the course is far smaller.
 const MaxImportLevels = 200
 
@@ -132,6 +142,7 @@ type Store interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
 	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (DailyTotals, error)
+	DailyLeaderboard(ctx context.Context, day time.Time, limit int) ([]DailyBoardEntry, error)
 	ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
 	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals, at time.Time) error
@@ -178,6 +189,41 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 		Today:        today,
 		TodayDay:     todayStart,
 	}, nil
+}
+
+// DailyLeaderboard returns one UTC day's rollup in ranking order: lessons
+// completed desc, best WPM desc, XP desc, then user id. The caller applies
+// profile visibility and keeps the public top slice.
+func (s *Service) DailyLeaderboard(ctx context.Context, day time.Time, limit int) ([]DailyBoardEntry, error) {
+	if s.store == nil {
+		return nil, errUnavailable
+	}
+	if limit <= 0 {
+		return []DailyBoardEntry{}, nil
+	}
+	entries, err := s.store.DailyLeaderboard(ctx, utcDay(day), limit)
+	if err != nil {
+		return nil, err
+	}
+	if entries == nil {
+		entries = []DailyBoardEntry{}
+	}
+	return entries, nil
+}
+
+// DailyTotalsForUser returns one account's totals for the UTC day that holds
+// day. It is the signed-in learner's own score, including when the learner
+// is not in the public leaderboard.
+func (s *Service) DailyTotalsForUser(ctx context.Context, userID uuid.UUID, day time.Time) (DailyTotals, error) {
+	if s.store == nil {
+		return DailyTotals{}, errUnavailable
+	}
+	return s.store.ProgressDailySince(ctx, userID, utcDay(day))
+}
+
+func utcDay(at time.Time) time.Time {
+	utc := at.UTC()
+	return time.Date(utc.Year(), utc.Month(), utc.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 // editionID names the store's course edition. Stores without a course
