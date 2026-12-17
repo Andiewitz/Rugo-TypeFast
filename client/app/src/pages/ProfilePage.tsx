@@ -7,6 +7,7 @@ import { EASE } from '../motion/tokens'
 import type { Progress } from '../progress'
 import { fetchOwnProfile, saveOwnProfile, type OwnProfile, type ProfileChanges } from '../profileApi'
 import { publicProfileURL } from '../publicProfile'
+import { writeCachedHandle } from '../share.ts'
 import './ProfilePage.css'
 
 const emptyForm: ProfileChanges = {
@@ -75,6 +76,7 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
       }
       setProfile(saved)
       setForm(formFrom(saved))
+      writeCachedHandle(saved.handle)
     })
     return () => { active = false }
   }, [signedIn, accessToken, syncVersion])
@@ -124,6 +126,7 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
     }
     setProfile(result.profile)
     setForm(formFrom(result.profile))
+    writeCachedHandle(result.profile.handle)
     setShareNotice(null)
     setNotice('Profile saved.')
   }
