@@ -152,6 +152,17 @@ export function readProgressCache(userId: string, storage: CacheStorage | undefi
   }
 }
 
+/**
+ * A cache write is allowed only after the restore effect has read this
+ * account's cache. LearnPage runs its write effect before its restore
+ * effect, so without this gate the initial zero progress overwrites the
+ * saved cache before it is read, and a user switch can write the previous
+ * account's progress under the new key.
+ */
+export function canWriteProgressCache(userId: string, hydratedUserId: string): boolean {
+  return userId !== '' && hydratedUserId === userId
+}
+
 /** Replace this account's cache wholesale. Returns false when storage failed. */
 export function writeProgressCache(userId: string, progress: Progress, storage: CacheStorage | undefined = defaultStorage()): boolean {
   if (!storage || !userId) return false

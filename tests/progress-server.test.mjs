@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   applyCompletion,
+  canWriteProgressCache,
   clearProgressCache,
   enqueuePending,
   flushPendingCompletions,
@@ -89,6 +90,43 @@ test('two accounts keep separate caches on one device', () => {
   clearProgressCache('alice', storage)
   assert.equal(readProgressCache('alice', storage), null)
   assert.equal(readProgressCache('bob', storage).completed, 1, 'clearing one account leaves the other alone')
+})
+
+test('initial zero progress cannot overwrite a cached account before restore', () => {
+  const { storage } = memoryStorage()
+  const saved = { ...initialProgress(), completed: 4, xp: 80, bestWpm: 52 }
+  assert.equal(writeProgressCache('alice', saved, storage), true)
+
+  // Sign-in render: progress is still the initial zero state and the cache
+  // write effect runs before the restore effect.
+  let progress = initialProgress()
+  let hydratedUserId = ''
+  if (canWriteProgressCache('alice', hydratedUserId)) writeProgressCache('alice', progress, storage)
+  let cached = readProgressCache('alice', storage)
+  assert.equal(cached.completed, 4, 'the write effect must keep the saved cache')
+  assert.equal(cached.xp, 80)
+  assert.equal(cached.bestWpm, 52)
+
+  // Later in the same pass, restore reads the saved cache and marks it hydrated.
+  cached = readProgressCache('alice', storage)
+  progress = cached
+  hydratedUserId = 'alice'
+
+  // Next render: the write effect stores the restored progress unchanged.
+  assert.equal(canWriteProgressCache('alice', hydratedUserId), true)
+  writeProgressCache('alice', progress, storage)
+  cached = readProgressCache('alice', storage)
+  assert.equal(cached.completed, 4)
+  assert.equal(cached.xp, 80)
+  assert.equal(cached.bestWpm, 52)
+})
+
+test('cache writes stay off until a user is hydrated and never cross accounts', () => {
+  assert.equal(canWriteProgressCache('', ''), false)
+  assert.equal(canWriteProgressCache('alice', ''), false)
+  assert.equal(canWriteProgressCache('bob', 'alice'), false, 'account switch must wait for the new restore')
+  assert.equal(canWriteProgressCache('alice', 'alice'), true)
+  assert.equal(canWriteProgressCache('bob', 'bob'), true)
 })
 
 test('pending completions are saved per account before the first send', () => {
