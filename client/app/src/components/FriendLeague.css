@@ -1,0 +1,31 @@
+.friend-league { margin-top: 22px; padding: 18px; border: 2px solid #e3dffb; border-radius: 18px; background: #fbfaff; }
+.friend-league-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.friend-league-head h2 { margin-top: 2px; font: 600 20px Fredoka, sans-serif; color: #1f1a3d; }
+.friend-league-head p { max-width: 500px; margin-top: 5px; font-size: 13px; line-height: 1.45; color: #5e5a80; }
+.friend-league-count { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 2px solid #e3dffb; border-radius: 999px; background: #fff; color: #4a2fd1; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.friend-league-form { margin-top: 14px; }
+.friend-league-label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 800; letter-spacing: .05em; color: #5e5a80; text-transform: uppercase; }
+.friend-league-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.friend-league-row input { flex: 1 1 180px; min-width: 0; height: 42px; padding: 0 12px; border: 2px solid #dcd8f2; border-radius: 11px; background: #fff; color: #1f1a3d; font: 700 14px 'Nunito', sans-serif; }
+.friend-league-row input:focus { outline: 3px solid #ff9f32; outline-offset: 2px; }
+.friend-league-row button { min-height: 42px; padding: 0 16px; border: 2px solid #c4510a; border-bottom-width: 4px; border-radius: 11px; background: #c4510a; color: #fff; font-size: 13px; font-weight: 800; }
+.friend-league-row button:hover { background: #a8430a; }
+.friend-league-error { margin: 8px 0 0; color: #a12b2b; font-size: 12px; font-weight: 700; }
+.friend-league-list { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.friend-league-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 10px; border: 2px solid #eeeaff; border-radius: 12px; background: #fff; }
+.friend-league-list li.is-on-board { border-color: #b9ecd2; background: #f6fdf9; }
+.friend-league-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #ede9ff; color: #4a2fd1; font: 600 14px Fredoka, sans-serif; }
+.friend-league-list li.is-on-board .friend-league-avatar { background: #dff6e9; color: #0b7a4f; }
+.friend-league-person { display: grid; gap: 1px; min-width: 0; }
+.friend-league-person strong { overflow-wrap: anywhere; font-size: 13px; color: #1f1a3d; }
+.friend-league-person span { overflow-wrap: anywhere; font-size: 11px; font-weight: 800; color: #5e5a80; }
+.friend-league-remove { min-height: 32px; padding: 0 10px; border: 2px solid #dcd8f2; border-radius: 9px; background: #fff; color: #5e5a80; font-size: 11px; font-weight: 800; }
+.friend-league-remove:hover { background: #fff0f0; border-color: #f0c2c2; color: #a12b2b; }
+.friend-league-compare { margin: 10px 0 0; font-size: 12px; font-weight: 800; color: #4a2fd1; }
+@media (max-width: 480px) {
+  .friend-league { padding: 14px; }
+  .friend-league-row button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .friend-league-row button, .friend-league-remove { transition: none; }
+}
