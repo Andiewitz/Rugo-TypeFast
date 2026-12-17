@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"net/netip"
 	"os"
 	"strconv"
@@ -47,6 +48,7 @@ type Config struct {
 	SMTPTLS             string
 	SMTPUsername        string
 	SMTPPassword        string
+	SupportEmail        string
 	OutboxEncryptionKey []byte
 	OutboxKeyIsRandom   bool
 	InternalToken       string
@@ -95,6 +97,7 @@ func Load() (Config, error) {
 		Mailer:              getenv("MAILER", "log"),
 		SMTPAddr:            getenv("SMTP_ADDR", "localhost:1025"),
 		MailFrom:            getenv("MAIL_FROM", "no-reply@rugo.local"),
+		SupportEmail:        strings.TrimSpace(getenv("SUPPORT_EMAIL", "galletoandre94@gmail.com")),
 		InternalToken:       strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN")),
 
 		CognitoRegion:     strings.TrimSpace(os.Getenv("COGNITO_REGION")),
@@ -258,6 +261,10 @@ func Load() (Config, error) {
 
 	if cfg.Mailer != "log" && cfg.Mailer != "smtp" {
 		return Config{}, fmt.Errorf("MAILER must be log or smtp, got %q", cfg.Mailer)
+	}
+
+	if parsed, err := mail.ParseAddress(cfg.SupportEmail); err != nil || parsed.Address != cfg.SupportEmail {
+		return Config{}, fmt.Errorf("SUPPORT_EMAIL must be a valid email address, got %q", cfg.SupportEmail)
 	}
 
 	cfg.SMTPUsername = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))

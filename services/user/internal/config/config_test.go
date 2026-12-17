@@ -15,7 +15,7 @@ var envKeys = []string{
 	"APP_ENV", "PORT", "DATABASE_URL", "APP_ORIGIN", "PUBLIC_APP_URL",
 	"JWT_PRIVATE_KEY", "JWT_KEY_ID", "JWT_ISSUER", "JWT_AUDIENCE",
 	"ACCESS_TOKEN_TTL", "REFRESH_TOKEN_TTL", "COOKIE_SECURE", "COOKIE_DOMAIN",
-	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
+	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "SUPPORT_EMAIL", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
 	"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID",
 	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
@@ -65,6 +65,9 @@ func TestLoadDevelopmentDefaults(t *testing.T) {
 	if cfg.RevocationChannel != "rugo:revocations" {
 		t.Fatalf("revocation channel = %q", cfg.RevocationChannel)
 	}
+	if cfg.SupportEmail != "galletoandre94@gmail.com" {
+		t.Fatalf("support email = %q", cfg.SupportEmail)
+	}
 	if cfg.TrustProxy {
 		t.Fatal("proxy trust should be off by default")
 	}
@@ -109,6 +112,26 @@ func TestLoadLearningAutoMigrateNeedsURL(t *testing.T) {
 	}
 	if cfg.LearningDatabaseURL == "" || !cfg.LearningAutoMigrate || cfg.LearningEditionID != "typing-v5" {
 		t.Fatalf("learning config = %+v", cfg)
+	}
+}
+
+func TestLoadSupportEmailOverrideAndValidation(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("SUPPORT_EMAIL", "help@example.com")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SupportEmail != "help@example.com" {
+		t.Fatalf("support email = %q", cfg.SupportEmail)
+	}
+
+	for _, invalid := range []string{"not-an-email", "Help <help@example.com>", "help@example.com, other@example.com"} {
+		clearEnv(t)
+		t.Setenv("SUPPORT_EMAIL", invalid)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected rejection of SUPPORT_EMAIL %q", invalid)
+		}
 	}
 }
 

@@ -35,6 +35,7 @@ import (
 	"typefast/services/user/internal/storage/cockroach"
 	"typefast/services/user/internal/storage/migrations"
 	"typefast/services/user/internal/storage/postgres"
+	"typefast/services/user/internal/support"
 )
 
 func main() {
@@ -208,6 +209,7 @@ func run() error {
 	leagueService := league.NewService(profileService, progressService)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
+	supportService := support.NewService(store, cfg.SupportEmail, logger)
 
 	var sender mailer.Mailer = &mailer.Log{Logger: logger}
 	if cfg.Mailer == "smtp" {
@@ -259,6 +261,7 @@ func run() error {
 		tokens,
 		revocations,
 		cognitoService,
+		supportService,
 	)
 
 	listenAddr := *addr

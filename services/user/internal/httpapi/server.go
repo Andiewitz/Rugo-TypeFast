@@ -22,6 +22,7 @@ import (
 	"typefast/services/user/internal/register"
 	"typefast/services/user/internal/revocation"
 	"typefast/services/user/internal/session"
+	"typefast/services/user/internal/support"
 )
 
 type Pinger interface {
@@ -29,25 +30,26 @@ type Pinger interface {
 }
 
 type Server struct {
-	config        config.Config
-	logger        *slog.Logger
-	pinger        Pinger
-	metrics       observability.Metrics
-	register      *register.Service
-	login         *login.Service
-	sessions      *session.Service
-	account       *account.Service
-	profile       *profile.Service
-	progress      *progress.Service
-	league        *league.Service
-	courses       course.Reader
-	recovery      *recovery.Service
-	authorization *authorization.Service
-	cognito       *cognito.Service
-	tokens        *session.TokenManager
-	revocations   *revocation.Registry
-	limiter       *Limiter
-	loginLimiter  *Limiter
+	config         config.Config
+	logger         *slog.Logger
+	pinger         Pinger
+	metrics        observability.Metrics
+	register       *register.Service
+	login          *login.Service
+	sessions       *session.Service
+	account        *account.Service
+	profile        *profile.Service
+	progress       *progress.Service
+	league         *league.Service
+	courses        course.Reader
+	recovery       *recovery.Service
+	authorization  *authorization.Service
+	cognito        *cognito.Service
+	supportTickets *support.Service
+	tokens         *session.TokenManager
+	revocations    *revocation.Registry
+	limiter        *Limiter
+	loginLimiter   *Limiter
 }
 
 func New(
@@ -68,31 +70,33 @@ func New(
 	tokens *session.TokenManager,
 	revocations *revocation.Registry,
 	cognitoService *cognito.Service,
+	supportService *support.Service,
 ) *Server {
 	if metrics == nil {
 		metrics = observability.NoopMetrics{}
 	}
 
 	return &Server{
-		config:        cfg,
-		logger:        logger,
-		pinger:        pinger,
-		metrics:       metrics,
-		register:      registerService,
-		login:         loginService,
-		sessions:      sessionService,
-		account:       accountService,
-		profile:       profileService,
-		progress:      progressService,
-		league:        leagueService,
-		courses:       courseReader,
-		recovery:      recoveryService,
-		authorization: authorizationService,
-		cognito:       cognitoService,
-		tokens:        tokens,
-		revocations:   revocations,
-		limiter:       newLimiter(cfg.RateLimit),
-		loginLimiter:  newLimiter(cfg.RateLimit),
+		config:         cfg,
+		logger:         logger,
+		pinger:         pinger,
+		metrics:        metrics,
+		register:       registerService,
+		login:          loginService,
+		sessions:       sessionService,
+		account:        accountService,
+		profile:        profileService,
+		progress:       progressService,
+		league:         leagueService,
+		courses:        courseReader,
+		recovery:       recoveryService,
+		authorization:  authorizationService,
+		cognito:        cognitoService,
+		supportTickets: supportService,
+		tokens:         tokens,
+		revocations:    revocations,
+		limiter:        newLimiter(cfg.RateLimit),
+		loginLimiter:   newLimiter(cfg.RateLimit),
 	}
 }
 
@@ -110,6 +114,10 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /v1/auth/logout", s.requireAuth(http.HandlerFunc(s.handleLogout)))
 	mux.Handle("POST /v1/auth/password/forgot", s.rateLimit(rate.Every(12*time.Second), 5, http.HandlerFunc(s.handleForgotPassword)))
 	mux.Handle("POST /v1/auth/password/reset", s.rateLimit(rate.Every(6*time.Second), 5, http.HandlerFunc(s.handleResetPassword)))
+
+	// Support tickets are public, rate limited, and emailed to the support inbox
+	// through the outbox so a mail failure never loses a ticket silently.
+	mux.Handle("POST /v1/support/tickets", s.rateLimit(rate.Every(6*time.Second), 10, http.HandlerFunc(s.handleSupportTicket)))
 
 	// Sign-in through the identity provider. The id token is a credential, so
 	// these share the login limiter's shape rather than being unlimited.
