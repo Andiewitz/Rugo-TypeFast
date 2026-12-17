@@ -13,9 +13,10 @@ import type { ServerLesson } from '../progressSync'
 import { lessons as bundledLessons } from '../curriculum'
 import { aggregateRounds } from './lesson/aggregateRounds'
 import { DUR, EASE } from '../motion/tokens'
+import type { DailyLoopSummary } from '../dailyLoop.ts'
 import './lesson/Lesson.css'
 
-type LessonProps = { index: number; bestWpm: number; isFirstClear: boolean; showIntro?: boolean; serverLesson?: ServerLesson | null; onNext?: () => void; onClose: () => void; onFinish: (index: number, seconds: number, wpm: number, accuracy: number) => void }
+type LessonProps = { index: number; bestWpm: number; isFirstClear: boolean; showIntro?: boolean; serverLesson?: ServerLesson | null; onNext?: () => void; onClose: () => void; onFinish: (index: number, seconds: number, wpm: number, accuracy: number) => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void }
 
 type LessonMeta = { minWpm: number; maxMistakes: number; caseSensitive: boolean; name: string; chapterIndex: number; levelIndex: number }
 
@@ -40,7 +41,7 @@ function LessonText({ text, input }: { text: string; input: string }) {
   })}</div>
 }
 
-function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, onRoundComplete, onRetry }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void }) {
+function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void }) {
   const state = useTypingLesson(text, meta.minWpm, meta.maxMistakes, meta.caseSensitive, round === ROUNDS_PER_LEVEL - 1, onRoundComplete)
   const hasError = [...state.input].some((char, i) => char !== text[i])
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -57,7 +58,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, on
     return () => window.clearTimeout(timer)
   }, [state.mistakeCount])
   function pause() { const wasPaused = state.paused; state.togglePause(); if (wasPaused) requestAnimationFrame(() => inputRef.current?.focus()) }
-  if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} retryRound/>
+  if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} retryRound daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
 
   // The first round assembles itself piece by piece. Later rounds swap in as a
   // single unit so the rhythm of typing is not interrupted by choreography.
@@ -90,7 +91,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, on
   </div><motion.footer className="lesson-actions" {...step(.2)}><button type="button" className="lesson-pause-button" onClick={pause} disabled={state.done}>{state.paused ? 'Resume' : 'Pause'}</button></motion.footer></motion.main>
 }
 
-function LessonRun({ index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext }: LessonProps) {
+function LessonRun({ index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues }: LessonProps) {
   const lesson = lessons[index]
   const meta = lessonMeta(index, serverLesson)
   const [bestBefore, setBestBefore] = useState(bestWpm)
@@ -121,9 +122,9 @@ function LessonRun({ index, bestWpm, isFirstClear, serverLesson, onClose, onFini
   function retryLevel() {
     setBestBefore(bestWpm); setXpReward(0); setRounds(createRounds(lesson)); setCompletedRounds([]); setRound(0); setAttempt(0); setFinalResult(null); window.scrollTo(0, 0)
   }
-  if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext}/>
+  if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
   return <AnimatePresence mode="wait" initial={false}>
-    <RoundAttempt key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={retryRound}/>
+    <RoundAttempt key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={retryRound} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
   </AnimatePresence>
 }
 

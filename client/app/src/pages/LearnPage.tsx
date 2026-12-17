@@ -20,6 +20,8 @@ import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
 import { levelIndex, levelKey } from '../progressMerge'
 import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
+import { fetchDailyLeague } from '../leagueApi'
+import { dailyLoopSummary, type LeagueSnapshot } from '../dailyLoop.ts'
 import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
@@ -51,6 +53,8 @@ export function LearnPage() {
   const [launch, setLaunch] = useState<Launch | null>(null)
   const [progress, setProgress] = useState<Progress>(initialProgress)
   const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
+  const [resultProgress, setResultProgress] = useState<Progress | null>(null)
+  const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
   const editionRef = useRef('typing-v4')
   const lessonRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
@@ -129,6 +133,8 @@ export function LearnPage() {
     setJustCleared(null)
     setLoadingLesson(null)
     setLesson(null)
+    setResultProgress(null)
+    setResultLeague(null)
     setPage(next)
     window.scrollTo(0, 0)
   }
@@ -148,6 +154,8 @@ export function LearnPage() {
     setJustCleared(null)
     setServerLesson(null)
     setLesson(null)
+    setResultProgress(null)
+    setResultLeague(null)
     setLoadingLesson(index)
     const request = ++lessonRequestRef.current
     const key = levelKey(index)
@@ -157,7 +165,16 @@ export function LearnPage() {
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
     const earnedStars = starsFor(true, accuracy)
     setJustCleared(index)
-    setProgress(old => applyCompletion(old, index, earnedStars, wpm, seconds))
+    const nextProgress = applyCompletion(progressRef.current, index, earnedStars, wpm, seconds)
+    progressRef.current = nextProgress
+    setProgress(nextProgress)
+    setResultProgress(nextProgress)
+    setResultLeague(null)
+    if (accessToken) {
+      void fetchDailyLeague(accessToken).then(result => {
+        if ('league' in result) setResultLeague({ rank: result.league.me.rank, optedIn: result.league.me.opted_in, lessons: result.league.me.lessons })
+      })
+    }
     const key = levelKey(index)
     if (key && accessToken && userId) {
       const completion = { level_key: key, stars: earnedStars, wpm: Math.round(wpm), seconds: Math.round(seconds), completion_id: crypto.randomUUID() }
@@ -171,6 +188,9 @@ export function LearnPage() {
   }
 
   const nextLessonIndex = Math.min(progress.completed, lessons.length - 1)
+  const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague) : null
+  const currentDaily = dailyLoopSummary(progress, resultLeague)
+  const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
   const launchOverlay = <AnimatePresence>{launch && <LessonLaunch key="launch" eyebrow={launch.eyebrow} title={launch.title} detail={launch.detail} origin={launch.origin} />}</AnimatePresence>
 
   if (loadingLesson !== null || lesson !== null) {
@@ -180,7 +200,7 @@ export function LearnPage() {
         {loadingLesson !== null
           ? <LessonLoading key={`loading-${loadingLesson}`} index={loadingLesson} onReady={openLesson}/>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish}/>
+              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setResultProgress(null); setResultLeague(null); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')}/>
             </motion.div>}
       </AnimatePresence>
     </>

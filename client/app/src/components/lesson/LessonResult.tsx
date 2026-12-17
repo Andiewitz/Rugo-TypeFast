@@ -6,6 +6,8 @@ import { Icon } from '../Icon'
 import { SoundToggle } from '../SoundToggle'
 import { SpeedChart } from './SpeedChart'
 import { ShareResultCard } from '../ShareResultCard'
+import { DailyLoopCard } from './DailyLoopCard'
+import type { DailyLoopSummary } from '../../dailyLoop.ts'
 import { AnimatedNumber } from '../../motion/AnimatedNumber'
 import { DUR, EASE, SPRING } from '../../motion/tokens'
 import { starsFor } from './stars'
@@ -23,7 +25,7 @@ const confettiPieces = Array.from({ length: 10 }, (_, i) => ({
   round: i % 3 === 0,
 }))
 
-export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore, result, onRetry, onContinue, onNext, retryRound = false, streak, todayLessons, leagueRank }: { index: number; maxMistakes: number; goalWpm: number; xpReward: number; bestBefore: number; result: LessonResultData; onRetry: () => void; onContinue: () => void; onNext?: () => void; retryRound?: boolean; streak?: number; todayLessons?: number; leagueRank?: number | null }) {
+export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore, result, onRetry, onContinue, onNext, retryRound = false, streak, todayLessons, leagueRank, daily, onOpenQuests, onOpenLeagues }: { index: number; maxMistakes: number; goalWpm: number; xpReward: number; bestBefore: number; result: LessonResultData; onRetry: () => void; onContinue: () => void; onNext?: () => void; retryRound?: boolean; streak?: number; todayLessons?: number; leagueRank?: number | null; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void }) {
   const stars = starsFor(result.passed, result.accuracy)
   const missedKey = mostMissedKey(result.mistakes)
   const newBest = result.passed && result.wpm > bestBefore
@@ -60,9 +62,13 @@ export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore
           <SpeedChart samples={result.samples} goal={goalWpm}/>
         </motion.section>
         <motion.div className="result-tip" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .56 }}><Icon name="star" size={25}/><span>{tip}</span></motion.div>
-        <motion.div className="result-league" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}><Icon name="shield" className="shield" size={38}/><div><strong>Leagues</strong><span>Today's lessons count toward the daily league.</span></div></motion.div>
+        {daily
+          ? <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}>
+              <DailyLoopCard daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
+            </motion.div>
+          : <motion.div className="result-league" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}><Icon name="shield" className="shield" size={38}/><div><strong>Leagues</strong><span>Today's lessons count toward the daily league.</span></div></motion.div>}
         {result.passed && <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .68 }}>
-          <ShareResultCard lessonName={lessons[index].name} wpm={result.wpm} accuracy={result.accuracy} stars={stars} streak={streak} todayLessons={todayLessons} leagueRank={leagueRank}/>
+          <ShareResultCard lessonName={lessons[index].name} wpm={result.wpm} accuracy={result.accuracy} stars={stars} streak={streak ?? daily?.streak} todayLessons={todayLessons ?? daily?.todayLessons} leagueRank={leagueRank ?? daily?.leagueRank}/>
         </motion.div>}
       </div>
     </div>
