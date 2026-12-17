@@ -9,6 +9,7 @@ import { LessonLaunch, type LaunchPoint } from '../components/LessonLaunch'
 import { Onboarding } from '../components/Onboarding'
 import { LeaguesPage } from './LeaguesPage'
 import { PracticePage } from './PracticePage'
+import { SprintPage } from './SprintPage'
 import { QuestsPage } from './QuestsPage'
 import { ProfilePage } from './ProfilePage'
 import { SettingsPage } from './SettingsPage'
@@ -26,7 +27,7 @@ import { dailyLoopSummary, type LeagueSnapshot } from '../dailyLoop.ts'
 import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
-const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Leagues', 'Quests', 'Profile', 'Settings']
+const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
 
 type Launch = { eyebrow: string; title: string; detail: string; origin: LaunchPoint }
 
@@ -224,7 +225,9 @@ export function LearnPage() {
         {page === 'Learn'
           ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} onboarding={<Onboarding progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your progress and daily streak.')} startLesson={startLesson}/>}/>
           : page === 'Practice'
-            ? <PracticePage progress={progress} start={startLesson}/>
+            ? <PracticePage progress={progress} start={startLesson} openSprint={() => navigate('Sprint')}/>
+            : page === 'Sprint'
+              ? <SprintPage userId={userId} onBack={() => navigate('Practice')}/>
             : page === 'Leagues'
               ? <LeaguesPage key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile')}/>
             : page === 'Quests'

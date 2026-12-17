@@ -3,11 +3,15 @@ import { chapters, lessons, type Progress } from '../progress'
 import { EASE, SPRING } from '../motion/tokens'
 import './PracticePage.css'
 
-export function PracticePage({ progress, start }: { progress: Progress; start: (index: number) => void }) {
+export function PracticePage({ progress, start, openSprint }: { progress: Progress; start: (index: number) => void; openSprint?: () => void }) {
   const available = Math.min(progress.completed + 1, lessons.length)
   return <main className="activity"><motion.section className="activity-card practice-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
     <h1>Practice</h1>
     <p>Choose an unlocked lesson to build confidence. Replays count towards your daily practice.</p>
+    {openSprint && <div className="practice-sprint">
+      <div><strong>60-second sprint</strong><span>A quick timed run for speed. Practice only.</span></div>
+      <button type="button" onClick={openSprint}>Start sprint</button>
+    </div>}
     <div className="practice-list">{lessons.slice(0, available).map((lesson, index) => <motion.button
       type="button"
       key={`${lesson.chapterIndex}-${lesson.levelIndex}`}

@@ -5,7 +5,7 @@ import { SoundToggle } from './SoundToggle'
 import { SPRING } from '../motion/tokens'
 import type { Page } from '../progress'
 
-const items = [{label:'Learn', icon:'home'}, {label:'Practice', icon:'keyboard'}, {label:'Leagues', icon:'trophy'}, {label:'Quests', icon:'target'}, {label:'Profile', icon:'user'}, {label:'Settings', icon:'settings'}] as const
+const items = [{label:'Learn', icon:'home'}, {label:'Practice', icon:'keyboard'}, {label:'Sprint', icon:'bolt'}, {label:'Leagues', icon:'trophy'}, {label:'Quests', icon:'target'}, {label:'Profile', icon:'user'}, {label:'Settings', icon:'settings'}] as const
 
 export function Sidebar({page, navigate}: {page: Page; navigate: (page: Page) => void}) {
   return <aside className="sidebar">
