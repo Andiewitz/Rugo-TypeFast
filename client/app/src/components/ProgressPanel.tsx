@@ -4,11 +4,15 @@ import { Icon } from './Icon'
 import { AccountMenu } from './AccountMenu'
 import { AnimatedNumber } from '../motion/AnimatedNumber'
 import { SPRING } from '../motion/tokens'
-import { streak, todayKey, type Page, type Progress } from '../progress'
+import { todayKey, type Page, type Progress } from '../progress'
+import { streakSummary } from '../streak.ts'
+import { dayBoundarySummary } from '../dayBoundary.ts'
 import './ProgressPanel.css'
 
 export function ProgressPanel({progress, navigate}: {progress:Progress; navigate:(page:Page)=>void}) {
-  const count = streak(progress.dates)
+  const streakState = streakSummary(progress.dates)
+  const boundaries = dayBoundarySummary()
+  const count = streakState.current
   const stats = [{icon:'fire', value: count, label:'STREAK'}, {icon:'bolt', value: progress.xp, label:'TOTAL XP'}, {icon:'star', value: progress.bestWpm, label:'BEST WPM'}] as const
   const goals = [{label:'Type for 10 minutes', value:`${Math.min(10,Math.floor(progress.todaySeconds/60))} / 10`, percent:Math.min(100,progress.todaySeconds/600*100)}, {label:'Hit 40 WPM once', value:progress.todayBest>=40?'Done':'0 / 1', percent:progress.todayBest>=40?100:0}, {label:'Finish 3 lessons', value:`${Math.min(3,progress.todayLessons)} / 3`, percent:Math.min(100,progress.todayLessons/3*100)}]
   const now = new Date(); const monday = new Date(now); monday.setDate(now.getDate() - (now.getDay() + 6) % 7)
@@ -42,8 +46,13 @@ export function ProgressPanel({progress, navigate}: {progress:Progress; navigate
         </motion.div>
         <span>{day}</span>
       </div>
-    })}</div></section>
-    <section className="card goals"><h2>Daily goals</h2><p className="goals-note">Completed lessons count toward your goals.</p>{goals.map(goal => <div className={`goal ${goal.percent === 100 ? 'goal-complete' : ''}`} key={goal.label}><div><span>{goal.label}</span><span className={goal.percent === 100 ? 'done-text' : ''}>{goal.value}{goal.percent === 100 && <motion.span className="goal-check" aria-hidden="true" initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={SPRING.bouncy}>✓</motion.span>}</span></div><div className="progress-track" role="progressbar" aria-label={goal.label} aria-valuenow={Math.round(goal.percent)} aria-valuemin={0} aria-valuemax={100}><motion.div className={goal.percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{ width: '100%', transformOrigin: 'left center' }} initial={{ scaleX: 0 }} animate={{ scaleX: goal.percent / 100 }} transition={SPRING.soft}/></div></div>)}</section>
+    })}</div>
+      <div className={`streak-status ${streakState.atRisk ? 'is-risk' : streakState.todayDone ? 'is-safe' : ''}`} role="status">
+        <p>{streakState.message}</p>
+        {!streakState.todayDone && <button type="button" className="streak-status-button" onClick={() => navigate('Learn')}>{streakState.atRisk ? 'Practice now' : 'Start a lesson'}</button>}
+      </div>
+    </section>
+    <section className="card goals"><h2>Daily goals</h2><p className="goals-note">Completed lessons count toward your goals.</p><p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests use UTC · resets in {boundaries.utcResetIn}.</p>{goals.map(goal => <div className={`goal ${goal.percent === 100 ? 'goal-complete' : ''}`} key={goal.label}><div><span>{goal.label}</span><span className={goal.percent === 100 ? 'done-text' : ''}>{goal.value}{goal.percent === 100 && <motion.span className="goal-check" aria-hidden="true" initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={SPRING.bouncy}>✓</motion.span>}</span></div><div className="progress-track" role="progressbar" aria-label={goal.label} aria-valuenow={Math.round(goal.percent)} aria-valuemin={0} aria-valuemax={100}><motion.div className={goal.percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{ width: '100%', transformOrigin: 'left center' }} initial={{ scaleX: 0 }} animate={{ scaleX: goal.percent / 100 }} transition={SPRING.soft}/></div></div>)}</section>
     <motion.section className="card league" initial={{opacity:0, y:14}} animate={{opacity:1, y:0}} transition={{delay:.28, duration:.3, ease:'easeOut'}} whileHover={{y:-2}}><div className="league-info"><Icon name="shield" size={44} className="shield"/><div><h2>Leagues</h2><p>{progress.todayLessons === 0 ? "No lessons today yet. Play to enter today's league." : `${progress.todayLessons} lesson${progress.todayLessons === 1 ? '' : 's'} today. See where you stand.`}</p></div></div><motion.button type="button" className="league-button" onClick={()=>navigate('Leagues')} whileHover={{scale:1.02}} whileTap={{scale:.97}}>VIEW LEAGUE</motion.button></motion.section>
   </aside>
 }
