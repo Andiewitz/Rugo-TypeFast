@@ -13,7 +13,7 @@ export type ShareNavigator = { share?: (data: { title?: string; text?: string })
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed'
 
 const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/
-const HANDLE_KEY = 'rugo-profile-handle'
+const HANDLE_KEY = 'rugo-profile-handle-v1'
 
 function finite(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
