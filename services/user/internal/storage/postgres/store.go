@@ -14,6 +14,9 @@ import (
 	"typefast/services/user/internal/outbox"
 )
 
+// DefaultPoolSize is the pool size when a caller does not pass one.
+const DefaultPoolSize = 10
+
 type Store struct {
 	pool *pgxpool.Pool
 	// cipher locks one-time tokens before they reach the outbox payload.
@@ -23,18 +26,21 @@ type Store struct {
 }
 
 func New(ctx context.Context, databaseURL string) (*Store, error) {
-	return NewWithCipher(ctx, databaseURL, nil)
+	return NewWithCipher(ctx, databaseURL, nil, DefaultPoolSize)
 }
 
 // NewWithCipher opens the store and locks every outbox token it writes with
 // cipher. The API passes the configured key; a nil cipher makes enqueue fail
-// rather than store a plain token.
-func NewWithCipher(ctx context.Context, databaseURL string, cipherKey *outbox.TokenCipher) (*Store, error) {
+// rather than store a plain token. maxConns <= 0 falls back to DefaultPoolSize.
+func NewWithCipher(ctx context.Context, databaseURL string, cipherKey *outbox.TokenCipher, maxConns int) (*Store, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, err
 	}
-	config.MaxConns = 10
+	if maxConns <= 0 {
+		maxConns = DefaultPoolSize
+	}
+	config.MaxConns = int32(maxConns)
 	config.MinConns = 1
 	config.MaxConnLifetime = time.Hour
 	config.MaxConnIdleTime = 15 * time.Minute

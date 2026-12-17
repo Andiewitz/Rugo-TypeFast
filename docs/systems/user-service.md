@@ -390,7 +390,8 @@ No tracing exporter is configured yet.
 | `RETENTION_OUTBOX_WINDOW` | `168h` | How long delivered email rows are kept |
 | `AUDIT_RETENTION` | `8760h` | How long audit rows are kept; `0` disables the audit sweep; a negative value fails startup |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
-| `AUTO_MIGRATE` | `false` | Apply migrations at API startup |
+| `AUTO_MIGRATE` | `false` | Apply migrations at API startup; refused when `APP_ENV=production` (the deploy workflow runs migrations) |
+| `DB_MAX_CONNS` | `10` | Pool size for each database pool (PostgreSQL and learning); integer 1–200, invalid or out-of-range stops startup. Budget `replicas × DB_MAX_CONNS ≤ max_connections − headroom`. |
 
 Generate a signing key from the repository root with `go run ./services/user/cmd/keygen` and keep `.secrets/` out of git. Compose reads optional values from the repository-root `.env`.
 
@@ -400,6 +401,7 @@ Generate a signing key from the repository root with `go run ./services/user/cmd
 | --- | --- |
 | Database unreachable at startup | The API refuses to start |
 | Database goes away later | `/readyz` returns `503`; the process stays up |
+| Shutdown (deploy or scale) | `/readyz` returns `503` at once; `/healthz` stays `200` until the process exits; in-flight requests drain up to 10 s |
 | JWT key invalid | The API refuses to start |
 | Email delivery fails | The outbox row stays pending with backoff; the registration or reset still stands |
 | Two refreshes race | The session family is revoked instead of issuing overlapping tokens |

@@ -1,5 +1,13 @@
 # Plan: remove raw one-time link from outbox payload
 
+> Status: complete historical record for 2026-12-07. This work shipped. A
+> later change also encrypts the one-time token in the outbox payload
+> (`enc:v1:`), so the current description of the seam is in
+> [`systems/user-service.md`](systems/user-service.md). Current work is in
+> [`plans/2026-12-13-ideal-state-hardening.md`](plans/2026-12-13-ideal-state-hardening.md),
+> [`plans/2026-12-15-cockroachdb-course-progress.md`](plans/2026-12-15-cockroachdb-course-progress.md),
+> and [`plans/2026-12-17-readiness-remediation.md`](plans/2026-12-17-readiness-remediation.md).
+
 Last updated `2026-12-07T13:00:00Z`
 
 ## Goal

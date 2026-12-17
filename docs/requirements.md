@@ -1,5 +1,11 @@
 # Outbox link-removal requirement
 
+> Status: complete historical record for 2026-12-07. These requirements are
+> locked and met. The outbox now also encrypts the one-time token in the
+> stored payload, so the current description is in
+> [`systems/user-service.md`](systems/user-service.md). New requirements go
+> with their own plan under [`plans/`](plans/).
+
 Last updated `2026-12-07T13:00:00Z`
 
 ## Background

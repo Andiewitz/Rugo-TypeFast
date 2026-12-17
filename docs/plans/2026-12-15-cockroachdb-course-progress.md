@@ -1,6 +1,6 @@
 # Plan: courses and progress in CockroachDB, server as the truth
 
-- Status: draft
+- Status: in progress — stages 0–6 landed; live cutover and the learning restore drill wait on owner secrets (see `2026-12-17-readiness-remediation.md`)
 - Owner: engineering
 - Created: 2026-12-15
 - Target: course content and learning progress move from the browser and
@@ -814,15 +814,18 @@ decided with the owner before Stage 3 starts.
 - **Backup scheduling**: who runs CockroachDB backups, into which bucket,
   and does the nightly restore drill grow a second database? Must be
   answered before Stage 4 is declared production-safe.
-  *Answer (2026-12-15):* `scripts/backup-learning.sh` dumps the learning
-  tables with `pg_dump` (schema + data, `.sql.gz`, SHA-256 check file,
-  rclone upload to the existing `rugo-backups` bucket, 14-day prune).
-  `cockroach dump` was removed in v26.4, so `pg_dump` in CockroachDB
-  compatibility mode is the portable path for Cloud and local clusters.
+  *Answer (2026-12-15, updated 2026-12-17):* `scripts/backup-learning.sh`
+  backs up the learning database with the native CockroachDB `BACKUP`
+  statement, verifies the stored backup with `SHOW BACKUP`, uploads it
+  to the existing `rugo-backups` bucket with rclone, and prunes backups
+  older than 14 days. (An earlier answer named `pg_dump`, which
+  CockroachDB Cloud rejects; the shipped script uses native `BACKUP`.)
   The nightly job is `backup-learning.yml`: it skips green with a
-  warning until the `LEARNING_DATABASE_URL` secret exists, then fails
-  red on any dump error. It is not production-safe until the first green
-  run after that secret is set. See `docs/contributor-guides/ci-cd.md`.
+  warning until the `LEARNING_DATABASE_URL` and `LEARNING_BACKUP_DEST`
+  secrets exist, then fails red on any backup error. There is no restore
+  drill yet, so the backup is not proven; the nightly restore drill and
+  the fail-loud switch are Stage 2 of
+  `2026-12-17-readiness-remediation.md`. See `docs/contributor-guides/ci-cd.md`.
   `cmd/learning-setup` (`up`/`status`) applies the learning migrations,
   loads the checked-in typing-v4 seed, and verifies the counts; both
   steps are idempotent.

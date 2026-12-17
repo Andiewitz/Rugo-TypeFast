@@ -17,7 +17,7 @@ var envKeys = []string{
 	"ACCESS_TOKEN_TTL", "REFRESH_TOKEN_TTL", "COOKIE_SECURE", "COOKIE_DOMAIN",
 	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
 	"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID",
-	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
+	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "DB_MAX_CONNS", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
 	"REVOCATION_REFRESH_INTERVAL", "RETENTION_INTERVAL", "RETENTION_OUTBOX_WINDOW", "AUDIT_RETENTION",
 	"TRUST_PROXY", "TRUSTED_PROXIES",
@@ -109,6 +109,61 @@ func TestLoadLearningAutoMigrateNeedsURL(t *testing.T) {
 	}
 	if cfg.LearningDatabaseURL == "" || !cfg.LearningAutoMigrate || cfg.LearningEditionID != "typing-v5" {
 		t.Fatalf("learning config = %+v", cfg)
+	}
+}
+
+func TestLoadDBMaxConnsDefaultsAndBounds(t *testing.T) {
+	clearEnv(t)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DBMaxConns != 10 {
+		t.Fatalf("DBMaxConns = %d, want default 10", cfg.DBMaxConns)
+	}
+
+	for _, value := range []string{"1", "200"} {
+		clearEnv(t)
+		t.Setenv("DB_MAX_CONNS", value)
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("DB_MAX_CONNS=%s should load: %v", value, err)
+		}
+		want := 1
+		if value == "200" {
+			want = 200
+		}
+		if cfg.DBMaxConns != want {
+			t.Fatalf("DBMaxConns = %d, want %d", cfg.DBMaxConns, want)
+		}
+	}
+
+	for _, value := range []string{"0", "201", "abc"} {
+		clearEnv(t)
+		t.Setenv("DB_MAX_CONNS", value)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("DB_MAX_CONNS=%s should be rejected", value)
+		}
+	}
+}
+
+// Production must not migrate at boot: the deploy workflow runs migrations
+// once before release.
+func TestLoadRejectsAutoMigrateInProduction(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("DATABASE_URL", "postgres://example")
+	t.Setenv("LEARNING_DATABASE_URL", "postgres://root@127.0.0.1:26257/defaultdb?sslmode=disable")
+	t.Setenv("JWT_PRIVATE_KEY", base64.StdEncoding.EncodeToString(make([]byte, ed25519.SeedSize)))
+	t.Setenv("OUTBOX_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("AUTO_MIGRATE", "true")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected AUTO_MIGRATE=true to be rejected in production")
+	}
+
+	t.Setenv("AUTO_MIGRATE", "false")
+	if _, err := config.Load(); err != nil {
+		t.Fatalf("production with AUTO_MIGRATE=false should load: %v", err)
 	}
 }
 

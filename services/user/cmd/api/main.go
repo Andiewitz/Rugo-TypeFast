@@ -94,7 +94,7 @@ func run() error {
 		logger.Info("migrations applied")
 	}
 
-	store, err := postgres.NewWithCipher(ctx, cfg.DatabaseURL, outboxCipher)
+	store, err := postgres.NewWithCipher(ctx, cfg.DatabaseURL, outboxCipher, cfg.DBMaxConns)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func run() error {
 			}
 			logger.Info("learning migrations applied")
 		}
-		learning, err := cockroach.NewWithEdition(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID)
+		learning, err := cockroach.NewWithConfig(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID, cfg.DBMaxConns)
 		if err != nil {
 			return err
 		}
@@ -313,6 +313,7 @@ func run() error {
 			return err
 		}
 	case <-ctx.Done():
+		server.SetDraining()
 		logger.Info("shutting down")
 	}
 
