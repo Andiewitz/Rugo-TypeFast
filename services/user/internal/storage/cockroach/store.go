@@ -12,6 +12,9 @@ import (
 // Postgres store's single course.
 const DefaultEdition = "typing-v4"
 
+// DefaultPoolSize is the pool size when a caller does not pass one.
+const DefaultPoolSize = 10
+
 // Store is the CockroachDB implementation of progress.Store. Connection
 // settings mirror the Postgres store; CockroachDB group pools separately.
 type Store struct {
@@ -37,6 +40,12 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 }
 
 func NewWithEdition(ctx context.Context, databaseURL, edition string) (*Store, error) {
+	return NewWithConfig(ctx, databaseURL, edition, DefaultPoolSize)
+}
+
+// NewWithConfig opens the learning store with an explicit pool size.
+// maxConns <= 0 falls back to DefaultPoolSize.
+func NewWithConfig(ctx context.Context, databaseURL, edition string, maxConns int) (*Store, error) {
 	if edition == "" {
 		edition = DefaultEdition
 	}
@@ -44,7 +53,10 @@ func NewWithEdition(ctx context.Context, databaseURL, edition string) (*Store, e
 	if err != nil {
 		return nil, err
 	}
-	config.MaxConns = 10
+	if maxConns <= 0 {
+		maxConns = DefaultPoolSize
+	}
+	config.MaxConns = int32(maxConns)
 	config.MinConns = 1
 	config.MaxConnLifetime = time.Hour
 	config.MaxConnIdleTime = 15 * time.Minute

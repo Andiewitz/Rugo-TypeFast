@@ -78,7 +78,11 @@ If you later install the Railway GitHub App and want Railway's own trigger back,
 
 #### API service configuration
 
-Production runs with `AUTO_MIGRATE=false`. The deploy workflow applies migrations itself, as a one-off step, before it releases the new version (I9). Setting `AUTO_MIGRATE=true` on the service would make every replica migrate at startup, which races at more than one replica and hides a failing migration behind a boot that looks like an app crash. Keep it false, and let the workflow own the step. The self-hosted Compose path in [Self-hosted server (alternative)](#self-hosted-server-alternative) already runs `migrate` as its own container before the API starts, so it follows the same contract.
+Production runs with `AUTO_MIGRATE=false`. The deploy workflow applies migrations itself, as a one-off step, before it releases the new version (I9). Setting `AUTO_MIGRATE=true` on the service would make every replica migrate at startup, which races at more than one replica and hides a failing migration behind a boot that looks like an app crash. Keep it false, and let the workflow own the step: startup refuses `AUTO_MIGRATE=true` when `APP_ENV=production`, so a drifted service variable fails the deploy. The self-hosted Compose path in [Self-hosted server (alternative)](#self-hosted-server-alternative) already runs `migrate` as its own container before the API starts, so it follows the same contract.
+
+`DB_MAX_CONNS` (default `10`, validated `1–200`) sets the pgx pool size for each database (PostgreSQL and the learning database). Size it against the database limit: `replicas × DB_MAX_CONNS ≤ max_connections − headroom`. Leave headroom for migrations, admin commands, and the backup job, which each open their own connections. An invalid or out-of-range value stops startup.
+
+During shutdown (SIGINT or SIGTERM) `/readyz` answers `503` at once while `/healthz` stays `200` until the process exits, so Railway stops routing new requests while in-flight requests drain for up to 10 seconds.
 
 #### Backups and restore
 

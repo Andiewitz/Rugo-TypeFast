@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -46,6 +47,9 @@ type Server struct {
 	revocations   *revocation.Registry
 	limiter       *Limiter
 	loginLimiter  *Limiter
+	// draining flips to true when shutdown starts, so /readyz answers 503
+	// while /healthz stays 200 until the process exits.
+	draining atomic.Bool
 }
 
 func New(
@@ -156,11 +160,20 @@ func (s *Server) Routes() http.Handler {
 	return handler
 }
 
+// SetDraining marks the server as shutting down. Handlers keep serving
+// in-flight requests, but /readyz answers 503 so the load balancer stops
+// sending new ones.
+func (s *Server) SetDraining() { s.draining.Store(true) }
+
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
+	if s.draining.Load() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "draining"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.pinger.Ping(ctx); err != nil {

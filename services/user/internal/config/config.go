@@ -23,6 +23,9 @@ type Config struct {
 	Port        string
 	MetricsAddr string
 	DatabaseURL string
+	// DBMaxConns is the pgx pool size for each database (PostgreSQL and the
+	// learning database). Validated 1–200; default 10.
+	DBMaxConns int
 	// LearningDatabaseURL is the CockroachDB learning database. Progress,
 	// course content, and profile stats read and write it. Required in
 	// production; empty in development keeps the API booting for identity
@@ -143,6 +146,12 @@ func Load() (Config, error) {
 		cfg.DatabaseURL = "postgres://rugo:rugo_dev_password@localhost:5432/rugo?sslmode=disable"
 	}
 
+	dbMaxConns, err := intEnv("DB_MAX_CONNS", 10, 1, 200)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.DBMaxConns = dbMaxConns
+
 	learningAutoMigrate, err := boolEnv("LEARNING_AUTO_MIGRATE", false)
 	if err != nil {
 		return Config{}, err
@@ -183,6 +192,12 @@ func Load() (Config, error) {
 	cfg.AutoMigrate, err = boolEnv("AUTO_MIGRATE", false)
 	if err != nil {
 		return Config{}, err
+	}
+	// The deploy workflow owns migrations. A production replica that migrates
+	// at boot races every other replica and hides a failed migration behind a
+	// crash-looping boot.
+	if cfg.AutoMigrate && env == "production" {
+		return Config{}, errors.New("AUTO_MIGRATE must be false in production; the deploy workflow runs migrations before release")
 	}
 	cfg.TrustProxy, err = boolEnv("TRUST_PROXY", false)
 	if err != nil {
@@ -374,6 +389,21 @@ func durationEnv(key string, fallback time.Duration) (time.Duration, error) {
 	parsed, err := time.ParseDuration(value)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	return parsed, nil
+}
+
+func intEnv(key string, fallback, min, max int) (int, error) {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	if parsed < min || parsed > max {
+		return 0, fmt.Errorf("%s must be between %d and %d, got %d", key, min, max, parsed)
 	}
 	return parsed, nil
 }

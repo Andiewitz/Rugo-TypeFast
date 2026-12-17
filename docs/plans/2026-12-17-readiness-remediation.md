@@ -1,6 +1,6 @@
 # Plan: close the readiness gaps found on 2026-12-17
 
-- Status: in progress — Stage 1 landed (2026-12-17); Stages 2–6 and the owner checklist are open
+- Status: in progress — Stages 1 and 4 landed (2026-12-17); Stages 2, 3, 5, 6 and the owner checklist are open
 - Owner: engineering
 - Created: 2026-12-17
 - Target: production on Railway; every readiness finding has a fix, a proof, or an owner decision
@@ -232,6 +232,22 @@ backup step before migrate; docs list the new variable.
 `.env.example` and `docs/systems/user-service.md` list `DB_MAX_CONNS`.
 
 *Size: ~200 lines. Branch: `dev/scaling-knobs`.*
+
+*Stage 4 outcome (2026-12-17, landed on the plan branch `dev/readiness-remediation-plan`):*
+
+- `DB_MAX_CONNS` (default 10, bounds 1–200; `0`, `201`, `abc` rejected) is
+  in `config.Load` and drives both pgx pools through `NewWithCipher` and
+  `NewWithConfig`; `DefaultMaxConns = 10` replaces the hardcoded assignment.
+- `httpapi.Server.SetDraining()` makes `/readyz` answer 503 with
+  `{"status":"draining"}` while `/healthz` stays 200; `cmd/api` calls it when
+  SIGINT or SIGTERM starts shutdown. `TestReadyzDrains` covers the routes.
+- `config.Load` refuses `AUTO_MIGRATE=true` when `APP_ENV=production`
+  (`TestLoadRejectsAutoMigrateInProduction`); development and test keep the
+  switch.
+- Docs: `.env.example`, `docs/systems/user-service.md` (config table and
+  shutdown row), `docs/contributor-guides/ci-cd.md` (pool budget rule and
+  drain note), and the 2026-12-13 invariant table (I9 and I10 moved to done).
+- Checks: `go test ./...` and `go vet ./...` in `services/user` pass.
 
 ### Stage 5 — Threshold alerts for the failure counters (I7)
 
