@@ -1,6 +1,6 @@
 # Plan: the ideal state, and the stages that get us there without caveats
 
-- Status: draft
+- Status: in progress — I1–I9 (except I8 learning drill) and I11 done; I10 open; see `2026-12-17-readiness-remediation.md` for the remaining items
 - Owner: engineering
 - Created: 2026-12-13
 - Target: production on Railway today; a vanilla Kubernetes cluster later, with no redesign
@@ -66,8 +66,8 @@ What is missing is not the happy path — it is everything around it:
    [`../systems/observability.md`](../systems/observability.md) promising
    "Every log line carries the request ID."
 7. **Failures are logged but never alerted on.** Metrics exist
-   (`kit_user_http_requests_total`, duration histogram, `kit_user_panics_total`,
-   `kit_user_revocation_events_total` on the separate `METRICS_ADDR` listener),
+   (`rugo_user_http_requests_total`, duration histogram, `rugo_user_panics_total`,
+   `rugo_user_revocation_events_total` on the separate `METRICS_ADDR` listener),
    but Prometheus/Grafana only run locally under the Compose `observability`
    profile. As [`../contributor-guides/ci-cd.md`](../contributor-guides/ci-cd.md)
    states: "Alerting: Prometheus and Grafana run locally, not on the Railway
@@ -124,7 +124,7 @@ verification token, and every `admin` CLI mutation write their `audit_events`
 row **inside the same transaction** as the change. If the audit insert fails,
 the change rolls back. Volume events (register, login, refresh-reuse) may stay
 best-effort, but a failed insert logs a `Warn` with `request_id` and increments
-`kit_user_audit_write_failed_total` — it is never discarded silently again.
+`rugo_user_audit_write_failed_total` — it is never discarded silently again.
 *Proof:* integration test that forces the audit insert to fail (see Stage 2)
 observes the privileged change absent; grep gate finds no
 `_ = *.Record(` on any privileged path. No caveat: "the audit insert failed
@@ -176,11 +176,11 @@ Every log line emitted while handling a request carries that request's
 `request_id`, including lines from service packages. Mechanism: a
 `loggerFor(ctx)` helper (or `slog` handler reading the context value) used by
 register/login/recovery/authorization/account/session/outbox paths, plus
-constant `service` and `version` fields (`kit_user_build_info` gauge and log
+constant `service` and `version` fields (`rugo_user_build_info` gauge and log
 field, version stamped at image build). *Proof:* a test drives a failing login
 through the handlers and asserts the service-layer log record contains the
 same `request_id` as the HTTP 401 response header; `/metrics` output contains
-`kit_user_build_info{version="…"}`.
+`rugo_user_build_info{version="…"}`.
 
 **I7 — Every failure mode has a signal with a named threshold.**
 Counters exist for each currently-log-only failure: audit write failures,
@@ -240,6 +240,23 @@ the same commit that changes behaviour. The observability page's claim that
 "every log line carries the request ID" is false today (I6) and must not be
 repeated anywhere until Stage 1 makes it true.
 
+### Invariant status (checked 2026-12-17)
+
+| Invariant | Status | Proof or gap |
+| --- | --- | --- |
+| I1 — no privileged change without its audit row | done | Store methods take `audit.Event` and insert it in the same transaction (`SetUserStatus`, `GrantRole`, `RevokeRole`, `ResetPassword`, `ConsumeVerification`, `UpdateDisplayName`, `RevokeUserSession`). Forced-failure tests in `authorization/service_test.go` and `login/service_test.go`; `_ = .*Record(` no longer exists; volume events check errors and count in `rugo_user_audit_write_failed_total`. |
+| I2 — every table is bounded | done | `AUDIT_RETENTION` (default 8760h, `0` disables, negative refused) and `DeleteAuditEvents` in `retention.go`, pinned-clock tests in `retention_test.go`. |
+| I3 — no bearer credential at rest | done | `enc:v1:` cipher in `internal/outbox/token_cipher.go`; production requires `OUTBOX_ENCRYPTION_KEY`; legacy plain rows deliver once; wrong-key rows retire unsent; covered by `outbox/worker_test.go`. |
+| I4 — production mail authenticates | done | `SMTP_USERNAME`/`SMTP_PASSWORD` both-or-neither in `config.go`; `smtp.PlainAuth` after STARTTLS in `mailer.go`; config and fake-SMTP tests. |
+| I5 — client identity is trustworthy | mechanism done, live value open | `clientIP` in `middleware.go` walks `X-Forwarded-For` under `TRUST_PROXY`/`TRUSTED_PROXIES`, plus the opt-in `RAILWAY_REQUEST_IP` edge `X-Real-IP` path; config tests cover the refusals. The production value is an owner decision (remediation checklist). |
+| I6 — one request traceable from logs alone | done | `loggerFor` and `observability.WithRequestID` handler carry `request_id` into service logs; `observability_test.go` asserts the match and `rugo_user_build_info`; `SetBuildInfo` wired in `cmd/api/main.go`. |
+| I7 — every failure has a signal and threshold | partial | Counters exist at zero (`prometheus_test.go`, `TestFailureCountersStartAtZero`): audit write, outbox dead, email delivery, revocation refresh, retention deleted. `healthcheck.yml` probes `/healthz` and `/readyz`. Counter thresholds and `ALERT_WEBHOOK_URL` are open: remediation Stage 5 and the owner checklist. |
+| I8 — backup proven by a restore on a schedule | partial | PostgreSQL: nightly dump + restore drill in `backup.yml`, pre-deploy dump in `railway-deploy.yml`. CockroachDB: nightly backup in `backup-learning.yml`, but no restore drill and the job skips green until the secret exists: remediation Stages 2 and 3. |
+| I9 — migrations run once before serving | done in the workflow; one residual | `railway-deploy.yml` runs migrations before `railway up`; `AUTO_MIGRATE` defaults to false. Residual: `config.Load` does not refuse `AUTO_MIGRATE=true` when `APP_ENV=production`, so a drifted service variable is only caught by review: remediation Stage 4. |
+| I10 — scaling is configuration | **open** | The pool size is still hardcoded (`config.MaxConns = 10` in `internal/storage/postgres/store.go` and `internal/storage/cockroach/store.go`); `handleReady` pings only and does not flip to 503 during shutdown drain: remediation Stage 4. |
+| I11 — the request path never depends on optional infrastructure | done | Revocation publish failure, JWKS stale-on-error, and outbox failure tests pass (`TestPublishFailureKeepsLocalState`, `registry_test.go`, `outbox/worker_test.go`); no new synchronous call in any handler. |
+| I12 — docs describe the system that runs | in progress | This check and Stage 1 of `2026-12-17-readiness-remediation.md`; remaining drift is tracked there. |
+
 ### Transactions (the desired boundaries, stated once)
 
 | Write | Atomic unit | Mechanism | Idempotency |
@@ -266,14 +283,14 @@ and conditional updates already in place, not from stronger isolation levels.
 | --- | --- | --- | --- |
 | DB down at startup | — (deploy fails) | process exits; deploy health gate fails; old version keeps serving | deploy workflow red |
 | DB down at runtime | 503s on DB-backed routes | `/healthz` 200, `/readyz` 503; revocation snapshot keeps last state (fail-closed for bans) | external `/readyz` alert ≤5 min |
-| SMTP down / auth rejected | verification/reset delayed | outbox retries with backoff; dead after 24 claims | `kit_user_email_delivery_failed_total`, outbox-dead alert |
-| Outbox poison row | none | retired at once (bad payload/topic) or after 24 claims; error kept for the retention window | `kit_user_outbox_dead_total` |
-| Redis down (bus on) | none | bans commit; propagation falls back to 5 s polling | `kit_user_revocation_events_total{result="failed"}` |
+| SMTP down / auth rejected | verification/reset delayed | outbox retries with backoff; dead after 24 claims | `rugo_user_email_delivery_failed_total`, outbox-dead alert |
+| Outbox poison row | none | retired at once (bad payload/topic) or after 24 claims; error kept for the retention window | `rugo_user_outbox_dead_total` |
+| Redis down (bus on) | none | bans commit; propagation falls back to 5 s polling | `rugo_user_revocation_events_total{result="failed"}` |
 | Cognito JWKS unreachable | Cognito sign-in fails after cached keys expire (~1 h) | stale keys served until then; password sign-in unaffected | log + existing 401s |
-| Audit insert fails (privileged) | request fails; change does **not** happen | tx rolls back (I1) | `kit_user_audit_write_failed_total` |
+| Audit insert fails (privileged) | request fails; change does **not** happen | tx rolls back (I1) | `rugo_user_audit_write_failed_total` |
 | Audit insert fails (volume event) | request succeeds | Warn log with `request_id`; counted | same counter |
-| Panic in handler | generic 500, no stack trace to client | recovered, stack logged with `request_id` | `kit_user_panics_total` |
-| Disk/volume full from `audit_events` | — | prevented by I2 sweep; sweeper failure itself is counted + logged | `kit_user_retention_*` |
+| Panic in handler | generic 500, no stack trace to client | recovered, stack logged with `request_id` | `rugo_user_panics_total` |
+| Disk/volume full from `audit_events` | — | prevented by I2 sweep; sweeper failure itself is counted + logged | `rugo_user_retention_*` |
 | Deploy with bad migration | old version keeps serving | migration step fails before release (I9) | workflow red, no traffic shift |
 | Process killed / OOM | brief connection errors | Railway restarts; sessions/rate-limit state is per-process by design; DB is truth | `/healthz` alert if >1 min |
 | Shutdown (deploy/scale) | in-flight requests drain ≤10 s | `/readyz` 503 immediately, `/healthz` 200 until exit (I10) | — |
@@ -338,7 +355,7 @@ invariants (I9, I10) are already honoured by Stages 6–7 so it stays cheap.
 - `slog` handler that injects `request_id` from context; services in
   register/login/recovery/authorization/account/session take the
   context-carrying logger. `service`/`version` fields on the root logger;
-  `kit_user_build_info` gauge (requires the observability metrics interface
+  `rugo_user_build_info` gauge (requires the observability metrics interface
   to gain `SetBuildInfo` — a small, contained change).
 
 **Acceptance (exact):**
@@ -347,7 +364,7 @@ invariants (I9, I10) are already honoured by Stages 6–7 so it stays cheap.
    → real client; untrusted middle hop → that hop; malformed entry → fallback.
 2. A handler test drives a bad login and asserts a service-layer log record
    contains the response's `X-Request-ID`.
-3. `curl` the metrics listener and find `kit_user_build_info` with the
+3. `curl` the metrics listener and find `rugo_user_build_info` with the
    build's version; the API port still answers 404 for `/metrics`
    (existing test untouched).
 4. With `TRUST_PROXY` unset, the full existing test suite passes byte-for-byte.
@@ -372,7 +389,7 @@ invariants (I9, I10) are already honoured by Stages 6–7 so it stays cheap.
   that fail the command.
 - Volume paths (register/login/refresh-reuse/account-update/session-revoke):
   errors are checked, logged at `Warn` with `request_id`, and counted via the
-  new `kit_user_audit_write_failed_total` (Stage 5 defines it; land the counter
+  new `rugo_user_audit_write_failed_total` (Stage 5 defines it; land the counter
   method here or in Stage 5 — either way this stage must not leave a bare
   `_ =`).
 
@@ -454,11 +471,11 @@ only if it stays under ~600, otherwise CLI follows in Stage 2b). Branch:
 `internal/revocation/registry.go`, `cmd/api/main.go`,
 `docs/systems/observability.md`, `docs/systems/user-service.md` (metrics table).
 
-- New counters (all under the existing `kit_user` namespace, all present at
-  zero on startup): `kit_user_audit_write_failed_total`,
-  `kit_user_outbox_dead_total`, `kit_user_email_delivery_failed_total`,
-  `kit_user_revocation_refresh_failed_total`,
-  `kit_user_retention_deleted_total{table}`. Wire each at the exact site that
+- New counters (all under the existing `rugo_user` namespace, all present at
+  zero on startup): `rugo_user_audit_write_failed_total`,
+  `rugo_user_outbox_dead_total`, `rugo_user_email_delivery_failed_total`,
+  `rugo_user_revocation_refresh_failed_total`,
+  `rugo_user_retention_deleted_total{table}`. Wire each at the exact site that
   today only logs. No gauges queried per-scrape; counts only.
 
 **Acceptance (exact):**
@@ -550,7 +567,7 @@ contract, fixed now so earlier stages honour it:
   API same-site with the app so the `SameSite=Lax` cookie keeps working;
   `/metrics` stays off ingress (scraped in-cluster or via a private port).
 - Observability: kube-prometheus-stack or a hosted free tier replaces the
-  local Compose stack; the `kit_user_*` metric names do not change.
+  local Compose stack; the `rugo_user_*` metric names do not change.
 
 Pre-work that belongs in Stage 5/6 territory, not Stage 8: `DB_MAX_CONNS`
 env (I10) is a ~50-line config change and should land with Stage 1's config

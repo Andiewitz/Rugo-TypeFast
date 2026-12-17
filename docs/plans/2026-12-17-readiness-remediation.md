@@ -1,6 +1,6 @@
 # Plan: close the readiness gaps found on 2026-12-17
 
-- Status: draft
+- Status: in progress — Stage 1 landed (2026-12-17); Stages 2–6 and the owner checklist are open
 - Owner: engineering
 - Created: 2026-12-17
 - Target: production on Railway; every readiness finding has a fix, a proof, or an owner decision
@@ -84,7 +84,7 @@ flows. The remaining gaps are around the code, not in the core flows:
 
 ## Proposal
 
-Five small stages plus one owner checklist. Each stage is one `dev/<topic>`
+Six small stages plus one owner checklist. Each stage is one `dev/<topic>`
 branch, 200–600 changed lines per `AGENTS.md`, with docs updated in the same
 commit. Stage 1 lands first; Stages 2–5 are independent of each other.
 
@@ -107,17 +107,39 @@ commit. Stage 1 lands first; Stages 2–5 are independent of each other.
   as shipped.
 - List all current plans in `docs/plans/README.md` with one-line summaries.
 - Walk I1–I12 against the code and record the proof (test name, query, or
-  drill) in the 2026-12-13 plan's status line. In particular confirm I5 (proxy
-  IP) and I10 (`DB_MAX_CONNS`, readiness on drain) are implemented and named
-  in `docs/systems/user-service.md`; if either is still open, move it to
-  this plan's stages as a follow-up.
+  drill) in the 2026-12-13 plan. In particular confirm I5 (proxy IP) and I10
+  (`DB_MAX_CONNS`, readiness on drain) are implemented and named in
+  `docs/systems/user-service.md`; if either is still open, move it to this
+  plan's stages as a follow-up.
 
-**Acceptance:** `grep -rn "Status: draft" docs/plans/` returns nothing for
-plans whose stages landed; `docs/plans/README.md` links every file in
+**Acceptance:** no plan whose stages landed has `Status: draft` (the template
+and this plan's history text do not count); `docs/plans/README.md` links every file in
 `docs/plans/`; no doc calls the outbox payload "link-free only" without
 naming token encryption; `git status` shows no untracked plan file.
 
 *Size: ~250 lines (mostly docs). Branch: `dev/readiness-docs`.*
+
+*Stage 1 outcome (2026-12-17):*
+
+- Old plan docs: `docs/plan.md`, `docs/requirements.md`, and `docs/tasks.md`
+  now carry a "complete historical record for 2026-12-07" header pointing at
+  the current plans and the token-encryption change. The T6 note about the
+  audit doc is marked finished, since the audit doc already records the seam
+  as a real mitigation.
+- Plans: `docs/plans/README.md` lists all five plans; the 2026-12-13 plan
+  moved from `draft` to `in progress` and uses `rugo_user_*` metric names;
+  the 2026-12-15 plan moved from `draft` to `in progress` and its backup
+  answer now names native `BACKUP` / `SHOW BACKUP`, not `pg_dump`.
+- Invariant check result: I1, I2, I3, I4, I6, I9 (workflow), and I11 are done
+  with named proofs; I5 is done with an open live value (owner checklist);
+  I7 is partial (counters and health probe exist, thresholds and webhook do
+  not → Stage 5); I8 is partial for CockroachDB (no restore drill, skip-green
+  job → Stages 2 and 3); I12 is in progress until this plan's stages land.
+- **I10 is still open**: the pool size is hardcoded (`config.MaxConns = 10`
+  in both stores) and `/readyz` does not flip to 503 during shutdown drain.
+  **I9 has one residual**: `config.Load` does not refuse `AUTO_MIGRATE=true`
+  in production. Both moved to the new Stage 4 below.
+- `kit_user_*` no longer appears in any plan doc.
 
 ### Stage 2 — Learning restore drill and fail-loud backups (I8)
 
@@ -180,7 +202,38 @@ backup step before migrate; docs list the new variable.
 
 *Size: ~350 lines. Branch: `dev/learning-retention`.*
 
-### Stage 4 — Threshold alerts for the failure counters (I7)
+### Stage 4 — Scaling knobs and migration guard (I10, I9 residual)
+
+**Files:** `services/user/internal/config/config.go` (+test),
+`services/user/internal/storage/postgres/store.go`,
+`services/user/internal/storage/cockroach/store.go`,
+`services/user/internal/httpapi/server.go` (+test), `services/user/cmd/api/main.go`,
+`.env.example`, `docs/systems/user-service.md`,
+`docs/contributor-guides/ci-cd.md`.
+
+- Add `DB_MAX_CONNS` (integer, default 10, bounds 1–200; an invalid or
+  out-of-range value fails startup) and use it for both pgx pools instead of
+  the hardcoded `config.MaxConns = 10`. If the learning pool needs its own
+  budget, add `LEARNING_DB_MAX_CONNS` with the same default and bounds; do
+  not add it unless a measured need exists.
+- Readiness on drain: `main` sets a drain flag when shutdown starts
+  (SIGINT/SIGTERM), and `handleReady` answers 503 at once while `/healthz`
+  stays 200 until the process exits. Pass the flag as a small interface or
+  atomic into `httpapi.Server` so the test does not start a real process.
+- Refuse `AUTO_MIGRATE=true` when `APP_ENV=production` at startup. The
+  deploy workflow owns migrations; a replica must not run them at boot.
+- Record the pool budget rule `replicas × DB_MAX_CONNS ≤ max_connections −
+  headroom` in the CI/CD guide and list the new variable in the config table.
+
+**Acceptance:** config tests for default `10`, `1`, `200`, and rejected `0`,
+`201`, `abc`; a test starts drain and asserts `/readyz` 503 while `/healthz`
+200; config test asserts production + `AUTO_MIGRATE=true` fails startup;
+`grep -rn "MaxConns = 10" services/user/internal/storage` returns nothing;
+`.env.example` and `docs/systems/user-service.md` list `DB_MAX_CONNS`.
+
+*Size: ~200 lines. Branch: `dev/scaling-knobs`.*
+
+### Stage 5 — Threshold alerts for the failure counters (I7)
 
 **Files:** `services/user/internal/httpapi/` (new read-only ops route),
 `services/user/internal/httpapi/server.go`, tests,
@@ -215,7 +268,7 @@ observability doc's thresholds table matches the workflow inputs.
 
 *Size: ~300 lines. Branch: `dev/counter-alerts`.*
 
-### Stage 5 — Branch cleanup
+### Stage 6 — Branch cleanup
 
 **Files:** none.
 
@@ -275,7 +328,7 @@ Record each value in the runbook (`docs/contributor-guides/ci-cd.md` or
 Standing gates from `docs/contributor-guides/ci-cd.md`: `go vet ./...`,
 `go test ./...` in `services/user`, race detector in CI, `npm run typecheck`,
 `npm run lint`, `npm run test:lesson`, `go test ./...` for affected packages,
-and the workflow dry runs named in Stages 2–4.
+and the workflow dry runs named in Stages 2–5.
 
 End state: every invariant I1–I12 in the 2026-12-13 plan names its proof; the
 learning restore drill has one green recorded run; the deploy log shows a
@@ -286,8 +339,9 @@ recorded value.
 ## Rollout and rollback
 
 Stage 1 first (docs only). Stages 2 and 3 are workflow and config changes
-that stay dark until their secrets exist. Stage 4 adds one read-only route
-behind a token. Stage 5 is branch deletion. Rollback per stage is `git
+that stay dark until their secrets exist. Stage 4 changes config and
+readiness only. Stage 5 adds one read-only route behind a token. Stage 6 is
+branch deletion. Rollback per stage is `git
 revert` before merge or image/workflow rollback after merge; no schema
 migration is added by this plan (attempts retention is a delete only).
 

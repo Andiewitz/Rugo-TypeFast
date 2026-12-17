@@ -1,5 +1,11 @@
 # Tasks: remove raw one-time link from outbox payload
 
+> Status: complete historical record for 2026-12-07. All tasks below are
+> done. The audit mitigation note in T6 was finished after this table was
+> written: `docs/audits/2026-12-07-loophole-audit.md` now records the seam
+> as a real mitigation. Current tasks belong to the plans under
+> [`plans/`](plans/).
+
 Last updated `2026-12-07T13:00:00Z`
 
 Each task links to its plan item and at least one requirement. No orphan tasks.
