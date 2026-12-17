@@ -17,13 +17,14 @@ App (MotionConfig)
     └── SoundProvider
         ├── LearnPage
         ├── Sidebar            navigation, sound toggle, layout label
-        ├── LearningPath       the 65-level path          (page = Learn)
-        ├── PracticePage       warm-up exercise           (page = Practice)
-        ├── ProfilePage        stats and public settings  (page = Profile)
-        ├── SettingsPage       build version              (page = Settings)
-        ├── LeaguesPage        daily UTC league            (page = Leagues)
-        ├── QuestsPage         daily quests               (page = Quests)
-        ├── ProgressPanel      XP, streak, daily goals
+        ├── LearningPath       the 65-level path + onboarding (page = Learn)
+        ├── PracticePage       warm-up, sprint, custom text  (page = Practice)
+        ├── SprintPage         60-second typing sprint      (page = Sprint)
+        ├── ProfilePage        stats, achievements, settings (page = Profile)
+        ├── SettingsPage       keyboard layout, build version (page = Settings)
+        ├── LeaguesPage        daily UTC league + friends    (page = Leagues)
+        ├── QuestsPage         daily quests                 (page = Quests)
+        ├── ProgressPanel      XP, streak, daily goals, next milestone
         └── AuthDialogHost     shared sign-in dialog
 ```
 
@@ -31,12 +32,13 @@ App (MotionConfig)
 
 | Page | Component | Contents |
 | --- | --- | --- |
-| `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
-| `Practice` | `PracticePage` | Home-row warm-up |
-| `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice |
+| `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars, onboarding and placement card |
+| `Practice` | `PracticePage` | Replay unlocked lessons, 60-second sprint entry, custom-text entry |
+| `Sprint` | `SprintPage` | 60-second timed sprint with live WPM, accuracy, and a local best |
+| `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice, local friend watch list |
 | `Quests` | `QuestsPage` | Four daily quests from today's lessons, best WPM, and typing time |
-| `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, archived course history |
-| `Settings` | `SettingsPage` | Build version |
+| `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, achievements, share profile, archived course history |
+| `Settings` | `SettingsPage` | Keyboard layout choice (QWERTY, Dvorak, Colemak), build version |
 
 Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navigation.
 
@@ -54,15 +56,49 @@ The server (CockroachDB) is the source of truth for progress. The browser keeps 
 
 One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServer.ts` parses it (migrations and sanitizers run only inside that one-time reader), uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress`, and clears the blob only after the server accepts it. The server never fabricates a daily rollup from imported dates. After cutover the PostgreSQL progress tables are read-only history; progress is written only in CockroachDB.
 
+## Local preferences and onboarding
+
+These values stay on this device and tolerate blocked or broken storage:
+
+- `rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, and completion time.
+- `rugo-sprint-best-<user_id|guest>`: best 60-second sprint WPM per account or guest.
+- `rugo-friends-v1`: up to 8 friend handles for the league watch list.
+- `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
+- `rugo-profile-handle-v1`: last valid public handle, used for invite links.
+
+When a learner has no completed lessons and no saved onboarding, `Onboarding`
+shows a four-step card on the learning path. The placement check recommends a
+chapter from speed and experience; starting it uses the normal lesson flow, so
+skipped levels stay unearned. Skipping the card saves no choice and hides it for
+that device.
+
 ## Daily league and quests
 
 `LeaguesPage` fetches `GET /v1/leagues/daily` through `leagueApi.ts` and parses the payload with `parseDailyLeague` in `league.ts`. It shows the top three podium, ranks 4–20, the signed-in learner's own card, and a live countdown from the server `resets_at` timestamp. When the countdown reaches zero the page fetches once for the new UTC day; the reset key prevents a loop if the clocks disagree. The page has distinct signed-out, loading, expired-session, unavailable-with-retry, empty-board, ready, opted-in, and opted-out states. Choosing **Profile settings** on an opt-out notice navigates to Profile. Only lessons, best WPM, and XP for today are shown; seconds and email never reach the client.
 
 Quests are derived on the client by `dailyQuests` in `quests.ts` from the existing `todayLessons`, `todaySeconds`, and `todayBest` totals: finish one lesson, finish three lessons, reach 40 WPM, and type for ten minutes. `QuestsPage` shows a done count, per-quest progress, a next-quest hint, a start-next-lesson action, a link to the league, and a sign-in note. Quests add no rewards or server writes; they reset with the same UTC-day totals. `npm run test:lesson` covers the countdown, day label, payload parser, and quest rules.
 
+Leagues also shows `FriendLeague`, a local watch list of up to 8 handles. A friend on the top-20 board gets a **Friend** chip and a highlighted row; the page explains that the daily API returns only the top 20, so a friend outside it is not shown. The list is stored on this device and is never sent to the server.
+
+## Streak, results, and sharing
+
+`ProgressPanel` shows the current streak, the week's activity dots, and a local-day note. When the learner has a streak and has not practiced today, it shows the streak at risk, the time left in their local day, and a **Start a lesson** action. Leagues and quests reset at midnight UTC; the panel states both boundaries so the two days do not look like a bug.
+
+After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, daily quest progress, league status, and actions to start the next lesson, open quests, or open the league. `ShareResultCard` builds short result text and an invite link from the cached handle; it uses the native share sheet when available and falls back to clipboard copy. The text never includes email or raw seconds.
+
+## Achievements
+
+`achievements.ts` defines 15 milestones from existing progress: lesson count, cleared levels, best WPM, XP, streak length, and daily practice. `ProfilePage` renders earned and locked badges with progress bars, and `ProgressPanel` shows the next milestone. Achievements add no rewards, storage, or server calls.
+
+## Practice modes
+
+`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, stops at zero, and keeps a local best per account. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
+
 ## Profile
 
 `ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. The form states that appearing on the daily leaderboard needs a public profile and the checked **Show me on leaderboards** box. A profile opened during sign-in also refreshes when the one-time device import settles, so its stats do not keep the snapshot fetched before the import landed.
+
+The page also shows the local achievements, and saving or loading a profile updates the cached handle for invite links.
 
 A signed-out visitor sees this device's totals and a sign-in prompt instead of the form. If the API is unreachable, the page keeps showing local stats and an inline error rather than an empty page. The profile page never shows the account email. Archived course history, which has no server copy, stays on this page.
 
@@ -72,7 +108,7 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Lesson internals
 
-`components/lesson` holds the typing engine: prompt rendering, per-character comparison, WPM and accuracy calculation, correction handling, star scoring, and the results screen. `curriculum.ts` supplies chapters, levels, and authored examples; `npm run test:lesson` covers those rules.
+`components/lesson` holds the typing engine: prompt rendering, per-character comparison, WPM and accuracy calculation, correction handling, star scoring, and the results screen. `curriculum.ts` supplies chapters, levels, and authored examples; `npm run test:lesson` covers those rules. The on-screen `TypingKeyboard` takes the chosen layout's rows, home keys, and finger hints, and keeps focus outlines and reduced-motion behavior.
 
 ## Accounts
 

@@ -11,6 +11,7 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 - The WPM goal and mistake allowance come from the chapter's difficulty and apply to each round independently.
 - Finishing a round starts the next one. A failed round can be retried without losing the rounds already cleared.
 - Clearing all ten rounds unlocks the next level and awards 20 XP on the first clear. Replays can improve the saved best stars but do not repeat the XP reward.
+- A learner with no completed lessons and no saved onboarding sees a guided onboarding card on the path: goal, experience, and a short placement check. Placement recommends a chapter; starting it uses the normal lesson flow, so skipped levels stay unearned. The choice is saved on the device and can be skipped.
 
 ## Typing rules
 
@@ -24,7 +25,9 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 
 - Progress, XP, best WPM, activity dates, and daily goal totals live on the server (CockroachDB). The browser keeps only a per-account cache of the last server snapshot (`rugo-progress-cache-<user_id>`) and a per-account pending-completion queue (`rugo-pending-<user_id>`) for clears the server has not confirmed yet. The cache is replaced wholesale by every fetch and deleted on sign-out; it never wins a disagreement. The old `rugo-progress` blob is read only by the one-time device import on sign-in; it is cleared after the server accepts it, and a second import changes nothing.
 - A pending entry is saved with its `completion_id` before its first send, so a retry is the same completion and the server counts it once. Entries retry on sign-in load, on `online`, and when the tab becomes visible again. When storage is unavailable, the main screen says so.
-- Daily goals, daily quests, and the daily league use the server's UTC day and reset at midnight UTC. The league ranks the current UTC day by lessons completed (replays count), then best WPM, XP, and user id. Only public profiles with **Show me on leaderboards** checked appear; the page also shows the learner's own totals and an opt-out link to Profile.
+- Daily goals, daily quests, and the daily league use the server's UTC day and reset at midnight UTC. The streak uses the learner's local day, and the progress panel states both boundaries. The league ranks the current UTC day by lessons completed (replays count), then best WPM, XP, and user id. Only public profiles with **Show me on leaderboards** checked appear; the page also shows the learner's own totals and an opt-out link to Profile.
+- Local device settings use `rugo-*` keys: onboarding (`rugo-onboarding-v1`), sprint best (`rugo-sprint-best-<user_id|guest>`), league friends (`rugo-friends-v1`), keyboard layout (`rugo-keyboard-layout-v1`), and cached profile handle (`rugo-profile-handle-v1`). They never replace server progress and tolerate storage failures.
+- Practice modes on the Practice page: replay unlocked lessons, a 60-second sprint, and custom text up to 600 characters. Sprint and custom text do not write progress, XP, or streaks. Keyboard layout choices (QWERTY, Dvorak, Colemak) change only the on-screen guide and finger hints.
 - Six-level course progress is archived in `legacyCourse`. Upgrading from the previous three-level chapters keeps original completed levels, stars, unlocks, XP, and records; the newly added fourth and fifth levels in previously unlocked chapters are available but marked uncompleted.
 - Original chapter-course results are archived in `previousCourse` and can be reviewed in Profile.
 
@@ -37,7 +40,9 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 - Typing answers every key: the newest character pops, the cursor blinks, a fresh mistake shakes the exercise, the combo pill increments, and the keyboard guide presses the key it names.
 - Results enter in sequence: Rugo, then overshooting stars, then the headline and counted stats, then the chart, which draws its line before the dots appear. Confetti falls once on a pass.
 - Motion respects reduced-motion settings, and page swaps slide in the direction of the navigation order.
-- On the learning path Rugo stays visible while scrolling; smaller screens use a compact corner placement with a smaller footprint.
+- On the learning path Rugo stays visible while scrolling; smaller screens use a compact corner placement with a smaller footprint. On desktop the sidebar sound control sits compact beside the layout row so Rugo does not cover it.
+- Lesson results show the daily loop summary (streak, quests, league) and a share card with result text and invite link. Profile shows earned and locked achievement badges, and the progress panel shows the next milestone. The sidebar layout label reflects the chosen keyboard layout.
+- On phones the navigation row scrolls horizontally, and the learning path, progress cards, and practice cards stack in one column.
 - Compact screens adapt the learning path, progress panels, keyboard guide, and results to the available width. Lesson and results action bars stay pinned to the bottom of the viewport while content scrolls.
 - The earlier Rive and illustrated experiments are retained as source material and are not used in the app.
 
@@ -49,4 +54,4 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 
 ## Tests
 
-Run `npm run test:lesson` to check the curriculum, case and whitespace handling, round generation and aggregation, migration, scoring, correction, stars, mistake summaries, daily rollover rules, the league countdown/parser, and daily quests.
+Run `npm run test:lesson` to check the curriculum, case and whitespace handling, round generation and aggregation, migration, scoring, correction, stars, mistake summaries, daily rollover rules, the league countdown/parser, daily quests, streak and day boundaries, achievements, result sharing, daily-loop summaries, onboarding and placement, sprint scoring, friends, keyboard layouts, and custom practice.

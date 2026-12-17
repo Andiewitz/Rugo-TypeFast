@@ -1,6 +1,6 @@
 # Plan: product and UX follow-ups
 
-- Status: in progress
+- Status: done
 - Owner: engineering
 - Created: 2026-12-17
 - Target: turn the ranked product/UX follow-ups into small, testable client features that follow the existing design system
@@ -101,10 +101,20 @@ complete than the rest of the app:
 10. Add custom text practice.
 11. Update system docs and plan status.
 
+All tasks are complete. The work is in 14 commits on `dev/product-ux-followups`,
+stacked on `dev/daily-leagues-quests` (PR #50).
+
 ## Validation
 
-- `npm run test:lesson`
-- `npm run typecheck`
-- `npm run build`
-- `npm run lint`
-- Browser check of the new pages and cards at desktop and narrow widths.
+- `npm run test:lesson`: passed (121 tests).
+- `npm run typecheck`: passed (app, site, Go vet).
+- `npm run build`: passed (Vite chunk-size warning only).
+- `npm run lint`: 0 errors, 7 pre-existing warnings.
+- Browser check at 1280×720 and a 390×844 viewport: onboarding welcome,
+  goal, experience, placement, and result steps; Practice cards; Sprint setup
+  and result; custom text setup, active practice, and result; Dvorak guide and
+  finger hints; Profile achievements; Settings layout selector and sidebar
+  layout label; Leagues signed-out gate; desktop and phone navigation.
+- Signed-in result share card, daily-loop card, friend watch list, and
+  streak-at-risk card are covered by unit tests and code review but were not
+  clicked through in a signed-in browser session.
