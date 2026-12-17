@@ -218,6 +218,7 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
             Show me on leaderboards
           </label>
         </div>
+        <p className="profile-hint">You appear on the daily leaderboard only when your profile is public and "Show me on leaderboards" is checked.</p>
         {formError && <p className="profile-error" role="alert">{formError}</p>}
         {notice && <p className="profile-notice" role="status">{notice}</p>}
         <button className="primary-button profile-save" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>

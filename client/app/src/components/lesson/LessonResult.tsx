@@ -59,7 +59,7 @@ export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore
           <SpeedChart samples={result.samples} goal={goalWpm}/>
         </motion.section>
         <motion.div className="result-tip" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .56 }}><Icon name="star" size={25}/><span>{tip}</span></motion.div>
-        <motion.div className="result-league" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}><Icon name="shield" className="shield" size={38}/><div><strong>Leagues</strong><span>Leaderboards are coming soon.</span></div></motion.div>
+        <motion.div className="result-league" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}><Icon name="shield" className="shield" size={38}/><div><strong>Leagues</strong><span>Today's lessons count toward the daily league.</span></div></motion.div>
       </div>
     </div>
     <footer className="result-actions">
