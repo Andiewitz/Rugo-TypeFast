@@ -4,10 +4,11 @@ import { Mascot } from './Mascot'
 import { SoundToggle } from './SoundToggle'
 import { SPRING } from '../motion/tokens'
 import type { Page } from '../progress'
+import { layoutFor, type KeyboardLayoutId } from '../keyboardLayouts.ts'
 
 const items = [{label:'Learn', icon:'home'}, {label:'Practice', icon:'keyboard'}, {label:'Sprint', icon:'bolt'}, {label:'Leagues', icon:'trophy'}, {label:'Quests', icon:'target'}, {label:'Profile', icon:'user'}, {label:'Settings', icon:'settings'}] as const
 
-export function Sidebar({page, navigate}: {page: Page; navigate: (page: Page) => void}) {
+export function Sidebar({page, navigate, keyboardLayout = 'qwerty'}: {page: Page; navigate: (page: Page) => void; keyboardLayout?: KeyboardLayoutId}) {
   return <aside className="sidebar">
     <motion.div className="brand" initial={{opacity:0, y:-8}} animate={{opacity:1, y:0}} transition={{duration:.3, ease:'easeOut'}}>
       <Mascot small/>
@@ -32,6 +33,6 @@ export function Sidebar({page, navigate}: {page: Page; navigate: (page: Page) =>
       </motion.button>)}
     </nav>
     <SoundToggle/>
-    <div className="layout"><span>Layout</span><strong>QWERTY</strong></div>
+    <div className="layout"><span>Layout</span><strong>{layoutFor(keyboardLayout).name}</strong></div>
   </aside>
 }

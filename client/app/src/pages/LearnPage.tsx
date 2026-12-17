@@ -213,7 +213,7 @@ export function LearnPage() {
 
   return <div className="app-shell">
     {launchOverlay}
-    <Sidebar page={page} navigate={navigate}/>
+    <Sidebar page={page} navigate={navigate} keyboardLayout={keyboardLayout}/>
     <AnimatePresence mode="wait" initial={false} custom={direction}>
       <motion.div
         key={page}
@@ -237,7 +237,7 @@ export function LearnPage() {
               ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
               ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
-              : <SettingsPage/>}
+              : <SettingsPage onLayoutChange={setKeyboardLayout}/>}
       </motion.div>
     </AnimatePresence>
     <ProgressPanel progress={progress} navigate={navigate}/>

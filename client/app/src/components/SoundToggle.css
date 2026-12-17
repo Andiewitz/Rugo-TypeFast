@@ -4,6 +4,8 @@
 @media (hover:hover) and (pointer:fine) { .sound-toggle:hover { color:#4a2fd1; background:#ede9ff; } }
 @media (max-width:850px) { .sidebar .sound-toggle { margin-left:auto; flex:none; } .sidebar .sound-toggle span { display:none; } .sidebar .sound-toggle { width:44px; padding:0; justify-content:center; } }
 @media (max-width:600px) { .sidebar .sound-toggle { position:absolute; top:16px; right:20px; } .sidebar { position:relative; } }
+@media (min-width:851px) and (min-height:641px) { .sidebar > .sound-toggle { width:48px; padding:0; justify-content:center; align-self:flex-end; margin-top:auto; margin-bottom:8px; } .sidebar > .sound-toggle span { display:none; } .sidebar > .sound-toggle + .layout { margin-top:0; } }
+@media (min-width:851px) and (max-width:1100px) and (min-height:641px) { .sidebar > .sound-toggle { width:40px; } }
 .sidebar > .sound-toggle { margin-top:16px; margin-bottom:0; }
 .sidebar > .sound-toggle + .layout { margin-top:auto; }
 @media (max-width:850px) { .sidebar > .sound-toggle { margin-top:0; margin-bottom:0; } }

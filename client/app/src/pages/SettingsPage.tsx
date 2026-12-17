@@ -4,11 +4,12 @@ import { EASE } from '../motion/tokens'
 import { KEYBOARD_LAYOUT_IDS, KEYBOARD_LAYOUTS, readKeyboardLayout, writeKeyboardLayout, type KeyboardLayoutId } from '../keyboardLayouts.ts'
 import './SettingsPage.css'
 
-export function SettingsPage() {
+export function SettingsPage({ onLayoutChange }: { onLayoutChange?: (layout: KeyboardLayoutId) => void } = {}) {
   const [layout, setLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
   function choose(next: KeyboardLayoutId) {
     setLayout(next)
     writeKeyboardLayout(next)
+    onLayoutChange?.(next)
   }
   return (
     <main className="activity">
