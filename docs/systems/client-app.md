@@ -21,6 +21,7 @@ App (MotionConfig)
         ├── PracticePage       warm-up, sprint, custom text  (page = Practice)
         ├── SprintPage         60-second typing sprint      (page = Sprint)
         ├── ProfilePage        stats, achievements, settings (page = Profile)
+        ├── SupportPage        ticket form, category filters, local history, JSON download (page = Support)
         ├── SettingsPage       keyboard layout, build version (page = Settings)
         ├── LeaguesPage        daily UTC league + friends    (page = Leagues)
         ├── QuestsPage         daily quests                 (page = Quests)
@@ -38,6 +39,7 @@ App (MotionConfig)
 | `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice, local friend watch list |
 | `Quests` | `QuestsPage` | Four daily quests from today's lessons, best WPM, and typing time |
 | `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, achievements, share profile, archived course history |
+| `Support` | `SupportPage` | Bug, feature, and account issue ticket form; local history with category filters; JSON download and copy |
 | `Settings` | `SettingsPage` | Keyboard layout choice (QWERTY, Dvorak, Colemak), build version |
 
 Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navigation.
@@ -65,6 +67,7 @@ These values stay on this device and tolerate blocked or broken storage:
 - `rugo-friends-v1`: up to 8 friend handles for the league watch list.
 - `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
 - `rugo-profile-handle-v1`: last valid public handle, used for invite links.
+- `rugo-support-tickets-v1`: up to 20 recent support tickets on this device.
 
 When a learner has no completed lessons and no saved onboarding, `Onboarding`
 shows a four-step card on the learning path. The placement check recommends a
@@ -93,6 +96,28 @@ After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, dail
 ## Practice modes
 
 `PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, stops at zero, and keeps a local best per account. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
+
+## Support tickets
+
+`SupportPage` is reachable from the `Support` navigation item. A learner picks
+`Bug`, `Feature request`, or `Account issue`, enters a title and description,
+and can add steps and expected behavior where they apply. On submit,
+`support.ts` validates the draft, builds a schema version 1 ticket, and
+`downloadSupportTicket` immediately saves a JSON file named
+`rugo-ticket-<category>-<date>-<suffix>.json`. The same helper backs the
+**Download JSON** action on each history card; **Copy JSON** copies the same
+text to the clipboard.
+
+The ticket contains normalized fields, a UTC `created_at`, status `open`, tags,
+category-specific `agent` instructions and checks, and a whitelisted `context`
+(app version, route, locale, viewport, signed-in state, cached public handle,
+keyboard layout, and progress totals). It never reads or includes the account
+email, password, access token, authorization header, or raw browser storage.
+The local history is stored in `rugo-support-tickets-v1`, keeps the newest 20
+tickets, deduplicates by ticket id, filters by category with live counts, and
+tolerates malformed or blocked storage. When storage is blocked the page keeps
+the just-created ticket in memory and still downloads it. Tickets are never
+sent to the Rugo server automatically.
 
 ## Profile
 

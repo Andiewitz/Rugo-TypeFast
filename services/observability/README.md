@@ -1,6 +1,6 @@
 # Observability
 
-Grafana, Prometheus, Loki, and Promtail for the Rugo services.
+Grafana, Prometheus, Alertmanager, Loki, and Promtail for the Rugo services.
 
 ## Start
 
@@ -8,13 +8,20 @@ Grafana, Prometheus, Loki, and Promtail for the Rugo services.
 docker compose --profile observability up -d
 ```
 
+Set `ALERT_WEBHOOK_URL` in the shell or `.env` before starting to send alert
+notifications to a webhook that accepts a JSON POST. When it is unset,
+Alertmanager still starts and shows firing alerts; it logs webhook delivery
+failures for the placeholder URL.
+
 ## Where things are
 
 | What | Where |
 | --- | --- |
 | Grafana | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
+| Alertmanager | http://localhost:9093 |
 | Loki | http://localhost:3100 |
+| Alert rules | `services/observability/prometheus/alerts.yml` |
 | Dashboards | Grafana folder `Rugo` |
 | Logs | Loki query `{service="user"}` |
 
