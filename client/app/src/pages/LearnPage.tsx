@@ -15,6 +15,9 @@ import { useSound } from '../sound/SoundProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { starsFor } from '../components/lesson/stars'
 import { ROUNDS_PER_LEVEL } from '../components/lesson/rounds'
+import { adaptiveRounds, recordAttempt, weakestKeys, type KeyModel } from '../components/lesson/adaptive'
+import { readKeyModel, writeKeyModel } from '../components/lesson/adaptiveStore'
+import type { LessonResultData } from '../components/lesson/useTypingLesson'
 import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
 import { levelIndex, levelKey } from '../progressMerge'
@@ -25,6 +28,10 @@ import { DUR, EASE, pageVariants } from '../motion/tokens'
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Leagues', 'Quests', 'Profile', 'Settings']
 
 type Launch = { eyebrow: string; title: string; detail: string; origin: LaunchPoint }
+
+// Smart practice aims just below the learner's best speed so a targeted
+// session stays a stretch, not a wall.
+const adaptiveGoal = (bestWpm: number) => Math.max(12, Math.round(bestWpm * 0.9))
 
 function pressedOrigin(): LaunchPoint {
   const element = document.activeElement
@@ -54,8 +61,18 @@ export function LearnPage() {
   const lessonRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
   const progressRef = useRef(progress)
+  const [keyModel, setKeyModel] = useState<KeyModel>(() => readKeyModel())
+  const keyModelRef = useRef(keyModel)
+  const [adaptive, setAdaptive] = useState<string[] | null>(null)
 
   useEffect(() => { progressRef.current = progress }, [progress])
+
+  const handleAttempt = useCallback((text: string, result: LessonResultData) => {
+    const next = recordAttempt(keyModelRef.current, text, result.mistakes)
+    keyModelRef.current = next
+    setKeyModel(next)
+    writeKeyModel(next)
+  }, [])
 
   // The browser cache is per account and is not truth. It only shows the last
   // server snapshot fast, while a fresh snapshot loads or the device is offline.
@@ -147,6 +164,7 @@ export function LearnPage() {
     setJustCleared(null)
     setServerLesson(null)
     setLesson(null)
+    setAdaptive(null)
     setLoadingLesson(index)
     const request = ++lessonRequestRef.current
     const key = levelKey(index)
@@ -169,17 +187,46 @@ export function LearnPage() {
     }
   }
 
+  function startAdaptive() {
+    if (authStatus !== 'signed-in') { openAuthPrompt('signin', 'Log in or sign up to play — smart practice is tied to your account.'); return }
+    const rounds = adaptiveRounds(keyModelRef.current)
+    if (!reduceMotion) {
+      setLaunch({
+        eyebrow: 'Smart practice',
+        title: 'Your weakest keys',
+        detail: `${ROUNDS_PER_LEVEL} rounds built from your misses`,
+        origin: pressedOrigin(),
+      })
+    }
+    play('select')
+    setJustCleared(null)
+    setServerLesson(null)
+    setLesson(null)
+    setLoadingLesson(null)
+    setAdaptive(rounds)
+    window.scrollTo(0, 0)
+  }
+  function closeAdaptive() {
+    setAdaptive(null)
+    setPage('Practice')
+    window.scrollTo(0, 0)
+  }
+
   const launchOverlay = <AnimatePresence>{launch && <LessonLaunch key="launch" eyebrow={launch.eyebrow} title={launch.title} detail={launch.detail} origin={launch.origin} />}</AnimatePresence>
 
-  if (loadingLesson !== null || lesson !== null) {
+  if (loadingLesson !== null || lesson !== null || adaptive !== null) {
     return <>
       {launchOverlay}
       <AnimatePresence mode="wait" initial={false}>
         {loadingLesson !== null
           ? <LessonLoading key={`loading-${loadingLesson}`} index={loadingLesson} onReady={openLesson}/>
-          : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish}/>
-            </motion.div>}
+          : adaptive !== null
+            ? <motion.div key="adaptive" className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
+                <Lesson key="adaptive" index={0} bestWpm={progress.bestWpm} isFirstClear={false} showIntro={false} adaptive={{ rounds: adaptive, name: 'Smart practice', minWpm: adaptiveGoal(progress.bestWpm), maxMistakes: 4, resultTitle: 'Smart practice complete!' }} onAttempt={handleAttempt} onClose={closeAdaptive} onFinish={() => {}}/>
+              </motion.div>
+            : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
+                <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onAttempt={handleAttempt} onClose={() => { setLesson(null); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish}/>
+              </motion.div>}
       </AnimatePresence>
     </>
   }
@@ -201,7 +248,7 @@ export function LearnPage() {
         {page === 'Learn'
           ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson}/>
           : page === 'Practice'
-            ? <PracticePage progress={progress} start={startLesson}/>
+            ? <PracticePage progress={progress} start={startLesson} weakKeys={weakestKeys(keyModel)} startAdaptive={startAdaptive}/>
             : page === 'Profile'
               ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
               : page === 'Settings'
