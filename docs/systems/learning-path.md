@@ -47,6 +47,15 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 - Rugo reacts to long combos and offers encouragement after a mistake.
 - The Sound control is available on the learning path, during lessons, and on results; the setting persists on the device. Sounds start only after interaction and can be muted.
 
+## Adaptive practice
+
+- Every finished attempt, passed or failed, feeds a per-key model stored on the device under `rugo-key-model`. Each expected character adds one attempt; each mistake adds one error for that expected key. The model is cleaned on read and write, and corrupt or refused storage reads as an empty model.
+- A key needs at least 3 expected occurrences before it can be called weak. Weak keys rank by the smoothed error rate `(errors + 1) / (attempts + 2)`, then by error count, then by key name. Smoothing keeps one lucky miss from outranking steady misses.
+- Smart practice builds 10 rounds from the authored course snippets (650+ distinct examples, up to 120 characters). Each snippet scores its weighted coverage of the weak keys divided by the square root of its length, so long paragraphs do not win just for length. Picks are capped at two per chapter-level while enough groups qualify, which keeps the session varied.
+- With no key data, smart practice returns a shuffled general mix from the whole course. The Practice page shows the weakest keys and disables the start button until there is data.
+- Smart practice reuses the normal lesson engine and rules. It does not award stars, XP, or completion, and closing it returns to Practice. A failed round retries the same targeted text. The WPM goal is 90% of your personal best with a floor of 12, and the round allows 4 mistakes.
+- The key model is per device, not per account, and is not backed up on the server. The Practice path still requires sign-in, like the lesson path.
+
 ## Tests
 
-Run `npm run test:lesson` to check the curriculum, case and whitespace handling, round generation and aggregation, migration, scoring, correction, stars, mistake summaries, and daily rollover rules.
+Run `npm run test:lesson` to check the curriculum, case and whitespace handling, round generation and aggregation, migration, scoring, correction, stars, mistake summaries, adaptive key model and round selection, and daily rollover rules.

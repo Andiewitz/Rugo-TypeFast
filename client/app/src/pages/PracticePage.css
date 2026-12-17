@@ -1,3 +1,12 @@
+.practice-smart { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 16px; border: 2px solid #c9c0f6; border-radius: 14px; background: #f5f3ff; }
+.practice-smart h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.practice-smart p { margin: 0; color: #4a4468; }
+.practice-weak-keys { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.practice-weak-keys li { display: flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 999px; background: white; border: 1px solid #e3dffb; font-size: .85rem; }
+.practice-weak-keys small { color: #615b80; }
+.practice-smart-start { flex: none; padding: 10px 16px; border: 0; border-radius: 12px; background: #6c4dff; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+.practice-smart-start:disabled { background: #c9c0f6; cursor: not-allowed; }
+@media (max-width: 560px) { .practice-smart { flex-direction: column; align-items: stretch; } }
 .practice-list { display: grid; gap: 10px; margin-top: 24px; }
 .practice-list button { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border: 2px solid #e3dffb; border-radius: 14px; background: white; color: #211b43; text-align: left; font: inherit; box-shadow: 0 0 0 rgba(31,26,61,0); transition: background-color .16s ease, border-color .16s ease, box-shadow .2s ease; }
 .practice-list button:hover { background: #f5f3ff; border-color: #c9c0f6; box-shadow: 0 8px 20px rgba(31,26,61,.07); }

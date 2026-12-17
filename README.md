@@ -1,8 +1,27 @@
 # Rugo
 
-Rugo teaches typing: 13 chapters, 65 levels, ten short rounds per level, with speed and accuracy tracked as you go.
+Rugo teaches typing: 13 chapters, 65 levels, ten short rounds per level.
+Progress lives on the server, so it follows the learner across devices.
 
-This repository holds everything needed to run it: the course app, a small marketing site, the Go service that owns accounts and sessions, and the tooling that tests and ships all of it.
+The hard parts are not the lesson list. They are the problems behind it:
+
+- **Progress that cannot double-count.** A clear is saved with a completion id
+  before its first send. A dropped response retries the same completion, and
+  the server counts it once.
+- **Server truth with offline play.** The browser keeps a per-account cache and
+  a pending queue. The cache shows the last snapshot fast; it never wins a
+  disagreement with the server.
+- **Practice that adapts.** Every finished attempt feeds a per-key error model.
+  Smart practice builds ten rounds around the keys the learner misses most,
+  from the same authored examples the course uses.
+- **Accounts and email links that stay safe.** One-time tokens are hashed and
+  single-use. The outbox encrypts the token in the stored payload and attaches
+  the real link only at send time. A password reset revokes earlier tokens
+  across every server through a fan-out channel.
+- **Production readiness with proofs.** Invariants I1–I12 each name a test, a
+  query, or a drill. The API drains readiness on shutdown, refuses
+  `AUTO_MIGRATE` in production, and bounds its database pool with `DB_MAX_CONNS`.
+  Backups are proven by restore drills.
 
 ## The parts
 
@@ -13,6 +32,15 @@ This repository holds everything needed to run it: the course app, a small marke
 | `services/user` | Accounts, login, sessions, roles, email | Go |
 | `tests` | Course tests, integration tests, load tests | Node, Go, k6 |
 | `docs` | How everything works | Markdown |
+
+## Design worth a look
+
+| I want to see… | Read |
+| --- | --- |
+| How progress stays consistent across devices and offline | [`docs/systems/client-app.md`](docs/systems/client-app.md), [`docs/plans/2026-12-15-cockroachdb-course-progress.md`](docs/plans/2026-12-15-cockroachdb-course-progress.md) |
+| How the adaptive practice engine works | [`docs/systems/learning-path.md`](docs/systems/learning-path.md), [`docs/plans/2026-12-17-adaptive-practice.md`](docs/plans/2026-12-17-adaptive-practice.md) |
+| How accounts, the outbox, and revocation work | [`docs/systems/user-service.md`](docs/systems/user-service.md), [`docs/plans/2026-11-16-revocation-fanout.md`](docs/plans/2026-11-16-revocation-fanout.md) |
+| How the system proves it is production-ready | [`docs/plans/2026-12-13-ideal-state-hardening.md`](docs/plans/2026-12-13-ideal-state-hardening.md), [`docs/plans/2026-12-17-readiness-remediation.md`](docs/plans/2026-12-17-readiness-remediation.md) |
 
 ## Run it locally
 

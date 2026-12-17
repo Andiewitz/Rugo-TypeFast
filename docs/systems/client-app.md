@@ -31,7 +31,7 @@ App (MotionConfig)
 | Page | Component | Contents |
 | --- | --- | --- |
 | `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
-| `Practice` | `PracticePage` | Home-row warm-up |
+| `Practice` | `PracticePage` | Smart practice card with weakest keys, plus unlocked levels |
 | `Leagues` | `InfoPage` | League placeholder until a leaderboard exists |
 | `Quests` | `InfoPage` | Today's lessons, best speed, daily goals |
 | `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, archived course history |
@@ -53,6 +53,8 @@ The server (CockroachDB) is the source of truth for progress. The browser keeps 
 
 One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServer.ts` parses it (migrations and sanitizers run only inside that one-time reader), uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress`, and clears the blob only after the server accepts it. The server never fabricates a daily rollup from imported dates. After cutover the PostgreSQL progress tables are read-only history; progress is written only in CockroachDB.
 
+The per-key error model for smart practice lives beside these in `localStorage` under `rugo-key-model` (`components/lesson/adaptiveStore.ts`). It is device-level, not account-level, has no server copy, and is cleaned on every read and write. `LearnPage` updates it from every finished attempt through `recordAttempt`, passed or failed.
+
 ## Profile
 
 `ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. A profile opened during sign-in also refreshes when the one-time device import settles, so its stats do not keep the snapshot fetched before the import landed.
@@ -65,7 +67,7 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Lesson internals
 
-`components/lesson` holds the typing engine: prompt rendering, per-character comparison, WPM and accuracy calculation, correction handling, star scoring, and the results screen. `curriculum.ts` supplies chapters, levels, and authored examples; `npm run test:lesson` covers those rules.
+`components/lesson` holds the typing engine: prompt rendering, per-character comparison, WPM and accuracy calculation, correction handling, star scoring, and the results screen. `adaptive.ts` holds the pure smart-practice model and round selection. `curriculum.ts` supplies chapters, levels, and authored examples; `npm run test:lesson` covers those rules.
 
 ## Accounts
 
