@@ -37,9 +37,11 @@ export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | nu
     ? 'Open the league to see where you stand today.'
     : !optedIn
       ? 'Your profile is private or leaderboard visibility is off. Turn both on in Profile settings to join.'
-      : rank > 0
-        ? `You are #${rank} in today's league.`
-        : 'Finish a lesson today to enter the standings.'
+        : rank > 0
+          ? `You are #${rank} in today's league.`
+          : progress.todayLessons > 0 || (league?.lessons ?? 0) > 0
+            ? 'Your profile is ready. Your rank will appear when you enter the standings.'
+            : 'Finish a lesson today to enter the standings.'
   const headline = summary.allDone
     ? 'All daily quests done.'
     : next

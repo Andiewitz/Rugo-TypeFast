@@ -25,6 +25,7 @@ import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion,
 import { fetchDailyLeague } from '../leagueApi'
 import { dailyLoopSummary, type LeagueSnapshot } from '../dailyLoop.ts'
 import { readKeyboardLayout, type KeyboardLayoutId } from '../keyboardLayouts.ts'
+import { writeCachedHandle } from '../share.ts'
 import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
@@ -61,6 +62,7 @@ export function LearnPage() {
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
   const editionRef = useRef('typing-v4')
   const lessonRequestRef = useRef(0)
+  const resultRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
   const progressRef = useRef(progress)
 
@@ -133,6 +135,7 @@ export function LearnPage() {
   }, [launch])
 
   function navigate(next: Page) {
+    resultRequestRef.current += 1
     setDirection(PAGE_ORDER.indexOf(next) >= PAGE_ORDER.indexOf(page) ? 1 : -1)
     setJustCleared(null)
     setLoadingLesson(null)
@@ -146,6 +149,7 @@ export function LearnPage() {
   const openLesson = useCallback((index: number) => { setLoadingLesson(null); setLesson(index) }, [])
   function startLesson(index: number) {
     if (authStatus !== 'signed-in') { openAuthPrompt('signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
+    resultRequestRef.current += 1
     const next = lessons[index]
     if (!reduceMotion) {
       setLaunch({
@@ -175,9 +179,12 @@ export function LearnPage() {
     setProgress(nextProgress)
     setResultProgress(nextProgress)
     setResultLeague(null)
-    if (accessToken) {
-      void fetchDailyLeague(accessToken).then(result => {
-        if ('league' in result) setResultLeague({ rank: result.league.me.rank, optedIn: result.league.me.opted_in, lessons: result.league.me.lessons })
+    const resultRequest = ++resultRequestRef.current
+    const loadResultLeague = (token: string) => {
+      void fetchDailyLeague(token).then(result => {
+        if (resultRequestRef.current !== resultRequest || !('league' in result)) return
+        if (result.league.me.opted_in && result.league.me.handle) writeCachedHandle(result.league.me.handle)
+        setResultLeague({ rank: result.league.me.rank, optedIn: result.league.me.opted_in, lessons: result.league.me.lessons })
       })
     }
     const key = levelKey(index)
@@ -188,7 +195,10 @@ export function LearnPage() {
       enqueuePending(userId, completion)
       void flushPendingCompletions(userId, accessToken, sendCompletion).then(sent => {
         if (sent) void refreshProgress(userId, accessToken)
+        loadResultLeague(accessToken)
       })
+    } else if (accessToken) {
+      loadResultLeague(accessToken)
     }
   }
 
@@ -205,7 +215,7 @@ export function LearnPage() {
         {loadingLesson !== null
           ? <LessonLoading key={`loading-${loadingLesson}`} index={loadingLesson} onReady={openLesson}/>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setResultProgress(null); setResultLeague(null); setKeyboardLayout(readKeyboardLayout()); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
+              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { resultRequestRef.current += 1; setLesson(null); setResultProgress(null); setResultLeague(null); setKeyboardLayout(readKeyboardLayout()); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
             </motion.div>}
       </AnimatePresence>
     </>

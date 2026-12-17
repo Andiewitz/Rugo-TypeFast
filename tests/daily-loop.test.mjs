@@ -36,7 +36,9 @@ test('dailyLoopSummary explains league states without a league payload', () => {
   assert.match(noLeague.leagueMessage, /Open the league/)
   const optedOut = dailyLoopSummary(progress(), { rank: 0, optedIn: false, lessons: 1 }, now)
   assert.match(optedOut.leagueMessage, /Profile settings/)
-  const unranked = dailyLoopSummary(progress(), { rank: 0, optedIn: true, lessons: 0 }, now)
+  const pendingRank = dailyLoopSummary(progress(), { rank: 0, optedIn: true, lessons: 0 }, now)
+  assert.match(pendingRank.leagueMessage, /Your rank will appear/)
+  const unranked = dailyLoopSummary(progress({ todayLessons: 0 }), { rank: 0, optedIn: true, lessons: 0 }, now)
   assert.match(unranked.leagueMessage, /enter the standings/)
 })
 
