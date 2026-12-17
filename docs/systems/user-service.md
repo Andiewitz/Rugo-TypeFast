@@ -315,6 +315,13 @@ A message with an unknown topic or unreadable payload is retired immediately, an
 | --- | --- |
 | `MAILER=log` | Records metadata only, never the body |
 | `MAILER=smtp` | Sends through `SMTP_ADDR` as `MAIL_FROM`; Mailpit catches it locally |
+| `SUPPORT_EMAIL` | Inbox that receives support tickets. Defaults to `galletoandre94@gmail.com` |
+
+Support tickets differ from account mail: `POST /v1/support/tickets` is public
+and rate limited, validates the Support page ticket JSON, and queues one plain
+email to `SUPPORT_EMAIL` through the same outbox worker. It stores no ticket
+table and carries no one-time link. If the mailer is `log`, the worker logs the
+metadata and the ticket is not delivered until SMTP is configured.
 
 Links put the token in the URL fragment (`/verify-email#token=…`), so it never appears in a request line, access log, or `Referer` header. The client reads `location.hash` and posts the token.
 
@@ -387,6 +394,7 @@ No tracing exporter is configured yet.
 | `MAILER` | `log` | `log` or `smtp` |
 | `SMTP_ADDR` | `localhost:1025` | SMTP server |
 | `MAIL_FROM` | `no-reply@rugo.local` | Envelope sender |
+| `SUPPORT_EMAIL` | `galletoandre94@gmail.com` | Support ticket inbox |
 | `SMTP_TLS` | `none` in development, `starttls` in production | `starttls`, `opportunistic`, or `none` |
 | `INTERNAL_SERVICE_TOKEN` | empty | Enables the internal permission check |
 | `COGNITO_REGION` | empty | Region of the user pool; also part of the token issuer |

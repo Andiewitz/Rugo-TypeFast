@@ -28,6 +28,9 @@ before an agent can work on it.
 - Generate a downloadable JSON ticket immediately on submit. The ticket carries
   safe diagnostics and agent instructions, never the learner's email, password,
   or access token.
+- Email a copy of each submitted ticket to the support inbox
+  (`SUPPORT_EMAIL`, default `galletoandre94@gmail.com`) through the existing
+  outbox mailer, with the downloaded JSON as the fallback when email fails.
 - Keep a local ticket history in `rugo-support-tickets-v1` with category
   filters, re-download, copy, and remove actions.
 - Keep the design system: purple structure, orange primary action, green
@@ -36,8 +39,8 @@ before an agent can work on it.
 
 ## Non-goals
 
-- Sending tickets to a server, creating a backend ticket table, or adding an
-  admin ticket queue.
+- Creating a backend ticket table or an admin ticket queue. The server only
+  queues the support email in `outbox_events` for delivery retry.
 - Paging a real on-call service by default. The webhook URL is deployment
   configuration.
 - Replacing the external healthcheck workflow or adding a new monitoring
@@ -56,12 +59,14 @@ before an agent can work on it.
 | R6 | A learner downloads or copies a ticket | They inspect the JSON | It contains schema version 1, id, category, normalized fields, safe diagnostics, and agent instructions; it contains no email, password, access token, or authorization header |
 | R7 | Browser storage is blocked or corrupt | The learner opens Support | The page still works, shows an empty history or a storage warning, and downloads still work |
 | R8 | A Grafana user opens the Rugo dashboard | The user views request panels | Queries use the metric's real `path` label and show request rate, unhealthy ratio, p95 latency, recovered panics, failure counters, rate limiting, and firing alerts |
+| R9 | A learner submits a valid ticket | The browser posts it to the API | The JSON still downloads immediately, the API validates it and queues an email to `SUPPORT_EMAIL`, and the page reports whether delivery was accepted or unavailable |
+| R10 | A learner submits bad ticket data to the API | The request reaches `POST /v1/support/tickets` | The API rejects it with a validation error and queues no email; the endpoint is rate limited and checks the origin |
 
 ## Decisions
 
 | Decision | Chosen approach | Cost / rejected alternatives |
 | --- | --- | --- |
-| Ticket delivery | Client-side JSON download plus local history | No server search or shared queue. Rejected: new tickets table/API because the request asks for an immediate downloadable file, and tickets may contain free text that should not be stored on the server without need |
+| Ticket delivery | Client-side JSON download plus local history, plus `POST /v1/support/tickets` queues an email to `SUPPORT_EMAIL` through the outbox | No server search or ticket table. Rejected: storing tickets in a new database table because the request asks for an immediate downloadable file and an email is enough; rejected: SSH tunnel or local-only relay because the deployed API must send directly |
 | Ticket safety | Whitelist diagnostics fields in `support.ts`; never send auth data | Tickets are less detailed for debugging auth failures. Rejected: dumping `localStorage` or request headers because that leaks tokens |
 | Ticket categories | One `category` enum (`bug`, `feature`, `account`) used by form, filter, tags, id prefix, and agent checks | Three forms would duplicate validation. Rejected: free-form labels that cannot be filtered reliably |
 | Alert delivery | Prometheus rules -> Alertmanager -> webhook; URL substituted at container start from `ALERT_WEBHOOK_URL` | Adds one container. Rejected: Grafana-only alerting because Prometheus rules stay usable without Grafana; rejected: hard-coded webhook URL because it would be wrong for every deployment |
@@ -79,13 +84,19 @@ before an agent can work on it.
   `__ALERT_WEBHOOK_URL__` safely and starts Alertmanager.
 - `services/observability/grafana/dashboards/user-service/overview.json`:
   corrected label queries and new health panels.
+- `services/user/internal/support/service.go`: ticket validation and support
+  email formatting/queueing.
+- `services/user/internal/httpapi/support.go`: `POST /v1/support/tickets`
+  handler and route.
 - `client/app/src/support.ts`: pure validation, ticket builder, JSON serializer,
-  filename, download helper, local history, filters, counts.
+  API request body, filename, download helper, local history, filters, counts.
+- `client/app/src/supportApi.ts`: posts a ticket to the API.
 - `client/app/src/pages/SupportPage.tsx` + `.css`: Support form, category
-  filters, ticket history, download/copy/remove actions.
+  filters, ticket history, download/copy/remove actions, delivery notices.
 - `client/app/src/pages/LearnPage.tsx`, `progress.ts`, `components/Sidebar.tsx`,
   `components/Icon.tsx`: page slot, navigation item, and icons.
-- `tests/support.test.mjs`, `tests/observability-config.test.mjs`: intent tests.
+- `tests/support.test.mjs`, `tests/observability-config.test.mjs`,
+  `services/user/internal/support/service_test.go`: intent tests.
 
 ## Failure modes
 
@@ -114,8 +125,22 @@ before an agent can work on it.
 5. Compact the desktop sidebar at short heights so all eight navigation items
    clear Rugo. ✅
 6. Update observability, client-app, privacy, test docs, and plan status. ✅
+7. Add support ticket email delivery to `SUPPORT_EMAIL` through the outbox with
+   validation, rate limiting, client delivery notice, tests, and docs. ✅
 
 All tasks are complete on `dev/observability-support`.
+
+## Support email follow-up
+
+PR #52 was checked after the first push: it is mergeable and all CI checks
+passed. The support inbox is `galletoandre94@gmail.com` (`SUPPORT_EMAIL`
+default). Gmail rejected the supplied password for SMTP (535 5.7.8 Bad
+Credentials), so no secret is stored in the repository; set a Google App
+Password in `SMTP_PASSWORD` on the deployment before email delivery can work.
+`.freebuff/` is already in `.gitignore` and was added to `.dockerignore` too.
+
+The default `MAILER=log` in local development logs ticket metadata but does
+not deliver mail; use Mailpit locally or set real SMTP variables in production.
 
 ## Validation
 

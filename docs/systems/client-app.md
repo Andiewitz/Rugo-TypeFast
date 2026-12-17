@@ -67,7 +67,7 @@ These values stay on this device and tolerate blocked or broken storage:
 - `rugo-friends-v1`: up to 8 friend handles for the league watch list.
 - `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
 - `rugo-profile-handle-v1`: last valid public handle, used for invite links.
-- `rugo-support-tickets-v1`: up to 20 recent support tickets on this device.
+- `rugo-support-tickets-v1`: up to 20 recent support tickets on this device. Submitting also emails a copy to support.
 
 When a learner has no completed lessons and no saved onboarding, `Onboarding`
 shows a four-step card on the learning path. The placement check recommends a
@@ -116,8 +116,15 @@ email, password, access token, authorization header, or raw browser storage.
 The local history is stored in `rugo-support-tickets-v1`, keeps the newest 20
 tickets, deduplicates by ticket id, filters by category with live counts, and
 tolerates malformed or blocked storage. When storage is blocked the page keeps
-the just-created ticket in memory and still downloads it. Tickets are never
-sent to the Rugo server automatically.
+the just-created ticket in memory and still downloads it.
+
+On submit, the page also posts the ticket to `POST /v1/support/tickets` through
+`supportApi.ts`. The API validates the ticket and queues it in `outbox_events`
+for the existing mailer to send to `SUPPORT_EMAIL` (default
+`galletoandre94@gmail.com`). If the API or email queue is unavailable, the
+downloaded JSON file remains the fallback and the page says so. The page shows
+separate notices for the download/history result and the email delivery
+result.
 
 ## Profile
 

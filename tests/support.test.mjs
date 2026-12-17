@@ -12,6 +12,7 @@ import {
   saveSupportTicket,
   serializeSupportTicket,
   supportTicketCounts,
+  supportTicketRequest,
   ticketFilename,
   ticketId,
   validateTicketDraft,
@@ -246,6 +247,20 @@ test('local history tolerates malformed and blocked storage', () => {
   const mixed = JSON.stringify([{ schema_version: 1 }, { schema_version: 1, id: 'RUGO-BUG-20261217-AAAAAA', category: 'bug', title: 'Valid', description: 'A valid description.', steps: [], expected: null, priority: 'normal', status: 'open', created_at: '2026-12-17T10:00:00Z', tags: [], reporter: { signed_in: false, handle: null }, context: {}, agent: { kind: 'code-agent', instructions: [], checks: [] } }])
   state.set(SUPPORT_TICKET_HISTORY_KEY, mixed)
   assert.equal(readSupportTickets(corrupt).length, 1)
+})
+
+test('supportTicketRequest sends only server fields and keeps safe context', () => {
+  const ticket = buildSupportTicket(draft(), diagnostics(), { now: new Date('2026-12-17T23:30:00Z'), suffix: 'abc123' })
+  const payload = supportTicketRequest(ticket)
+  assert.deepEqual(Object.keys(payload).sort(), [
+    'agent', 'category', 'context', 'created_at', 'description', 'expected', 'id', 'priority', 'reporter', 'schema_version', 'steps', 'title',
+  ])
+  assert.equal(payload.id, ticket.id)
+  assert.equal(payload.reporter.handle, 'alice_1')
+  assert.deepEqual(payload.context.progress, ticket.context.progress)
+  const text = JSON.stringify(payload)
+  assert.ok(!text.includes('@'))
+  assert.ok(!/password|token|authorization/i.test(text))
 })
 
 test('downloadSupportTicket triggers a JSON download and tolerates missing browser APIs', () => {

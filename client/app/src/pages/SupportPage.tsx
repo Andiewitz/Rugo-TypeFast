@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { Icon } from '../components/Icon'
 import { copyText, readCachedHandle } from '../share.ts'
@@ -25,6 +25,7 @@ import {
   type TicketField,
   type TicketPriority,
 } from '../support.ts'
+import { sendSupportTicket } from '../supportApi.ts'
 import './SupportPage.css'
 
 type Filter = TicketCategory | 'all'
@@ -76,6 +77,8 @@ export function SupportPage({ progress, signedIn, keyboardLayout }: {
   const [tickets, setTickets] = useState<SupportTicket[]>(() => readSupportTickets())
   const [storageAvailable, setStorageAvailable] = useState(() => supportsStorage())
   const [copyNotice, setCopyNotice] = useState<string | null>(null)
+  const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null)
+  const deliveryAttempt = useRef(0)
 
   const counts = useMemo(() => supportTicketCounts(tickets), [tickets])
   const visible = useMemo(() => filterSupportTickets(tickets, filter), [tickets, filter])
@@ -144,6 +147,14 @@ export function SupportPage({ progress, signedIn, keyboardLayout }: {
       setNoticeError(true)
       setNotice(`Ticket ${ticket.id} is ready, but this browser blocked both the download and local history.`)
     }
+    const attempt = ++deliveryAttempt.current
+    setDeliveryNotice(`Sending a copy of ${ticket.id} to Rugo support...`)
+    void sendSupportTicket(ticket).then(sent => {
+      if (deliveryAttempt.current !== attempt) return
+      setDeliveryNotice(sent
+        ? `Sent ${ticket.id} to Rugo support.`
+        : 'Email delivery is unavailable. Share the downloaded JSON file with support.')
+    })
   }
 
   function downloadAgain(ticket: SupportTicket) {
@@ -162,6 +173,8 @@ export function SupportPage({ progress, signedIn, keyboardLayout }: {
     removeSupportTicket(ticket.id)
     setTickets(old => old.filter(item => item.id !== ticket.id))
     setCopyNotice(null)
+    deliveryAttempt.current += 1
+    setDeliveryNotice(null)
     setNoticeError(false)
     setNotice(`Removed ${ticket.id} from this device.`)
   }
@@ -189,7 +202,7 @@ export function SupportPage({ progress, signedIn, keyboardLayout }: {
           <strong id="support-privacy-title">Private by default</strong>
           <button type="button" className="support-text-button" onClick={toggleCopyNotice} aria-expanded={copyNotice !== null}>What is included?</button>
         </div>
-        <p>Tickets stay on this device until you download or copy them. The file includes safe app context and agent instructions. It never includes your email, password, access token, or request headers.</p>
+        <p>Submitting a ticket downloads the JSON file and emails a copy to Rugo support. The file includes safe app context and agent instructions. It never includes your email, password, access token, or request headers.</p>
         {copyNotice && <p className="support-privacy-detail">{copyNotice}</p>}
         {!storageAvailable && <p className="support-storage-warning" role="status">Browser storage is blocked. Downloads still work, but ticket history will not persist after you close this page.</p>}
       </section>
@@ -249,6 +262,7 @@ export function SupportPage({ progress, signedIn, keyboardLayout }: {
         {errors.priority && <p className="support-field-error" role="alert">{errors.priority}</p>}
 
         {notice && <p className={`support-notice ${noticeError ? 'is-error' : ''}`} role={noticeError ? 'alert' : 'status'}>{notice}</p>}
+        {deliveryNotice && <p className="support-notice" role="status">{deliveryNotice}</p>}
       </form>
 
       <section className="support-history" aria-labelledby="support-history-title">

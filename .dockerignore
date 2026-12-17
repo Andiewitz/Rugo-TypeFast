@@ -1,5 +1,6 @@
 .git
 .gitignore
+.freebuff
 node_modules
 **/node_modules
 client

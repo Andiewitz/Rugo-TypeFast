@@ -296,6 +296,24 @@ export function buildSupportTicket(
   }
 }
 
+/** Request body for POST /v1/support/tickets. Keeps only server-needed fields. */
+export function supportTicketRequest(ticket: SupportTicket) {
+  return {
+    schema_version: ticket.schema_version,
+    id: ticket.id,
+    category: ticket.category,
+    title: ticket.title,
+    description: ticket.description,
+    steps: ticket.steps,
+    expected: ticket.expected,
+    priority: ticket.priority,
+    created_at: ticket.created_at,
+    reporter: ticket.reporter,
+    context: ticket.context,
+    agent: ticket.agent,
+  }
+}
+
 /** Pretty JSON text with a trailing newline for file download. */
 export function serializeSupportTicket(ticket: SupportTicket): string {
   return `${JSON.stringify(ticket, null, 2)}\n`
