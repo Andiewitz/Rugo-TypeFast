@@ -101,7 +101,7 @@ complete than the rest of the app:
 10. Add custom text practice.
 11. Update system docs and plan status.
 
-All tasks are complete. The work is in 14 commits on `dev/product-ux-followups`,
+All tasks are complete. The work is in 16 commits on `dev/product-ux-followups`,
 stacked on `dev/daily-leagues-quests` (PR #50).
 
 ## Validation
@@ -115,6 +115,10 @@ stacked on `dev/daily-leagues-quests` (PR #50).
   and result; custom text setup, active practice, and result; Dvorak guide and
   finger hints; Profile achievements; Settings layout selector and sidebar
   layout label; Leagues signed-out gate; desktop and phone navigation.
-- Signed-in result share card, daily-loop card, friend watch list, and
-  streak-at-risk card are covered by unit tests and code review but were not
-  clicked through in a signed-in browser session.
+- Signed-in browser check against a temporary local mock API at 1280×720:
+  streak-at-risk warning in the progress panel turning safe after a lesson;
+  Leagues daily board, friend watch list validation, friend highlighting,
+  off-board status, and removal; Profile achievements with account stats;
+  lesson completion flushing before fetching daily league rank; DailyLoopCard
+  rank and quest/league navigation; ShareResultCard clipboard sharing and
+  `/u/<handle>` invite link; desktop mascot clearance below `Settings`.
