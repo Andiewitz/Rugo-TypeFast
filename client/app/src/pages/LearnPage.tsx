@@ -19,7 +19,7 @@ import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
 import { levelIndex, levelKey } from '../progressMerge'
 import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
-import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
+import { applyCompletion, canWriteProgressCache, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Leagues', 'Quests', 'Profile', 'Settings']
@@ -49,6 +49,7 @@ export function LearnPage() {
   const [justCleared, setJustCleared] = useState<number | null>(null)
   const [launch, setLaunch] = useState<Launch | null>(null)
   const [progress, setProgress] = useState<Progress>(initialProgress)
+  const [hydratedUserId, setHydratedUserId] = useState('')
   const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
   const editionRef = useRef('typing-v4')
   const lessonRequestRef = useRef(0)
@@ -59,10 +60,11 @@ export function LearnPage() {
 
   // The browser cache is per account and is not truth. It only shows the last
   // server snapshot fast, while a fresh snapshot loads or the device is offline.
+  // Wait for the restore effect below to load the account before any write.
   useEffect(() => {
-    if (!userId) return
+    if (!canWriteProgressCache(userId, hydratedUserId)) return
     if (!writeProgressCache(userId, progress)) setStorageUnavailable(true)
-  }, [progress, userId])
+  }, [progress, userId, hydratedUserId])
 
   const refreshProgress = useCallback(async (forUserId: string, token: string) => {
     // One-time device import: an old browser blob joins this account once.
@@ -93,11 +95,13 @@ export function LearnPage() {
     if (previousUserId && previousUserId !== userId) clearProgressCache(previousUserId)
     previousUserRef.current = userId
     if (authStatus !== 'signed-in' || !accessToken || !userId) {
-      if (authStatus === 'signed-out') setProgress(initialProgress())
+      if (authStatus === 'signed-out') { setProgress(initialProgress()); setHydratedUserId('') }
       return
     }
+    // Read the cache before any cache write can run for this account.
     const cached = readProgressCache(userId)
-    if (cached) setProgress(cached)
+    setProgress(cached ?? initialProgress())
+    setHydratedUserId(userId)
     void refreshProgress(userId, accessToken)
   }, [authStatus, accessToken, userId, refreshProgress])
 
