@@ -1,0 +1,101 @@
+groups:
+  - name: rugo-user-availability
+    rules:
+      - alert: RugoUserServiceDown
+        expr: up{job="rugo-user"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: user
+        annotations:
+          summary: "Rugo user service is down"
+          description: "Prometheus has failed to scrape the user service for 2 minutes. Users cannot sign in, save progress, or load the league."
+
+      - alert: RugoUserHighErrorRate
+        expr: |
+          sum(rate(rugo_user_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(rugo_user_http_requests_total[5m])), 1e-9)
+          > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          service: user
+        annotations:
+          summary: "Rugo user service 5xx rate is above 5%"
+          description: "More than 5% of user service requests returned 5xx in the last 5 minutes."
+
+      - alert: RugoUserHighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(rugo_user_http_request_duration_seconds_bucket{path!="health"}[5m])) by (le, path)
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: user
+        annotations:
+          summary: "Rugo user service p95 latency is above 1 second on {{ $labels.path }}"
+          description: "The 95th percentile request latency for {{ $labels.path }} stayed above 1 second for 5 minutes."
+
+      - alert: RugoUserPanics
+        expr: increase(rugo_user_panics_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: user
+        annotations:
+          summary: "Rugo user service recovered a panic"
+          description: "At least one request panicked in the last 5 minutes. Check Loki for the stack trace."
+
+      - alert: RugoUserRateLimitSpike
+        expr: sum(rate(rugo_user_http_requests_total{status="429"}[5m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+          service: user
+        annotations:
+          summary: "Rugo user service is rate limiting many requests"
+          description: "The user service is returning more than 5 HTTP 429 responses per second for 5 minutes."
+
+  - name: rugo-user-reliability
+    rules:
+      - alert: RugoUserOutboxDead
+        expr: increase(rugo_user_outbox_dead_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: user
+        annotations:
+          summary: "Rugo outbox retired a dead message"
+          description: "An outbox message hit a permanent failure (poison row, bad token, or exhausted retries) in the last 10 minutes."
+
+      - alert: RugoUserEmailDeliveryFailures
+        expr: increase(rugo_user_email_delivery_failed_total[10m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+          service: user
+        annotations:
+          summary: "Rugo email delivery is failing repeatedly"
+          description: "More than 3 email sends failed in the last 10 minutes. Verification and reset mail may be delayed."
+
+      - alert: RugoUserAuditWriteFailures
+        expr: increase(rugo_user_audit_write_failed_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: user
+        annotations:
+          summary: "Rugo audit writes are failing"
+          description: "A best-effort audit write failed in the last 10 minutes. The request still succeeded, but the audit trail has a gap."
+
+      - alert: RugoUserRevocationRefreshFailures
+        expr: increase(rugo_user_revocation_refresh_failed_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: user
+        annotations:
+          summary: "Rugo revocation snapshot refresh is failing"
+          description: "A revocation snapshot refresh failed in the last 10 minutes. The previous snapshot stays active, so new bans may be delayed."

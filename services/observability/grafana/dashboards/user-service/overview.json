@@ -11,7 +11,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "User service request rate broken down by route and status code.",
+      "description": "User service request rate broken down by route path and status code.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -27,7 +27,7 @@
             "showPoints": "never",
             "spanNulls": true
           },
-          "unit": "req/s"
+          "unit": "reqps"
         },
         "overrides": []
       },
@@ -53,7 +53,7 @@
       "pluginVersion": "11.5.0",
       "targets": [
         {
-          "expr": "sum(rate(rugo_user_http_requests_total[5m])) by (route, status)",
+          "expr": "sum(rate(rugo_user_http_requests_total[5m])) by (path, status)",
           "instant": false,
           "refId": "A"
         }
@@ -67,7 +67,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Percentage of user service requests that are unhealthy.",
+      "description": "Percentage of user service requests that are unhealthy (5xx or 429).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -114,7 +114,7 @@
       "pluginVersion": "11.5.0",
       "targets": [
         {
-          "expr": "100 * sum(rate(rugo_user_http_requests_total{status=~\"5..|429\"}[5m])) by (route) / sum(rate(rugo_user_http_requests_total[5m])) by (route)",
+          "expr": "100 * sum(rate(rugo_user_http_requests_total{status=~\"5..|429\"}[5m])) by (path) / clamp_min(sum(rate(rugo_user_http_requests_total[5m])) by (path), 1e-9)",
           "instant": false,
           "refId": "A"
         }
@@ -156,7 +156,7 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 8
       },
@@ -185,6 +185,253 @@
       "type": "timeseries"
     },
     {
+      "dataId": "prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "95th percentile HTTP request latency by route path. The RugoUserHighLatency alert fires above 1 second for 5 minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisLabel": "p95 seconds",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.5 },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "alertThreshold": true,
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.5.0",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(rugo_user_http_request_duration_seconds_bucket{path!=\"health\"}[5m])) by (le, path))",
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP p95 latency",
+      "type": "timeseries"
+    },
+    {
+      "dataId": "prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Rate of failure counters that used to be log-only. Any rise should page a warning alert.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisLabel": "events/s",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2
+          },
+          "noValue": "0",
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {
+        "alertThreshold": true,
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.5.0",
+      "targets": [
+        {
+          "expr": "sum(rate(rugo_user_outbox_dead_total[5m]))",
+          "legendFormat": "dead outbox",
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(rugo_user_email_delivery_failed_total[5m]))",
+          "legendFormat": "email delivery failed",
+          "instant": false,
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(rugo_user_audit_write_failed_total[5m]))",
+          "legendFormat": "audit write failed",
+          "instant": false,
+          "refId": "C"
+        },
+        {
+          "expr": "sum(rate(rugo_user_revocation_refresh_failed_total[5m]))",
+          "legendFormat": "revocation refresh failed",
+          "instant": false,
+          "refId": "D"
+        }
+      ],
+      "title": "Failure counters",
+      "type": "timeseries"
+    },
+    {
+      "dataId": "prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Rate-limited requests and server errors over time.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisLabel": "requests/s",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2
+          },
+          "noValue": "0",
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 6,
+      "options": {
+        "alertThreshold": true,
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.5.0",
+      "targets": [
+        {
+          "expr": "sum(rate(rugo_user_http_requests_total{status=\"429\"}[5m]))",
+          "legendFormat": "rate limited (429)",
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(rugo_user_http_requests_total{status=~\"5..\"}[5m]))",
+          "legendFormat": "server errors (5xx)",
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "title": "Rate limiting and server errors",
+      "type": "timeseries"
+    },
+    {
+      "dataId": "prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Alerts currently firing in Prometheus. The alert rules live in services/observability/prometheus/alerts.yml.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "id": 7,
+      "options": {
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": ["sum"],
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "11.5.0",
+      "targets": [
+        {
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "format": "table",
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Firing alerts",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
       "dataId": "loki",
       "datasource": {
         "type": "loki",
@@ -199,9 +446,9 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 16
+        "y": 32
       },
-      "id": 4,
+      "id": 8,
       "options": {
         "dedupStrategy": "signature",
         "enableLogDetails": true,
@@ -226,7 +473,7 @@
   ],
   "refresh": "30s",
   "schemaVersion": 40,
-  "tags": ["rugo", "user-service", "observability"],
+  "tags": ["rugo", "user-service", "observability", "alerts"],
   "templating": {
     "list": []
   },

@@ -96,9 +96,24 @@ services:
       - --storage.tsdb.retention.time=168h
     volumes:
       - ./services/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./services/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - rugo-prometheus:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    profiles: ["observability"]
+    restart: unless-stopped
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    entrypoint: ["/bin/sh", "/usr/local/bin/alertmanager-entrypoint.sh"]
+    volumes:
+      - ./services/observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml.tpl:ro
+      - ./services/observability/alertmanager/entrypoint.sh:/usr/local/bin/alertmanager-entrypoint.sh:ro
+      - rugo-alertmanager:/alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
 
   grafana:
     image: grafana/grafana:13.2.3
@@ -166,6 +181,8 @@ volumes:
     name: type-fast_kit-promtail
   rugo-prometheus:
     name: type-fast_kit-prometheus
+  rugo-alertmanager:
+    name: type-fast_kit-alertmanager
   rugo-grafana:
     name: type-fast_kit-grafana
   rugo-loki:
