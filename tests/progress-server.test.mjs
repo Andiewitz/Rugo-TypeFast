@@ -78,6 +78,13 @@ test('optimistic apply shows the clear now and pays first-clear XP once', () => 
   assert.equal(replay.stars[0], 3, 'a replay keeps the best stars')
 })
 
+test('a placement jump marks skipped levels as unearned', () => {
+  const next = applyCompletion(initialProgress(), 10, 3, 40, 30)
+  assert.equal(next.completed, 11)
+  assert.equal(next.stars[10], 3)
+  assert.deepEqual(next.unearnedLevels, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+})
+
 test('two accounts keep separate caches on one device', () => {
   const { storage } = memoryStorage()
   const alice = { ...initialProgress(), completed: 4, xp: 80 }

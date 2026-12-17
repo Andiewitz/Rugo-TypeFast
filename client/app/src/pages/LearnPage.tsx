@@ -6,6 +6,7 @@ import { ProgressPanel } from '../components/ProgressPanel'
 import { Lesson } from '../components/Lesson'
 import { LessonLoading } from '../components/LessonLoading'
 import { LessonLaunch, type LaunchPoint } from '../components/LessonLaunch'
+import { Onboarding } from '../components/Onboarding'
 import { LeaguesPage } from './LeaguesPage'
 import { PracticePage } from './PracticePage'
 import { QuestsPage } from './QuestsPage'
@@ -221,7 +222,7 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson}/>
+          ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} onboarding={<Onboarding progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your progress and daily streak.')} startLesson={startLesson}/>}/>
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson}/>
             : page === 'Leagues'

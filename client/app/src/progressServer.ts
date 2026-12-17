@@ -96,11 +96,12 @@ export function applyCompletion(progress: Progress, index: number, stars: number
   const today = todayKey()
   const base = resetDailyTotals(progress, today)
   const firstClear = isFirstClear(base, index)
+  const skipped = Array.from({ length: Math.max(0, index - base.completed) }, (_, offset) => base.completed + offset)
   return {
     ...base,
     completed: Math.max(base.completed, index + 1),
     stars: recordBestStars(base.stars, index, stars),
-    unearnedLevels: base.unearnedLevels.filter(level => level !== index),
+    unearnedLevels: [...new Set([...base.unearnedLevels, ...skipped])].filter(level => level !== index),
     xp: base.xp + (firstClear ? 20 : 0),
     bestWpm: Math.max(base.bestWpm, wpm),
     lessons: base.lessons + 1,
