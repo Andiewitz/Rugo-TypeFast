@@ -12,7 +12,7 @@ import { roundBanks, ROUNDS_PER_LEVEL } from './rounds.ts'
  */
 export type KeyStat = { attempts: number; errors: number }
 export type KeyModel = Record<string, KeyStat>
-export type WeakKey = { key: string; attempts: number; errors: number; errorRate: number }
+export type WeakKey = { key: string; attempts: number; errors: number }
 
 /** A key needs this many expected occurrences before it can be called weak. */
 export const MIN_ATTEMPTS = 3
@@ -65,16 +65,15 @@ function smoothedErrorRate(stat: KeyStat): number {
   return (stat.errors + 1) / (stat.attempts + 2)
 }
 
-/** Healthy keys ranked by smoothed error rate, highest first. */
+/** Keys with at least one miss, ranked by smoothed error rate, highest first. */
 export function weakestKeys(model: KeyModel, limit = 5, minAttempts = MIN_ATTEMPTS): WeakKey[] {
   if (limit <= 0) return []
   return Object.entries(model)
-    .filter(([, stat]) => stat.attempts >= minAttempts)
+    .filter(([, stat]) => stat.attempts >= minAttempts && stat.errors > 0)
     .map(([key, stat]) => ({
       key,
       attempts: stat.attempts,
       errors: stat.errors,
-      errorRate: stat.attempts > 0 ? stat.errors / stat.attempts : 0,
     }))
     .sort((a, b) => {
       const difference = smoothedErrorRate(b) - smoothedErrorRate(a)

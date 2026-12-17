@@ -26,7 +26,7 @@ export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore
   const stars = starsFor(result.passed, result.accuracy)
   const missedKey = mostMissedKey(result.mistakes)
   const newBest = result.passed && result.wpm > bestBefore
-  const title = titleOverride ?? (result.passed ? `Level ${lessons[index].levelIndex + 1} cleared!` : 'Keep practicing!')
+  const title = result.passed ? (titleOverride ?? `Level ${lessons[index].levelIndex + 1} cleared!`) : 'Keep practicing!'
   const message = result.reason === 'mistakes' ? `This round allows ${maxMistakes} mistakes. You made ${result.mistakeCount}.` : !result.passed ? `Reach ${goalWpm} WPM to pass this lesson.` : newBest ? 'A new personal best. Rugo is cheering you on!' : 'Nice work! Every lesson builds your rhythm.'
   const tip = result.reason === 'mistakes' ? (missedKey ? `Take it slowly with ${describeKey(missedKey)}, then try again.` : 'Take your time and try again.') : !result.passed ? `Try again and aim for ${goalWpm} WPM.` : missedKey ? `Give ${describeKey(missedKey)} some extra practice. You can retry this lesson anytime.` : stars < 3 ? `Hit 98% accuracy to earn 3 stars. You were ${98-result.accuracy}% away.` : 'Perfectly focused! You earned all 3 stars.'
 

@@ -4,7 +4,6 @@ import { sanitizeKeyModel, type KeyModel } from './adaptive.ts'
 export type AdaptiveStorage = {
   getItem: (key: string) => string | null
   setItem: (key: string, value: string) => void
-  removeItem: (key: string) => void
 }
 
 export const KEY_MODEL_STORAGE_KEY = 'rugo-key-model'
@@ -35,15 +34,5 @@ export function writeKeyModel(model: KeyModel, storage: AdaptiveStorage | undefi
     return true
   } catch {
     return false
-  }
-}
-
-/** Drop the saved key model (used when a learner resets local data). */
-export function clearKeyModel(storage: AdaptiveStorage | undefined = defaultStorage()): void {
-  if (!storage) return
-  try {
-    storage.removeItem(KEY_MODEL_STORAGE_KEY)
-  } catch {
-    // Nothing to clear in a browser that refuses storage.
   }
 }

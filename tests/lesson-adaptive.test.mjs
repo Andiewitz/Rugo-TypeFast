@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { adaptiveRounds, MIN_ATTEMPTS, recordAttempt, sanitizeKeyModel, weakestKeys } from '../client/app/src/components/lesson/adaptive.ts'
-import { clearKeyModel, KEY_MODEL_STORAGE_KEY, readKeyModel, writeKeyModel } from '../client/app/src/components/lesson/adaptiveStore.ts'
+import { KEY_MODEL_STORAGE_KEY, readKeyModel, writeKeyModel } from '../client/app/src/components/lesson/adaptiveStore.ts'
 import { roundBanks } from '../client/app/src/components/lesson/rounds.ts'
 
 function seeded(seed) {
@@ -45,7 +45,7 @@ test('recordAttempt ignores zero and negative mistake counts', () => {
   })
 })
 
-test('weakestKeys ranks by smoothed error rate and hides low-exposure keys', () => {
+test('weakestKeys ranks by smoothed error rate and hides low-exposure or clean keys', () => {
   const model = {
     a: { attempts: 10, errors: 1 },
     b: { attempts: 4, errors: 2 },
@@ -53,7 +53,7 @@ test('weakestKeys ranks by smoothed error rate and hides low-exposure keys', () 
     d: { attempts: 10, errors: 1 },
     e: { attempts: 50, errors: 0 },
   }
-  assert.deepEqual(weakestKeys(model, 10).map(entry => entry.key), ['b', 'a', 'd', 'e'])
+  assert.deepEqual(weakestKeys(model, 10).map(entry => entry.key), ['b', 'a', 'd'])
   assert.deepEqual(weakestKeys(model, 2).map(entry => entry.key), ['b', 'a'])
   assert.deepEqual(weakestKeys(model, 0), [])
   assert.equal(weakestKeys({ c: { attempts: MIN_ATTEMPTS - 1, errors: 2 } }).length, 0)
@@ -172,16 +172,7 @@ test('readKeyModel and writeKeyModel round-trip and survive corrupt data', () =>
   assert.deepEqual(readKeyModel(fakeStorage({ [KEY_MODEL_STORAGE_KEY]: '{broken' })), {})
   assert.deepEqual(readKeyModel(fakeStorage({ [KEY_MODEL_STORAGE_KEY]: '"text"' })), {})
 
-  const throwing = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') }, removeItem() { throw new Error('no') } }
+  const throwing = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') } }
   assert.deepEqual(readKeyModel(throwing), {})
   assert.equal(writeKeyModel(model, throwing), false)
-  clearKeyModel(throwing)
-})
-
-test('clearKeyModel removes the saved model', () => {
-  const storage = fakeStorage()
-  writeKeyModel({ a: { attempts: 4, errors: 1 } }, storage)
-  clearKeyModel(storage)
-  assert.equal(storage.getItem(KEY_MODEL_STORAGE_KEY), null)
-  assert.deepEqual(readKeyModel(storage), {})
 })
