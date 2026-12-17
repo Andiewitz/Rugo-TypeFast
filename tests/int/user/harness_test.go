@@ -30,6 +30,7 @@ import (
 	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/httpapi"
+	"typefast/services/user/internal/league"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/mailer"
 	"typefast/services/user/internal/observability"
@@ -321,11 +322,12 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		progressService = progress.NewService(nil)
 		profileService = profile.NewService(store, emptyReader{})
 	}
+	leagueService := league.NewService(profileService, progressService)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
 
 	metrics := observability.NewPrometheus()
-	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, recoveryService, authorizationService, nil, tokens, revocations, cognitoService)
+	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, leagueService, recoveryService, authorizationService, nil, tokens, revocations, cognitoService)
 	server := httptest.NewServer(api.Routes())
 
 	jar, err := cookiejar.New(nil)

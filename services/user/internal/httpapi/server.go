@@ -13,6 +13,7 @@ import (
 	"typefast/services/user/internal/cognito"
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/course"
+	"typefast/services/user/internal/league"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/observability"
 	"typefast/services/user/internal/profile"
@@ -38,6 +39,7 @@ type Server struct {
 	account       *account.Service
 	profile       *profile.Service
 	progress      *progress.Service
+	league        *league.Service
 	courses       course.Reader
 	recovery      *recovery.Service
 	authorization *authorization.Service
@@ -59,6 +61,7 @@ func New(
 	accountService *account.Service,
 	profileService *profile.Service,
 	progressService *progress.Service,
+	leagueService *league.Service,
 	recoveryService *recovery.Service,
 	authorizationService *authorization.Service,
 	courseReader course.Reader,
@@ -81,6 +84,7 @@ func New(
 		account:       accountService,
 		profile:       profileService,
 		progress:      progressService,
+		league:        leagueService,
 		courses:       courseReader,
 		recovery:      recoveryService,
 		authorization: authorizationService,
@@ -123,6 +127,11 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /v1/progress", s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleGetProgress)))
 	mux.Handle("POST /v1/progress/completions", s.rateLimit(rate.Every(2*time.Second), 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
 	mux.Handle("PUT /v1/progress", s.rateLimit(rate.Every(2*time.Second), 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
+
+	// The daily league is signed in, rate limited like public profiles, and
+	// uses the existing progress read permission so issued tokens keep
+	// working.
+	mux.Handle("GET /v1/leagues/daily", s.rateLimit(rate.Every(200*time.Millisecond), 20, s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleDailyLeague))))
 
 	// Course content is public and edition-addressed; lesson assembly is the
 	// hot read, so it carries its own limiter.
