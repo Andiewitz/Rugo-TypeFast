@@ -19,5 +19,6 @@ Use this directory for design and implementation plans before significant work b
 - [User service](2026-10-27-user-service.md) - registration, login, accounts, authorization
 - [Share the ban list across servers](2026-11-16-revocation-fanout.md) - Redis as a messenger, PostgreSQL as the truth
 - [Daily leagues and quests](2026-12-17-daily-leagues-quests.md) - UTC-midnight leaderboard, daily quests, and daily-loop UX
+- [Product and UX follow-ups](2026-12-17-product-ux-followups.md) - onboarding, result loop, streak clarity, sprint, sharing, achievements, friends, and practice tools
 
 Start from [`_template.md`](_template.md). Update the plan as decisions change rather than creating parallel documents.

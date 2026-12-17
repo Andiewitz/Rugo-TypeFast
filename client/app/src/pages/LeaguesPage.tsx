@@ -5,6 +5,8 @@ import { EASE, SPRING } from '../motion/tokens'
 import { countdownLabel, leagueDayLabel, millisecondsUntilReset } from '../league.ts'
 import type { DailyLeague, LeagueEntry, LeagueMe } from '../league.ts'
 import { fetchDailyLeague } from '../leagueApi'
+import { FriendLeague } from '../components/FriendLeague'
+import { addFriend, readFriends, removeFriend } from '../friends.ts'
 import './LeaguesPage.css'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error' | 'unauthorized'
@@ -17,10 +19,10 @@ function Avatar({ person, small = false }: { person: Person; small?: boolean }) 
   </span>
 }
 
-function PersonName({ person }: { person: Person }) {
+function PersonName({ person, friend = false }: { person: Person; friend?: boolean }) {
   return <div className="league-person">
     <strong>{person.display_name}</strong>
-    <span>@{person.handle}</span>
+    <span>@{person.handle}{friend && <em className="league-friend-chip">Friend</em>}</span>
   </div>
 }
 
@@ -31,9 +33,9 @@ function ownMessage(me: LeagueMe): string {
   return 'Keep typing to reach the top 20.'
 }
 
-function PodiumCard({ entry, isMe }: { entry: LeagueEntry; isMe: boolean }) {
+function PodiumCard({ entry, isMe, isFriend = false }: { entry: LeagueEntry; isMe: boolean; isFriend?: boolean }) {
   return <motion.article
-    className={`podium-card podium-rank-${entry.rank} ${isMe ? 'is-me' : ''}`}
+    className={`podium-card podium-rank-${entry.rank} ${isMe ? 'is-me' : ''} ${isFriend ? 'is-friend' : ''}`}
     initial={{ opacity: 0, y: 14 }}
     animate={{ opacity: 1, y: 0 }}
     transition={{ ...SPRING.soft, delay: Math.min(entry.rank * 0.05, 0.2) }}
@@ -43,24 +45,26 @@ function PodiumCard({ entry, isMe }: { entry: LeagueEntry; isMe: boolean }) {
     </span>
     <Avatar person={entry}/>
     <h2>{entry.display_name}</h2>
-    <span className="podium-handle">@{entry.handle}</span>
+    <span className="podium-handle">@{entry.handle}{isFriend && <em className="league-friend-chip">Friend</em>}</span>
     <div className="podium-score"><strong>{entry.lessons}</strong><span>{entry.lessons === 1 ? 'lesson' : 'lessons'} today</span></div>
     <div className="podium-meta"><span>{entry.best_wpm} WPM best</span><span>{entry.xp} XP</span></div>
   </motion.article>
 }
 
-function LeagueBoard({ league }: { league: DailyLeague }) {
+function LeagueBoard({ league, friends }: { league: DailyLeague; friends: string[] }) {
   const top = league.entries.slice(0, 3)
   const rest = league.entries.slice(3)
+  const friendSet = new Set(friends)
+  const isFriend = (entry: LeagueEntry) => friendSet.has(entry.handle.toLowerCase())
   return <>
     {top.length > 0 && <section className="league-podium" aria-label="Top three typists today">
-      {top.map(entry => <PodiumCard key={`${entry.rank}-${entry.handle}`} entry={entry} isMe={league.me.opted_in && league.me.handle === entry.handle}/>)}
+      {top.map(entry => <PodiumCard key={`${entry.rank}-${entry.handle}`} entry={entry} isMe={league.me.opted_in && league.me.handle === entry.handle} isFriend={isFriend(entry)}/>) }
     </section>}
     {rest.length > 0 && <section className="league-more" aria-labelledby="league-more-heading">
       <h2 id="league-more-heading">{rest.length === 1 ? 'Rank 4' : `Ranks 4–${league.entries.length}`}</h2>
       <ol className="league-rows">
         {rest.map(entry => <motion.li
-          className={`league-row ${league.me.opted_in && league.me.handle === entry.handle ? 'is-me' : ''}`}
+          className={`league-row ${league.me.opted_in && league.me.handle === entry.handle ? 'is-me' : ''} ${isFriend(entry) ? 'is-friend' : ''}`}
           key={`${entry.rank}-${entry.handle}`}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -68,7 +72,7 @@ function LeagueBoard({ league }: { league: DailyLeague }) {
         >
           <span className="league-row-rank">{entry.rank}</span>
           <Avatar person={entry} small/>
-          <PersonName person={entry}/>
+          <PersonName person={entry} friend={isFriend(entry)}/>
           <div className="league-metrics">
             <span className="metric-lessons"><strong>{entry.lessons}</strong><small>lessons</small></span>
             <span className="metric-wpm"><strong>{entry.best_wpm}</strong><small>WPM</small></span>
@@ -98,6 +102,7 @@ export function LeaguesPage({ accessToken, signedIn, signIn, startLesson, openPr
 }) {
   const [status, setStatus] = useState<Status>('idle')
   const [league, setLeague] = useState<DailyLeague | null>(null)
+  const [friends, setFriends] = useState<string[]>(() => readFriends())
   const [nowMs, setNowMs] = useState(() => Date.now())
   const requestRef = useRef(0)
   const resetKeyRef = useRef('')
@@ -186,6 +191,15 @@ export function LeaguesPage({ accessToken, signedIn, signIn, startLesson, openPr
 
   const me = league.me
   const refreshing = status === 'loading'
+  function addFriendHandle(handle: string): string | null {
+    const result = addFriend(handle)
+    if (result.error) return result.error
+    setFriends(result.friends)
+    return null
+  }
+  function removeFriendHandle(handle: string) {
+    setFriends(removeFriend(handle))
+  }
 
   return <main className="activity league-page" aria-busy={refreshing}>
     <motion.section className="activity-card league-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
@@ -208,7 +222,7 @@ export function LeaguesPage({ accessToken, signedIn, signIn, startLesson, openPr
             <p>Finish a lesson to take first place. Everyone starts each UTC day at zero.</p>
             <button className="primary-button" type="button" onClick={startLesson}>Start a lesson</button>
           </section>
-        : <LeagueBoard league={league}/>}
+        : <LeagueBoard league={league} friends={friends}/>}
 
       <section className={`league-me ${me.opted_in ? 'is-in' : 'is-out'}`} aria-labelledby="league-me-heading">
         <div className="league-me-head">
@@ -233,6 +247,8 @@ export function LeaguesPage({ accessToken, signedIn, signIn, startLesson, openPr
               : null}
         </div>
       </section>
+
+      <FriendLeague league={league} friends={friends} onAdd={addFriendHandle} onRemove={removeFriendHandle}/>
     </motion.section>
   </main>
 }

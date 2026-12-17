@@ -15,10 +15,13 @@
 .podium-rank-2 { order: 1; border-color: #d6ceff; background: linear-gradient(160deg, #f7f5ff, #ece8ff); }
 .podium-rank-3 { order: 3; border-color: #ffd0b5; background: linear-gradient(160deg, #fff5ee, #ffeadf); }
 .podium-card.is-me, .league-row.is-me { box-shadow: 0 0 0 3px rgba(108, 77, 255, .2); }
+.podium-card.is-friend, .league-row.is-friend { border-color: #b9ecd2; background: #f6fdf9; }
+.podium-card.is-friend.is-me, .league-row.is-friend.is-me { box-shadow: 0 0 0 3px rgba(108, 77, 255, .2), 0 0 0 5px rgba(22, 163, 106, .18); }
 .podium-rank { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 30px; padding: 0 8px; border: 2px solid #e3dffb; border-radius: 999px; background: #fff; color: #5e5a80; font-size: 13px; font-weight: 800; }
 .podium-rank-1 .podium-rank { border-color: #ffd36e; background: #fffdf5; color: #9a6400; }
 .podium-card h2 { margin-top: 4px; font: 600 17px Fredoka, sans-serif; color: #1f1a3d; overflow-wrap: anywhere; }
 .podium-handle { max-width: 100%; overflow-wrap: anywhere; font-size: 12px; font-weight: 800; color: #6c4dff; }
+.league-friend-chip { display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 999px; background: #dff6e9; color: #0b7a4f; font-size: 9px; font-style: normal; font-weight: 800; letter-spacing: .02em; vertical-align: 1px; }
 .podium-score { display: flex; align-items: baseline; gap: 5px; margin-top: 6px; }
 .podium-score strong { font: 600 28px Fredoka, sans-serif; line-height: 1; color: #1f1a3d; }
 .podium-score span { font-size: 12px; font-weight: 800; color: #5e5a80; }

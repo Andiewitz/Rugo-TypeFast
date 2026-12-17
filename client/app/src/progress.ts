@@ -1,5 +1,6 @@
 import { COURSE_VERSION } from './courseProgress.ts'
-export type Page = 'Learn' | 'Practice' | 'Leagues' | 'Quests' | 'Profile' | 'Settings'
+import { currentStreak } from './streak.ts'
+export type Page = 'Learn' | 'Practice' | 'Sprint' | 'Leagues' | 'Quests' | 'Profile' | 'Settings'
 export type Progress = { completed: number; stars: number[]; courseVersion: number; unearnedLevels: number[]; legacyCourse?: { completed: number; stars: number[] }; previousCourse?: { completed: number; stars: number[] }; xp: number; bestWpm: number; lessons: number; seconds: number; dates: string[]; today: string; todayLessons: number; todaySeconds: number; todayBest: number }
 export { chapters, lessons } from './curriculum.ts'
 export const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
@@ -15,4 +16,4 @@ export function clearLegacyBlob(storage: { removeItem: (key: string) => void } =
   try { storage.removeItem(key) } catch { /* nothing to clear in a browser that refuses storage */ }
 }
 
-export function streak(dates: string[]) { let count=0; const d=new Date(); if(!dates.includes(todayKey())) d.setDate(d.getDate()-1); while(true) { const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; if(!dates.includes(key)) break; count++; d.setDate(d.getDate()-1) } return count }
+export function streak(dates: string[]) { return currentStreak(dates) }

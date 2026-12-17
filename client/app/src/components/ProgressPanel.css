@@ -26,10 +26,23 @@
 .goal-complete .progress-track { box-shadow: 0 0 0 2px rgba(61, 220, 151, .35); }
 .goal-check { display: inline-block; margin-left: 4px; color: #0b7a4f; }
 
+.streak-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; margin-top: 12px; padding: 10px 12px; border: 2px solid #e3dffb; border-radius: 12px; background: #f8f6ff; }
+.streak-status p { margin: 0; color: #5e5a80; font-size: 12px; font-weight: 800; line-height: 1.4; }
+.streak-status.is-safe { border-color: #b9ecd2; background: #eefaf4; }
+.streak-status.is-safe p { color: #0b7a4f; }
+.streak-status.is-risk { border-color: #ffd36e; background: #fff8ec; }
+.streak-status.is-risk p { color: #7a4a12; }
+.streak-status-button { min-height: 34px; padding: 0 12px; border: 2px solid #dcd8f2; border-bottom-width: 3px; border-radius: 10px; background: #fff; color: #4a2fd1; font-size: 12px; font-weight: 800; }
+.streak-status-button:hover { background: #ede9ff; }
+.streak-status.is-risk .streak-status-button { border-color: #c4510a; background: #c4510a; color: #fff; }
+.streak-status.is-risk .streak-status-button:hover { background: #a8430a; }
+.goals-boundary { margin: -4px 0 12px; color: #7a6fa8; font-size: 11px; font-weight: 700; line-height: 1.4; }
+
 @media (prefers-reduced-motion: reduce) {
   .stat-icon { transition: none; }
   .stat:hover .stat-icon { transform: none; }
   .stat-flash { animation: none; }
   .day-circle .fire { animation: none; }
   .goal-complete .progress-fill::after { animation: none; display: none; }
+  .streak-status-button { transition: none; }
 }

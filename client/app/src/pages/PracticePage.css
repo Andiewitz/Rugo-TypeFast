@@ -1,3 +1,16 @@
+.practice-tools { display: grid; gap: 10px; margin-top: 18px; }
+.practice-sprint, .practice-custom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 2px solid #ffd36e; border-bottom-width: 4px; border-radius: 16px; background: #fff8ec; }
+.practice-custom { border-color: #d6ceff; background: #f8f6ff; }
+.practice-custom > div { display: grid; gap: 2px; }
+.practice-custom strong { font: 600 17px Fredoka, sans-serif; color: #1f1a3d; }
+.practice-custom span { font-size: 12px; font-weight: 700; color: #5e5a80; }
+.practice-custom button { min-height: 40px; padding: 0 16px; border: 2px solid #dcd8f2; border-bottom-width: 4px; border-radius: 11px; background: #fff; color: #4a2fd1; font-size: 13px; font-weight: 800; }
+.practice-custom button:hover { background: #ede9ff; }
+.practice-sprint > div { display: grid; gap: 2px; }
+.practice-sprint strong { font: 600 17px Fredoka, sans-serif; color: #1f1a3d; }
+.practice-sprint span { font-size: 12px; font-weight: 700; color: #7a4a12; }
+.practice-sprint button { min-height: 40px; padding: 0 16px; border: 2px solid #c4510a; border-bottom-width: 4px; border-radius: 11px; background: #c4510a; color: #fff; font-size: 13px; font-weight: 800; }
+.practice-sprint button:hover { background: #a8430a; }
 .practice-list { display: grid; gap: 10px; margin-top: 24px; }
 .practice-list button { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border: 2px solid #e3dffb; border-radius: 14px; background: white; color: #211b43; text-align: left; font: inherit; box-shadow: 0 0 0 rgba(31,26,61,0); transition: background-color .16s ease, border-color .16s ease, box-shadow .2s ease; }
 .practice-list button:hover { background: #f5f3ff; border-color: #c9c0f6; box-shadow: 0 8px 20px rgba(31,26,61,.07); }

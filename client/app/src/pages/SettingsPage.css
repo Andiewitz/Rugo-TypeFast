@@ -1,3 +1,12 @@
+.keyboard-settings { margin-top: 20px; padding: 16px; border: 2px solid #e3dffb; border-radius: 16px; background: #fbfaff; }
+.keyboard-settings h2 { margin: 0; font: 600 20px Fredoka, sans-serif; color: #1f1a3d; }
+.keyboard-settings p { margin: 5px 0 0; font-size: 13px; line-height: 1.45; color: #5e5a80; }
+.keyboard-layout-options { display: grid; gap: 8px; margin-top: 12px; }
+.keyboard-layout-option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 11px 13px; border: 2px solid #e3dffb; border-radius: 12px; background: #fff; text-align: left; }
+.keyboard-layout-option:hover { background: #f8f6ff; }
+.keyboard-layout-option.is-selected { border-color: #6c4dff; background: #f1eeff; box-shadow: 0 0 0 2px rgba(108, 77, 255, .12); }
+.keyboard-layout-option strong { font: 600 15px Fredoka, sans-serif; color: #1f1a3d; }
+.keyboard-layout-option span { font-size: 12px; font-weight: 700; color: #5e5a80; }
 .build-version { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-top:20px; padding:14px 16px; background:#f4f2ff; border-radius:14px; }
 .build-version dt { color:#5e5a80; font-weight:800; font-size:14px; }
 .build-version dd { margin:0; color:#1f1a3d; font:800 16px Nunito,sans-serif; font-variant-numeric:tabular-nums; }

@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { ProfileStats } from '../components/ProfileStats'
+import { Achievements } from '../components/Achievements'
+import { streakSummary } from '../streak.ts'
 import { EASE } from '../motion/tokens'
 import type { Progress } from '../progress'
 import { fetchOwnProfile, saveOwnProfile, type OwnProfile, type ProfileChanges } from '../profileApi'
 import { publicProfileURL } from '../publicProfile'
+import { writeCachedHandle } from '../share.ts'
 import './ProfilePage.css'
 
 const emptyForm: ProfileChanges = {
@@ -73,6 +76,7 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
       }
       setProfile(saved)
       setForm(formFrom(saved))
+      writeCachedHandle(saved.handle)
     })
     return () => { active = false }
   }, [signedIn, accessToken, syncVersion])
@@ -122,6 +126,7 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
     }
     setProfile(result.profile)
     setForm(formFrom(result.profile))
+    writeCachedHandle(result.profile.handle)
     setShareNotice(null)
     setNotice('Profile saved.')
   }
@@ -174,6 +179,14 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
       {loadError && <p className="profile-error" role="alert">{loadError}</p>}
 
       <ProfileStats stats={stats} week={profile?.stats.week}/>
+
+      <Achievements input={{
+        lessons: progress.lessons,
+        completed: progress.completed,
+        bestWpm: progress.bestWpm,
+        xp: progress.xp,
+        streak: streakSummary(progress.dates).current,
+      }}/>
 
       {profile && <section className="profile-share" aria-labelledby="profile-share-title">
         <h2 id="profile-share-title">Share profile</h2>
