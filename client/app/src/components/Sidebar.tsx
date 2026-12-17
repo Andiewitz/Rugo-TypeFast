@@ -6,7 +6,7 @@ import { SPRING } from '../motion/tokens'
 import type { Page } from '../progress'
 import { layoutFor, type KeyboardLayoutId } from '../keyboardLayouts.ts'
 
-const items = [{label:'Learn', icon:'home'}, {label:'Practice', icon:'keyboard'}, {label:'Sprint', icon:'bolt'}, {label:'Leagues', icon:'trophy'}, {label:'Quests', icon:'target'}, {label:'Profile', icon:'user'}, {label:'Settings', icon:'settings'}] as const
+const items = [{label:'Learn', icon:'home'}, {label:'Practice', icon:'keyboard'}, {label:'Sprint', icon:'bolt'}, {label:'Leagues', icon:'trophy'}, {label:'Quests', icon:'target'}, {label:'Profile', icon:'user'}, {label:'Support', icon:'help'}, {label:'Settings', icon:'settings'}] as const
 
 export function Sidebar({page, navigate, keyboardLayout = 'qwerty'}: {page: Page; navigate: (page: Page) => void; keyboardLayout?: KeyboardLayoutId}) {
   return <aside className="sidebar">

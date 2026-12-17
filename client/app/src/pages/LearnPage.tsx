@@ -12,6 +12,7 @@ import { PracticePage } from './PracticePage'
 import { SprintPage } from './SprintPage'
 import { QuestsPage } from './QuestsPage'
 import { ProfilePage } from './ProfilePage'
+import { SupportPage } from './SupportPage'
 import { SettingsPage } from './SettingsPage'
 import { initialProgress, lessons, todayKey, type Page, type Progress } from '../progress'
 import { useSound } from '../sound/SoundProvider'
@@ -29,7 +30,7 @@ import { writeCachedHandle } from '../share.ts'
 import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
-const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
+const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Support', 'Settings']
 
 type Launch = { eyebrow: string; title: string; detail: string; origin: LaunchPoint }
 
@@ -247,6 +248,8 @@ export function LearnPage() {
               ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
               ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
+            : page === 'Support'
+              ? <SupportPage progress={progress} signedIn={authStatus === 'signed-in'} keyboardLayout={keyboardLayout}/>
               : <SettingsPage onLayoutChange={setKeyboardLayout}/>}
       </motion.div>
     </AnimatePresence>
