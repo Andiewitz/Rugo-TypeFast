@@ -19,32 +19,39 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
 
   useEffect(() => {
     if (startedAt === null || result) return
-    const timer = window.setInterval(() => setNow(performance.now()), 100)
+    const timer = window.setInterval(() => {
+      const current = performance.now()
+      setNow(current)
+      if (!sprintFinished(startedAt, current)) return
+      const final = sprintStats(text, input, SPRINT_SECONDS * 1000)
+      setResult(final)
+      if (final.wpm > best) {
+        writeSprintBest(final.wpm, userId)
+        setBest(final.wpm)
+      }
+    }, 100)
     return () => window.clearInterval(timer)
-  }, [startedAt, result])
-
-  useEffect(() => {
-    if (startedAt === null || result) return
-    const elapsed = performance.now() - startedAt
-    const finished = sprintFinished(startedAt, performance.now()) || input.length >= text.length
-    if (!finished) return
-    const final = sprintStats(text, input, Math.min(elapsed, SPRINT_SECONDS * 1000))
-    setResult(final)
-    setNow(performance.now())
-    if (final.wpm > best) {
-      writeSprintBest(final.wpm, userId)
-      setBest(final.wpm)
-    }
-  }, [input, text, startedAt, result, best, userId])
+  }, [startedAt, result, text, input, best, userId])
 
   function change(value: string) {
     if (result) return
-    if (startedAt === null && value.length > 0) {
-      const start = performance.now()
+    let start = startedAt
+    if (start === null && value.length > 0) {
+      start = performance.now()
       setStartedAt(start)
       setNow(start)
     }
-    setInput(value.slice(0, text.length))
+    const next = value.slice(0, text.length)
+    setInput(next)
+    if (next.length >= text.length) {
+      const elapsed = start === null ? 0 : Math.min(performance.now() - start, SPRINT_SECONDS * 1000)
+      const final = sprintStats(text, next, elapsed)
+      setResult(final)
+      if (final.wpm > best) {
+        writeSprintBest(final.wpm, userId)
+        setBest(final.wpm)
+      }
+    }
   }
 
   function restart() {
@@ -104,7 +111,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
           return <span key={index} className={className}>{char}</span>
         })}</div>
         <label className="sprint-label" htmlFor="sprint-input">Type the passage above</label>
-        <textarea ref={inputRef} id="sprint-input" className="sprint-input" value={input} onChange={event => change(event.target.value)} rows={3} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…" disabled={Boolean(result)}/>
+        <textarea ref={inputRef} id="sprint-input" className="sprint-input" value={input} onChange={event => change(event.target.value)} onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()} rows={3} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…" disabled={Boolean(result)}/>
         <TypingKeyboard nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])} layout={keyboardLayout}/>
         <div className="sprint-actions">
           <button type="button" className="sprint-secondary" onClick={restart}>New passage</button>

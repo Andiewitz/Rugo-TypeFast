@@ -109,7 +109,7 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
           return <span key={index} className={className}>{char === '\n' ? '↵\n' : char === '\t' ? '⇥' : char}</span>
         })}</div>
         <label className="custom-practice-label" htmlFor="custom-practice-input">Type the text above</label>
-        <textarea ref={inputRef} id="custom-practice-input" className="custom-practice-input" value={input} onChange={event => change(event.target.value)} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…"/>
+        <textarea ref={inputRef} id="custom-practice-input" className="custom-practice-input" value={input} onChange={event => change(event.target.value)} onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…"/>
         <TypingKeyboard nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])} layout={keyboardLayout}/>
         <div className="custom-practice-actions">
           <button type="button" className="custom-practice-secondary" onClick={() => { setMode('setup'); setInput(''); setStartedAt(null); setResult(null) }}>Edit text</button>

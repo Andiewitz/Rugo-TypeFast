@@ -43,6 +43,7 @@ export function Onboarding({ progress, signedIn, signIn, startLesson }: {
   const [goal, setGoal] = useState<OnboardingGoal>('steady')
   const [experience, setExperience] = useState<OnboardingExperience>('new')
   const [sample, setSample] = useState('')
+  const [placementStarted, setPlacementStarted] = useState(false)
   const [elapsedMs, setElapsedMs] = useState(0)
   const [placement, setPlacement] = useState<PlacementResult | null>(null)
   const [done, setDone] = useState(false)
@@ -59,7 +60,10 @@ export function Onboarding({ progress, signedIn, signIn, startLesson }: {
   if (!visible) return null
 
   function changeSample(value: string) {
-    if (startedAt.current === null && value.length > 0) startedAt.current = performance.now()
+    if (startedAt.current === null && value.length > 0) {
+      startedAt.current = performance.now()
+      setPlacementStarted(true)
+    }
     setSample(value.slice(0, PLACEMENT_TEXT.length))
   }
 
@@ -144,11 +148,11 @@ export function Onboarding({ progress, signedIn, signIn, startLesson }: {
       <div className="onboarding-sample" aria-label="Placement sentence">{PLACEMENT_TEXT}</div>
       <label className="onboarding-label" htmlFor="onboarding-placement-input">Type the sentence</label>
       <textarea id="onboarding-placement-input" className="onboarding-input" value={sample} onChange={event => changeSample(event.target.value)} rows={3} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing here…"/>
-      <div className="onboarding-placement-meta"><span>{sample.length} / {PLACEMENT_TEXT.length} characters</span><span>{startedAt.current === null ? 'Timer starts on your first key' : `${(elapsedMs / 1000).toFixed(1)}s`}</span></div>
+      <div className="onboarding-placement-meta"><span>{sample.length} / {PLACEMENT_TEXT.length} characters</span><span>{!placementStarted ? 'Timer starts on your first key' : `${(elapsedMs / 1000).toFixed(1)}s`}</span></div>
       <div className="onboarding-actions">
         <button type="button" className="onboarding-primary" onClick={checkPlacement} disabled={sample.length === 0}>See my starting point</button>
         <button type="button" className="onboarding-secondary" onClick={skipPlacement}>Skip check</button>
-        <button type="button" className="onboarding-secondary" onClick={() => setStep('experience')}>Back</button>
+        <button type="button" className="onboarding-secondary" onClick={() => { setStep('experience'); setPlacementStarted(false); setSample(''); setElapsedMs(0); startedAt.current = null }}>Back</button>
       </div>
     </div>}
 
@@ -161,7 +165,7 @@ export function Onboarding({ progress, signedIn, signIn, startLesson }: {
         <div><strong>{placement.wpm} WPM</strong><span>{placement.accuracy}% accuracy</span></div>
         <div><strong>{goalMinutes(goal)} min</strong><span>Daily goal</span></div>
       </div>
-      {!signedIn && <p className="onboarding-note">You can try the first lesson now. Log in or sign up when you want to keep progress across devices.</p>}
+      {!signedIn && <p className="onboarding-note">Log in or sign up to start the recommended lesson and keep progress across devices.</p>}
       <div className="onboarding-actions">
         <button type="button" className="onboarding-primary" onClick={() => finish(placement.recommendedIndex)}>Start recommended lesson</button>
         <button type="button" className="onboarding-secondary" onClick={() => finish(0)}>Start from the beginning</button>
