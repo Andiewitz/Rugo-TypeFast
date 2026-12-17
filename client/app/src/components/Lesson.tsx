@@ -14,9 +14,10 @@ import { lessons as bundledLessons } from '../curriculum'
 import { aggregateRounds } from './lesson/aggregateRounds'
 import { DUR, EASE } from '../motion/tokens'
 import type { DailyLoopSummary } from '../dailyLoop.ts'
+import type { KeyboardLayoutId } from '../keyboardLayouts.ts'
 import './lesson/Lesson.css'
 
-type LessonProps = { index: number; bestWpm: number; isFirstClear: boolean; showIntro?: boolean; serverLesson?: ServerLesson | null; onNext?: () => void; onClose: () => void; onFinish: (index: number, seconds: number, wpm: number, accuracy: number) => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void }
+type LessonProps = { index: number; bestWpm: number; isFirstClear: boolean; showIntro?: boolean; serverLesson?: ServerLesson | null; onNext?: () => void; onClose: () => void; onFinish: (index: number, seconds: number, wpm: number, accuracy: number) => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }
 
 type LessonMeta = { minWpm: number; maxMistakes: number; caseSensitive: boolean; name: string; chapterIndex: number; levelIndex: number }
 
@@ -41,7 +42,7 @@ function LessonText({ text, input }: { text: string; input: string }) {
   })}</div>
 }
 
-function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void }) {
+function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {
   const state = useTypingLesson(text, meta.minWpm, meta.maxMistakes, meta.caseSensitive, round === ROUNDS_PER_LEVEL - 1, onRoundComplete)
   const hasError = [...state.input].some((char, i) => char !== text[i])
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -87,11 +88,11 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, on
       <AnimatePresence>{state.paused && <motion.div className="lesson-paused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick }}><motion.div className="lesson-paused-card" initial={{ scale: .94, y: 8 }} animate={{ scale: 1, y: 0 }} exit={{ scale: .96 }} transition={{ duration: DUR.base, ease: EASE }}><strong>Lesson paused</strong><button type="button" onClick={pause}>Resume lesson</button></motion.div></motion.div>}</AnimatePresence>
     </motion.section>
     {text[state.input.length] === '\t' && !hasError && !state.paused && <button type="button" className="lesson-insert-tab" onMouseDown={e => e.preventDefault()} onClick={() => { state.change(state.input + '\t'); requestAnimationFrame(() => inputRef.current?.focus()) }}>Insert Tab</button>}
-    <motion.div {...step(.16)}><TypingKeyboard hasError={hasError} nextKey={state.done ? undefined : text[state.input.length]}/></motion.div>
+    <motion.div {...step(.16)}><TypingKeyboard hasError={hasError} nextKey={state.done ? undefined : text[state.input.length]} layout={keyboardLayout}/></motion.div>
   </div><motion.footer className="lesson-actions" {...step(.2)}><button type="button" className="lesson-pause-button" onClick={pause} disabled={state.done}>{state.paused ? 'Resume' : 'Pause'}</button></motion.footer></motion.main>
 }
 
-function LessonRun({ index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues }: LessonProps) {
+function LessonRun({ index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: LessonProps) {
   const lesson = lessons[index]
   const meta = lessonMeta(index, serverLesson)
   const [bestBefore, setBestBefore] = useState(bestWpm)
@@ -124,7 +125,7 @@ function LessonRun({ index, bestWpm, isFirstClear, serverLesson, onClose, onFini
   }
   if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
   return <AnimatePresence mode="wait" initial={false}>
-    <RoundAttempt key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={retryRound} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
+    <RoundAttempt key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={retryRound} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues} keyboardLayout={keyboardLayout}/>
   </AnimatePresence>
 }
 

@@ -24,6 +24,7 @@ import { levelIndex, levelKey } from '../progressMerge'
 import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
 import { fetchDailyLeague } from '../leagueApi'
 import { dailyLoopSummary, type LeagueSnapshot } from '../dailyLoop.ts'
+import { readKeyboardLayout, type KeyboardLayoutId } from '../keyboardLayouts.ts'
 import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
@@ -57,6 +58,7 @@ export function LearnPage() {
   const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
   const [resultProgress, setResultProgress] = useState<Progress | null>(null)
   const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
+  const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
   const editionRef = useRef('typing-v4')
   const lessonRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
@@ -137,6 +139,7 @@ export function LearnPage() {
     setLesson(null)
     setResultProgress(null)
     setResultLeague(null)
+    setKeyboardLayout(readKeyboardLayout())
     setPage(next)
     window.scrollTo(0, 0)
   }
@@ -202,7 +205,7 @@ export function LearnPage() {
         {loadingLesson !== null
           ? <LessonLoading key={`loading-${loadingLesson}`} index={loadingLesson} onReady={openLesson}/>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setResultProgress(null); setResultLeague(null); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')}/>
+              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { setLesson(null); setResultProgress(null); setResultLeague(null); setKeyboardLayout(readKeyboardLayout()); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
             </motion.div>}
       </AnimatePresence>
     </>
@@ -227,7 +230,7 @@ export function LearnPage() {
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson} openSprint={() => navigate('Sprint')}/>
             : page === 'Sprint'
-              ? <SprintPage userId={userId} onBack={() => navigate('Practice')}/>
+              ? <SprintPage userId={userId} keyboardLayout={keyboardLayout} onBack={() => navigate('Practice')}/>
             : page === 'Leagues'
               ? <LeaguesPage key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile')}/>
             : page === 'Quests'

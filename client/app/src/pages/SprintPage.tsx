@@ -4,9 +4,10 @@ import { Icon } from '../components/Icon'
 import { TypingKeyboard } from '../components/lesson/TypingKeyboard'
 import { EASE, SPRING } from '../motion/tokens'
 import { SPRINT_SECONDS, readSprintBest, sprintFinished, sprintRemainingMs, sprintStats, sprintText, writeSprintBest, type SprintResult } from '../sprint.ts'
+import type { KeyboardLayoutId } from '../keyboardLayouts.ts'
 import './SprintPage.css'
 
-export function SprintPage({ userId, onBack }: { userId: string; onBack: () => void }) {
+export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string; onBack: () => void; keyboardLayout?: KeyboardLayoutId }) {
   const [textIndex, setTextIndex] = useState(0)
   const [text, setText] = useState(() => sprintText(0))
   const [input, setInput] = useState('')
@@ -104,7 +105,7 @@ export function SprintPage({ userId, onBack }: { userId: string; onBack: () => v
         })}</div>
         <label className="sprint-label" htmlFor="sprint-input">Type the passage above</label>
         <textarea ref={inputRef} id="sprint-input" className="sprint-input" value={input} onChange={event => change(event.target.value)} rows={3} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…" disabled={Boolean(result)}/>
-        <TypingKeyboard nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])}/>
+        <TypingKeyboard nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])} layout={keyboardLayout}/>
         <div className="sprint-actions">
           <button type="button" className="sprint-secondary" onClick={restart}>New passage</button>
           <button type="button" className="sprint-secondary" onClick={onBack}>Back to practice</button>
