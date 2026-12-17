@@ -337,6 +337,70 @@ func TestDailyRollupAndActivityDays(t *testing.T) {
 	}
 }
 
+func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
+	store, _, pool := setup(t)
+	ctx := context.Background()
+	day := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	previous := day.AddDate(0, 0, -1)
+
+	first := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	second := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	third := uuid.MustParse("00000000-0000-0000-0000-000000000003")
+	fourth := uuid.MustParse("00000000-0000-0000-0000-000000000004")
+
+	seed := []struct {
+		user    uuid.UUID
+		day     time.Time
+		lessons int
+		xp      int
+		wpm     int
+	}{
+		{first, day, 2, 40, 50},
+		{second, day, 3, 20, 40},
+		{third, day, 2, 20, 60},
+		{fourth, day, 2, 40, 50},
+		{first, previous, 99, 999, 99},
+	}
+	for _, row := range seed {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
+			VALUES ($1, $2::date, $3, 0, $4, $5)
+		`, row.user, row.day.Format(time.DateOnly), row.lessons, row.xp, row.wpm); err != nil {
+			t.Fatalf("seed %v: %v", row.user, err)
+		}
+	}
+
+	entries, err := store.DailyLeaderboard(ctx, day, 10)
+	if err != nil {
+		t.Fatalf("DailyLeaderboard: %v", err)
+	}
+	if len(entries) != 4 {
+		t.Fatalf("entries = %+v, want 4 for the requested day only", entries)
+	}
+	want := []uuid.UUID{second, third, first, fourth}
+	for i, row := range entries {
+		if row.UserID != want[i] {
+			t.Fatalf("entries[%d] = %+v, want user %v", i, row, want[i])
+		}
+	}
+	if entries[0].Lessons != 3 || entries[1].BestWPM != 60 || entries[2].XP != 40 || entries[3].BestWPM != 50 {
+		t.Fatalf("entries scores = %+v", entries)
+	}
+
+	limited, err := store.DailyLeaderboard(ctx, day, 2)
+	if err != nil {
+		t.Fatalf("limited DailyLeaderboard: %v", err)
+	}
+	if len(limited) != 2 || limited[0].UserID != second || limited[1].UserID != third {
+		t.Fatalf("limited entries = %+v, want second and third", limited)
+	}
+
+	empty, err := store.DailyLeaderboard(ctx, day, 0)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("zero-limit entries = %+v, err = %v", empty, err)
+	}
+}
+
 func TestCourseReads(t *testing.T) {
 	store, _, _ := setup(t)
 	ctx := context.Background()

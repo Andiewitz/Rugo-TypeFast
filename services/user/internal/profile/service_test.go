@@ -24,6 +24,7 @@ type fakeStore struct {
 	handle    string
 	changes   profile.Changes
 	updatedAt time.Time
+	directory []profile.Profile
 }
 
 func (f *fakeStore) Profile(_ context.Context, userID uuid.UUID) (profile.Profile, error) {
@@ -58,6 +59,20 @@ func (f *fakeStore) ProfileByHandle(_ context.Context, handle string) (profile.P
 		return profile.Profile{}, apperr.NotFound("profile_not_found")
 	}
 	return f.saved, nil
+}
+
+func (f *fakeStore) LeaderboardProfiles(_ context.Context, userIDs []uuid.UUID) ([]profile.Profile, error) {
+	wanted := make(map[uuid.UUID]struct{}, len(userIDs))
+	for _, id := range userIDs {
+		wanted[id] = struct{}{}
+	}
+	out := make([]profile.Profile, 0, len(f.directory))
+	for _, candidate := range f.directory {
+		if _, ok := wanted[candidate.UserID]; ok {
+			out = append(out, candidate)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
@@ -152,6 +167,43 @@ func TestPublicProfileReturnsPublicStats(t *testing.T) {
 	}
 	if saved.DisplayName != "Andrei" || stats.LevelsCleared != 1 || stats.Week.XP != 20 {
 		t.Fatalf("saved = %+v, stats = %+v", saved, stats)
+	}
+}
+
+func TestOwnCreatesMissingProfile(t *testing.T) {
+	store := &fakeStore{}
+	userID := uuid.New()
+	saved, err := profile.NewService(store, store).Own(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("Own: %v", err)
+	}
+	if store.ensured != userID || saved.UserID != userID || saved.Handle != store.handle {
+		t.Fatalf("saved = %+v, ensured = %v", saved, store.ensured)
+	}
+}
+
+func TestLeaderboardProfilesRequiresPublicAndOptIn(t *testing.T) {
+	visible := profile.Profile{UserID: uuid.New(), Handle: "visible_1", Visibility: profile.VisibilityPublic, ShowOnLeaderboard: true}
+	private := profile.Profile{UserID: uuid.New(), Handle: "private_1", Visibility: profile.VisibilityPrivate, ShowOnLeaderboard: true}
+	optedOut := profile.Profile{UserID: uuid.New(), Handle: "optout_1", Visibility: profile.VisibilityPublic}
+	skipped := profile.Profile{UserID: uuid.New(), Handle: "not_requested", Visibility: profile.VisibilityPublic, ShowOnLeaderboard: true}
+	store := &fakeStore{
+		has:       true,
+		saved:     visible,
+		directory: []profile.Profile{visible, private, optedOut, skipped},
+	}
+
+	saved, err := profile.NewService(store, store).LeaderboardProfiles(context.Background(), []uuid.UUID{visible.UserID, private.UserID, optedOut.UserID})
+	if err != nil {
+		t.Fatalf("LeaderboardProfiles: %v", err)
+	}
+	if len(saved) != 1 || saved[0].Handle != "visible_1" {
+		t.Fatalf("saved = %+v, want only visible_1", saved)
+	}
+
+	empty, err := profile.NewService(store, store).LeaderboardProfiles(context.Background(), nil)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("empty ids = %#v, err = %v, want empty slice", empty, err)
 	}
 }
 

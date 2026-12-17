@@ -22,6 +22,10 @@ type fakeStore struct {
 	importTotals progress.DeviceTotals
 	activityDays []time.Time
 	edition      string
+	boardDay     time.Time
+	boardLimit   int
+	board        []progress.DailyBoardEntry
+	dailySince   time.Time
 }
 
 func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
@@ -37,8 +41,14 @@ func (f *fakeStore) ProgressTotals(context.Context, uuid.UUID) (progress.Totals,
 	return f.totals, nil
 }
 
-func (f *fakeStore) ProgressDailySince(context.Context, uuid.UUID, time.Time) (progress.DailyTotals, error) {
+func (f *fakeStore) ProgressDailySince(_ context.Context, _ uuid.UUID, since time.Time) (progress.DailyTotals, error) {
+	f.dailySince = since
 	return progress.DailyTotals{}, nil
+}
+
+func (f *fakeStore) DailyLeaderboard(_ context.Context, day time.Time, limit int) ([]progress.DailyBoardEntry, error) {
+	f.boardDay, f.boardLimit = day, limit
+	return f.board, nil
 }
 
 func (f *fakeStore) ActivityDays(context.Context, uuid.UUID) ([]time.Time, error) {
@@ -199,6 +209,51 @@ func TestRecordStoresCompletion(t *testing.T) {
 	}
 	if result.Level.BestWPM != 44 || result.Level.Stars != 3 || !result.FirstClear || result.XPAwarded != progress.XPPerLevel {
 		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestDailyLeaderboardNormalizesDayAndDelegates(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{board: []progress.DailyBoardEntry{{UserID: uuid.New(), Lessons: 2, XP: 20, BestWPM: 40}}}
+	service := progress.NewService(store)
+	zone := time.FixedZone("UTC+3", 3*60*60)
+	day := time.Date(2026, 12, 18, 1, 30, 0, 0, zone)
+
+	entries, err := service.DailyLeaderboard(context.Background(), day, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDay := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	if !store.boardDay.Equal(wantDay) || store.boardLimit != 50 {
+		t.Fatalf("store day=%v limit=%d, want %v/50", store.boardDay, store.boardLimit, wantDay)
+	}
+	if len(entries) != 1 || entries[0].Lessons != 2 {
+		t.Fatalf("entries = %+v", entries)
+	}
+
+	empty, err := service.DailyLeaderboard(context.Background(), day, 0)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("zero-limit entries = %#v, err = %v, want empty slice", empty, err)
+	}
+
+	if _, err := service.DailyTotalsForUser(context.Background(), uuid.New(), day); err != nil {
+		t.Fatal(err)
+	}
+	if !store.dailySince.Equal(wantDay) {
+		t.Fatalf("daily since = %v, want %v", store.dailySince, wantDay)
+	}
+}
+
+func TestDailyLeaderboardUnavailableWithoutStore(t *testing.T) {
+	t.Parallel()
+
+	service := progress.NewService(nil)
+	if _, err := service.DailyLeaderboard(context.Background(), time.Now(), 20); !apperr.IsKind(err, apperr.KindUnavailable) {
+		t.Fatalf("DailyLeaderboard error = %v, want unavailable", err)
+	}
+	if _, err := service.DailyTotalsForUser(context.Background(), uuid.New(), time.Now()); !apperr.IsKind(err, apperr.KindUnavailable) {
+		t.Fatalf("DailyTotalsForUser error = %v, want unavailable", err)
 	}
 }
 

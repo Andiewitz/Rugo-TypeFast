@@ -76,6 +76,7 @@ type Store interface {
 	EnsureProfile(ctx context.Context, userID uuid.UUID, handle string) (Profile, error)
 	UpdateProfile(ctx context.Context, userID uuid.UUID, changes Changes, at time.Time) (Profile, error)
 	ProfileByHandle(ctx context.Context, handle string) (Profile, error)
+	LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]Profile, error)
 }
 
 // ProgressReader is the learning half of a profile's stats. It is a
@@ -117,6 +118,33 @@ func (s *Service) Self(ctx context.Context, userID uuid.UUID) (Profile, Stats, e
 		return Profile{}, Stats{}, err
 	}
 	return saved, stats, nil
+}
+
+// Own returns the signed-in account's profile, creating the placeholder on
+// first use. Pages other than Profile call it so their own identity block is
+// present even for an account that never opened settings.
+func (s *Service) Own(ctx context.Context, userID uuid.UUID) (Profile, error) {
+	return s.ensure(ctx, userID)
+}
+
+// LeaderboardProfiles returns only profiles a learner may show on the daily
+// board: public visibility and the leaderboard opt-in. Stores filter in SQL;
+// the service filters again so an alternate store cannot leak a private one.
+func (s *Service) LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]Profile, error) {
+	if len(userIDs) == 0 {
+		return []Profile{}, nil
+	}
+	saved, err := s.profiles.LeaderboardProfiles(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]Profile, 0, len(saved))
+	for _, candidate := range saved {
+		if candidate.Visibility == VisibilityPublic && candidate.ShowOnLeaderboard {
+			visible = append(visible, candidate)
+		}
+	}
+	return visible, nil
 }
 
 // Public returns a profile by handle only when it is public. A private profile

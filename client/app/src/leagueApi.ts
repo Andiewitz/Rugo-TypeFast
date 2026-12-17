@@ -1,0 +1,18 @@
+import { apiBaseURL } from './auth/config'
+import { parseDailyLeague, type DailyLeagueResult } from './league.ts'
+
+/** Read the signed-in account's current UTC-day league. */
+export async function fetchDailyLeague(accessToken: string, signal?: AbortSignal): Promise<DailyLeagueResult> {
+  try {
+    const response = await fetch(`${apiBaseURL}/v1/leagues/daily`, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+      signal,
+    })
+    if (response.status === 401 || response.status === 403) return { error: 'unauthorized' }
+    if (!response.ok) return { error: 'unavailable' }
+    const league = parseDailyLeague(await response.json())
+    return league ? { league } : { error: 'unavailable' }
+  } catch {
+    return { error: 'unavailable' }
+  }
+}

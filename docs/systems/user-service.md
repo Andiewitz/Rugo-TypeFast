@@ -10,7 +10,7 @@ The Go service behind accounts. It stores who a user is, proves who they are whe
 
 ## What it owns
 
-Accounts, passwords, sessions, roles and permissions, account audit history, public profile handles, each account's learning progress, verification and reset emails, and the trusted permission check other services call.
+Accounts, passwords, sessions, roles and permissions, account audit history, public profile handles, each account's learning progress, the daily leaderboard built from that progress and public profile identity, verification and reset emails, and the trusted permission check other services call.
 
 The client app holds no identity of its own. It sends a bearer token and the API decides.
 
@@ -49,6 +49,7 @@ cmd/api
    	   ├── internal/progress       per-level learning progress
 	   ├── internal/profile        public handle, display settings, profile stats
 	   ├── internal/authorization  admin users and roles, permission checks
+	   ├── internal/league         daily leaderboard composition and privacy filter
    ├── internal/outbox         sends queued email
    ├── internal/retention      deletes rows nobody needs
    └── internal/storage        PostgreSQL and migrations
@@ -161,6 +162,7 @@ Rate limits are token buckets per client address: the refill rate and the burst.
 | `GET` | `/v1/profile` | `profile.read` | none |
 | `PATCH` | `/v1/profile` | `profile.write` | none |
 | `GET` | `/v1/profiles/{handle}` | none | 1 per 200ms, burst 20 |
+| `GET` | `/v1/leagues/daily` | `progress.read` | 1 per 200ms, burst 20 |
 | `GET` | `/v1/admin/users` | `users.read` | none |
 | `PATCH` | `/v1/admin/users/{id}/status` | `users.manage` | none |
 | `POST` | `/v1/admin/users/{id}/roles` | `roles.manage` | none |
@@ -252,9 +254,19 @@ The first read is the create: `EnsureProfile` inserts the row with `display_name
 
 - **Private means indistinguishable from missing.** `GET /v1/profiles/{handle}` answers `404` for a private profile, so a stranger cannot enumerate who opted out. The owner still sees it through `GET /v1/profile`.
 - **Stats are bounded.** The response carries all-time levels, XP, lessons, and best WPM from the progress summary, plus the current ISO week (Monday 00:00 UTC) from `progress_daily`. Lessons include replays, XP counts first clears, and practice seconds are omitted.
-- **The settings stay private.** `visibility` and `show_on_leaderboard` appear only on the owner's response; `show_on_leaderboard` is stored now for the leaderboard stage. A handle can be renamed, but the old one is immediately free.
+- **The settings stay private.** `visibility` and `show_on_leaderboard` appear only on the owner's response; both gate the daily leaderboard. A handle can be renamed, but the old one is immediately free.
 
 The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the progress tables: a profile is identity, not learning data, and is meaningless without the account. Migration `0008_profiles.sql` creates the table and adds `profile.read` / `profile.write` to the `user` and `admin` roles.
+
+## Daily league
+
+`GET /v1/leagues/daily` returns the current UTC day's leaderboard for a signed-in learner. The board resets at midnight UTC with no scheduled job: every request asks for the current UTC date and returns `resets_at` as the next UTC midnight.
+
+- **Ranking.** `progress_daily` rows for the current UTC day are ordered by `lessons` desc, `best_wpm` desc, `xp` desc, then `user_id` asc. Lessons include replays; best WPM and XP break ties. Ranks are assigned after privacy filtering, so the visible top 20 has ranks 1..N with no gaps.
+- **Privacy.** The service reads at most 500 daily rows (`league.ScanLimit`), then calls `profile.LeaderboardProfiles` for those ids. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; the SQL filter lives in PostgreSQL and the profile service filters again. Email, seconds, privacy flags, and private profiles never appear in the response.
+- **Own status.** The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or outside the scanned rows, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets the existing default public/opted-in placeholder profile; Profile explains how to opt out.
+- **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and is rate limited like public profiles.
+- **Storage and docs.** CockroachDB migration `0003_leaderboard.sql` adds `progress_daily_day_board_idx` on `(day, lessons DESC, best_wpm DESC, xp DESC, user_id)`; the index is an additive read optimization and is harmless if a rollback leaves it in place.
 
 ## Learning progress
 
@@ -263,6 +275,7 @@ The server is authoritative for progress. The browser keeps a per-account cache 
 | Method | Path | Body |
 | --- | --- | --- |
 | `GET` | `/v1/progress` | — returns `summary`, `levels`, `edition_id`, `activity_days`, and today's totals (`today`) |
+| `GET` | `/v1/leagues/daily` | — current UTC-day board: `{day, resets_at, entries, me}`; up to 20 public opted-in entries, plus the signed-in account's own totals and rank |
 | `POST` | `/v1/progress/completions` | `{level_key, stars, wpm, seconds, completion_id, edition_id?}`; `200` with `{level, first_clear, xp_awarded}` (a replayed `completion_id` returns the stored level with `first_clear=false`, `xp_awarded=0`) |
 | `PUT` | `/v1/progress` | `{levels: [{key, stars, best_wpm}], totals: {lessons, seconds, best_wpm}}`, up to 200 levels; backfills a device's local clears and totals; `204`, no body |
 | `GET` | `/v1/courses/current` | public; the published edition with chapters, levels, and pass rules. `404 course_unavailable` when progress runs on PostgreSQL (no course tables) |
@@ -282,13 +295,13 @@ The server is authoritative for progress. The browser keeps a per-account cache 
 Progress lives in CockroachDB. Identity (users, sessions, roles, outbox, audit, and profiles) stays in PostgreSQL. The split has landed (Stages 2-5 of `docs/plans/2026-12-15-cockroachdb-course-progress.md`); there is no fallback store to select.
 
 - No foreign keys, joins, or cascade to `users`, `sessions`, or roles. `user_id` is an opaque uuid the owning service reads from the access token, so the rows stay valid in their own database.
-- All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `ProgressDailySince`, `ActivityDays`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly. Profile stats read the learning store through the separate `profile.ProgressReader` seam; profiles themselves stay on PostgreSQL.
+- All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `ProgressDailySince`, `DailyLeaderboard`, `ActivityDays`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly. Profile stats read the learning store through the separate `profile.ProgressReader` seam; profiles themselves stay on PostgreSQL, and the daily league reads profile identity through `profile.Service.LeaderboardProfiles`.
 - `internal/storage/cockroach` implements the interface on CockroachDB. It deduplicates with an `attempts` primary key and a serializable retry loop instead of the old advisory lock, validates levels against the published course tables, and stores imported activity dates for the streak without fabricating a daily rollup. Course reads come from `internal/course`, served only by the CockroachDB store.
 - Production startup refuses an empty `LEARNING_DATABASE_URL`. A development boot without it serves identity routes and answers `503` on progress routes. The PostgreSQL progress tables (`progress_levels`, `progress_totals`, `progress_daily`) stay as read-only history for rollback and for the importer; the PostgreSQL request-path progress methods are removed.
 - Reads are split by kind (Stage 5): course and lesson endpoints and public profile stats are bounded follower reads (five seconds as of five seconds ago, one read-only transaction per read, strong retry on timestamp error), with one-day public cache headers and an edition ETag on course responses. Own snapshot, own profile, and the completion write path stay strong. Learning reads are counted by kind in `rugo_user_learning_reads_total`.
 - Backups: the nightly `pg_dump` job dumps PostgreSQL only. It does not cover CockroachDB. Learning data needs its own CockroachDB backup (`BACKUP INTO` an external store, verified with `SHOW BACKUP`) before the split is called production-safe; see the CI/CD guide.
 
-Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup. Migration `0008_profiles.sql` adds the public profile table and its permissions. These PostgreSQL migrations stay for history and rollback; the CockroachDB schema lives under `storage/cockroach/migrations/`.
+Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup. Migration `0008_profiles.sql` adds the public profile table and its permissions. These PostgreSQL migrations stay for history and rollback; the CockroachDB schema lives under `storage/cockroach/migrations/`, where `0003_leaderboard.sql` adds the daily board index.
 
 ## Email
 

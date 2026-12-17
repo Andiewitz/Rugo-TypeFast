@@ -6,8 +6,9 @@ import { ProgressPanel } from '../components/ProgressPanel'
 import { Lesson } from '../components/Lesson'
 import { LessonLoading } from '../components/LessonLoading'
 import { LessonLaunch, type LaunchPoint } from '../components/LessonLaunch'
-import { InfoPage } from './InfoPage'
+import { LeaguesPage } from './LeaguesPage'
 import { PracticePage } from './PracticePage'
+import { QuestsPage } from './QuestsPage'
 import { ProfilePage } from './ProfilePage'
 import { SettingsPage } from './SettingsPage'
 import { initialProgress, lessons, todayKey, type Page, type Progress } from '../progress'
@@ -169,6 +170,7 @@ export function LearnPage() {
     }
   }
 
+  const nextLessonIndex = Math.min(progress.completed, lessons.length - 1)
   const launchOverlay = <AnimatePresence>{launch && <LessonLaunch key="launch" eyebrow={launch.eyebrow} title={launch.title} detail={launch.detail} origin={launch.origin} />}</AnimatePresence>
 
   if (loadingLesson !== null || lesson !== null) {
@@ -202,11 +204,13 @@ export function LearnPage() {
           ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson}/>
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson}/>
+            : page === 'Leagues'
+              ? <LeaguesPage key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile')}/>
+            : page === 'Quests'
+              ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
               ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
-              : page === 'Settings'
-                ? <SettingsPage/>
-                : <InfoPage page={page} progress={progress} start={() => startLesson(0)}/>}
+              : <SettingsPage/>}
       </motion.div>
     </AnimatePresence>
     <ProgressPanel progress={progress} navigate={navigate}/>

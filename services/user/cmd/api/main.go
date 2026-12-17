@@ -19,6 +19,7 @@ import (
 	"typefast/services/user/internal/config"
 	"typefast/services/user/internal/course"
 	"typefast/services/user/internal/httpapi"
+	"typefast/services/user/internal/league"
 	"typefast/services/user/internal/login"
 	"typefast/services/user/internal/mailer"
 	"typefast/services/user/internal/observability"
@@ -204,6 +205,7 @@ func run() error {
 	accountService := account.NewService(store, logger)
 	progressService := progress.NewService(progressStore)
 	profileService := profile.NewService(store, profileProgress)
+	leagueService := league.NewService(profileService, progressService)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
 
@@ -250,6 +252,7 @@ func run() error {
 		accountService,
 		profileService,
 		progressService,
+		leagueService,
 		recoveryService,
 		authorizationService,
 		courseReader,
