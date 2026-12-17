@@ -7,6 +7,7 @@ import { SPRING } from '../motion/tokens'
 import { todayKey, type Page, type Progress } from '../progress'
 import { streakSummary } from '../streak.ts'
 import { dayBoundarySummary } from '../dayBoundary.ts'
+import { NextAchievementCard } from './Achievements'
 import './ProgressPanel.css'
 
 export function ProgressPanel({progress, navigate}: {progress:Progress; navigate:(page:Page)=>void}) {
@@ -53,6 +54,7 @@ export function ProgressPanel({progress, navigate}: {progress:Progress; navigate
       </div>
     </section>
     <section className="card goals"><h2>Daily goals</h2><p className="goals-note">Completed lessons count toward your goals.</p><p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests use UTC · resets in {boundaries.utcResetIn}.</p>{goals.map(goal => <div className={`goal ${goal.percent === 100 ? 'goal-complete' : ''}`} key={goal.label}><div><span>{goal.label}</span><span className={goal.percent === 100 ? 'done-text' : ''}>{goal.value}{goal.percent === 100 && <motion.span className="goal-check" aria-hidden="true" initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={SPRING.bouncy}>✓</motion.span>}</span></div><div className="progress-track" role="progressbar" aria-label={goal.label} aria-valuenow={Math.round(goal.percent)} aria-valuemin={0} aria-valuemax={100}><motion.div className={goal.percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{ width: '100%', transformOrigin: 'left center' }} initial={{ scaleX: 0 }} animate={{ scaleX: goal.percent / 100 }} transition={SPRING.soft}/></div></div>)}</section>
+    <NextAchievementCard input={{ lessons: progress.lessons, completed: progress.completed, bestWpm: progress.bestWpm, xp: progress.xp, streak: count }}/>
     <motion.section className="card league" initial={{opacity:0, y:14}} animate={{opacity:1, y:0}} transition={{delay:.28, duration:.3, ease:'easeOut'}} whileHover={{y:-2}}><div className="league-info"><Icon name="shield" size={44} className="shield"/><div><h2>Leagues</h2><p>{progress.todayLessons === 0 ? "No lessons today yet. Play to enter today's league." : `${progress.todayLessons} lesson${progress.todayLessons === 1 ? '' : 's'} today. See where you stand.`}</p></div></div><motion.button type="button" className="league-button" onClick={()=>navigate('Leagues')} whileHover={{scale:1.02}} whileTap={{scale:.97}}>VIEW LEAGUE</motion.button></motion.section>
   </aside>
 }
