@@ -1,6 +1,6 @@
 # Privacy and terms data inventory
 
-Last updated `2026-12-14T00:00:00Z`
+Last updated `2026-12-17T00:00:00Z`
 
 ## What the service collects
 
@@ -70,6 +70,7 @@ Note: the outbox is retry storage, not an indefinite audit log. The worker proce
 
 - Public profiles: handle, display name, avatar URL, stats, created_at.
 - Public profile URL: `/u/<handle>`.
+- Daily league (signed-in learners): handle, display name, avatar URL, lessons completed today, XP today, best WPM today, and rank. Only accounts that are public and have leaderboard visibility on appear; private and opted-out accounts are never listed. The signed-in learner also sees their own today totals and opt-in status. The board resets at midnight UTC.
 
 ### To the user’s mail provider and mail client
 
@@ -98,10 +99,11 @@ Note: the outbox is retry storage, not an indefinite audit log. The worker proce
 
 - Raw password.
 - Raw verification/reset tokens.
-- Practice time in public profile responses.
+- Practice time in public profile responses and daily league responses.
 - Private profile data for non-owners.
 - Visibility and updated_at in public profile responses.
 - Account identity fields on the public profile endpoint.
+- Private or leaderboard-opted-out accounts on the daily league; email and raw practice seconds are never included.
 
 ## Implicit data assumptions
 
@@ -123,5 +125,6 @@ Note: the outbox is retry storage, not an indefinite audit log. The worker proce
 - We store the email message text in an outbox so the service can retry delivery.
 - The persisted outbox payload does not contain the raw one-time link; the link is attached only when the message is sent.
 - Public profiles are visible to anyone with the link; private profiles are not shown publicly and do not reveal that they exist.
+- If your profile is public and you turn on leaderboard visibility, your handle, display name, avatar URL, and today's lessons, XP, best WPM, and rank appear on the daily leaderboard to signed-in learners. You can opt out in Profile settings. The leaderboard resets at midnight UTC.
 - Administrators and internal services may access account and session data within the scope of their operational roles.
 

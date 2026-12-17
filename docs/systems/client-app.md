@@ -21,7 +21,8 @@ App (MotionConfig)
         ├── PracticePage       warm-up exercise           (page = Practice)
         ├── ProfilePage        stats and public settings  (page = Profile)
         ├── SettingsPage       build version              (page = Settings)
-        ├── InfoPage           Leagues, Quests            (other pages)
+        ├── LeaguesPage        daily UTC league            (page = Leagues)
+        ├── QuestsPage         daily quests               (page = Quests)
         ├── ProgressPanel      XP, streak, daily goals
         └── AuthDialogHost     shared sign-in dialog
 ```
@@ -32,8 +33,8 @@ App (MotionConfig)
 | --- | --- | --- |
 | `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
 | `Practice` | `PracticePage` | Home-row warm-up |
-| `Leagues` | `InfoPage` | League placeholder until a leaderboard exists |
-| `Quests` | `InfoPage` | Today's lessons, best speed, daily goals |
+| `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice |
+| `Quests` | `QuestsPage` | Four daily quests from today's lessons, best WPM, and typing time |
 | `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, archived course history |
 | `Settings` | `SettingsPage` | Build version |
 
@@ -53,9 +54,15 @@ The server (CockroachDB) is the source of truth for progress. The browser keeps 
 
 One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServer.ts` parses it (migrations and sanitizers run only inside that one-time reader), uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress`, and clears the blob only after the server accepts it. The server never fabricates a daily rollup from imported dates. After cutover the PostgreSQL progress tables are read-only history; progress is written only in CockroachDB.
 
+## Daily league and quests
+
+`LeaguesPage` fetches `GET /v1/leagues/daily` through `leagueApi.ts` and parses the payload with `parseDailyLeague` in `league.ts`. It shows the top three podium, ranks 4–20, the signed-in learner's own card, and a live countdown from the server `resets_at` timestamp. When the countdown reaches zero the page fetches once for the new UTC day; the reset key prevents a loop if the clocks disagree. The page has distinct signed-out, loading, expired-session, unavailable-with-retry, empty-board, ready, opted-in, and opted-out states. Choosing **Profile settings** on an opt-out notice navigates to Profile. Only lessons, best WPM, and XP for today are shown; seconds and email never reach the client.
+
+Quests are derived on the client by `dailyQuests` in `quests.ts` from the existing `todayLessons`, `todaySeconds`, and `todayBest` totals: finish one lesson, finish three lessons, reach 40 WPM, and type for ten minutes. `QuestsPage` shows a done count, per-quest progress, a next-quest hint, a start-next-lesson action, a link to the league, and a sign-in note. Quests add no rewards or server writes; they reset with the same UTC-day totals. `npm run test:lesson` covers the countdown, day label, payload parser, and quest rules.
+
 ## Profile
 
-`ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. A profile opened during sign-in also refreshes when the one-time device import settles, so its stats do not keep the snapshot fetched before the import landed.
+`ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. The form states that appearing on the daily leaderboard needs a public profile and the checked **Show me on leaderboards** box. A profile opened during sign-in also refreshes when the one-time device import settles, so its stats do not keep the snapshot fetched before the import landed.
 
 A signed-out visitor sees this device's totals and a sign-in prompt instead of the form. If the API is unreachable, the page keeps showing local stats and an inline error rather than an empty page. The profile page never shows the account email. Archived course history, which has no server copy, stays on this page.
 

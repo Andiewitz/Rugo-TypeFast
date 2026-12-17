@@ -450,6 +450,13 @@ Day-first writes are sequential, so that index should be hash-sharded
 across ranges. Not built in this plan; the daily table shape already
 supports it.
 
+Later note (2026-12-17): the daily league implemented
+`progress_daily_day_board_idx` in `0003_leaderboard.sql` as an ordered
+covering index on `(day, lessons DESC, best_wpm DESC, xp DESC, user_id)` so
+the board reads without a sort. Revisit hash-sharding if day-first write
+volume concentrates a range; see
+[`2026-12-17-daily-leagues-quests.md`](2026-12-17-daily-leagues-quests.md).
+
 ### Stages
 
 Each stage is one `dev/<topic>` branch, 200–600 changed lines, docs in the

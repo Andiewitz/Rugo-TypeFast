@@ -24,7 +24,7 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 
 - Progress, XP, best WPM, activity dates, and daily goal totals live on the server (CockroachDB). The browser keeps only a per-account cache of the last server snapshot (`rugo-progress-cache-<user_id>`) and a per-account pending-completion queue (`rugo-pending-<user_id>`) for clears the server has not confirmed yet. The cache is replaced wholesale by every fetch and deleted on sign-out; it never wins a disagreement. The old `rugo-progress` blob is read only by the one-time device import on sign-in; it is cleared after the server accepts it, and a second import changes nothing.
 - A pending entry is saved with its `completion_id` before its first send, so a retry is the same completion and the server counts it once. Entries retry on sign-in load, on `online`, and when the tab becomes visible again. When storage is unavailable, the main screen says so.
-- Daily goals reset at the next server (UTC) day. The league page is informational until an online leaderboard exists.
+- Daily goals, daily quests, and the daily league use the server's UTC day and reset at midnight UTC. The league ranks the current UTC day by lessons completed (replays count), then best WPM, XP, and user id. Only public profiles with **Show me on leaderboards** checked appear; the page also shows the learner's own totals and an opt-out link to Profile.
 - Six-level course progress is archived in `legacyCourse`. Upgrading from the previous three-level chapters keeps original completed levels, stars, unlocks, XP, and records; the newly added fourth and fifth levels in previously unlocked chapters are available but marked uncompleted.
 - Original chapter-course results are archived in `previousCourse` and can be reviewed in Profile.
 
@@ -49,4 +49,4 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 
 ## Tests
 
-Run `npm run test:lesson` to check the curriculum, case and whitespace handling, round generation and aggregation, migration, scoring, correction, stars, mistake summaries, and daily rollover rules.
+Run `npm run test:lesson` to check the curriculum, case and whitespace handling, round generation and aggregation, migration, scoring, correction, stars, mistake summaries, daily rollover rules, the league countdown/parser, and daily quests.
