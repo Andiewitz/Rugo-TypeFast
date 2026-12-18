@@ -1,10 +1,12 @@
 package config_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +17,7 @@ var envKeys = []string{
 	"APP_ENV", "PORT", "DATABASE_URL", "APP_ORIGIN", "PUBLIC_APP_URL",
 	"JWT_PRIVATE_KEY", "JWT_KEY_ID", "JWT_ISSUER", "JWT_AUDIENCE",
 	"ACCESS_TOKEN_TTL", "REFRESH_TOKEN_TTL", "COOKIE_SECURE", "COOKIE_DOMAIN",
-	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
+	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "SUPPORT_EMAIL", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
 	"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID",
 	"RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
@@ -65,6 +67,9 @@ func TestLoadDevelopmentDefaults(t *testing.T) {
 	if cfg.RevocationChannel != "rugo:revocations" {
 		t.Fatalf("revocation channel = %q", cfg.RevocationChannel)
 	}
+	if cfg.SupportEmail != "galletoandre94@gmail.com" {
+		t.Fatalf("support email = %q", cfg.SupportEmail)
+	}
 	if cfg.TrustProxy {
 		t.Fatal("proxy trust should be off by default")
 	}
@@ -109,6 +114,26 @@ func TestLoadLearningAutoMigrateNeedsURL(t *testing.T) {
 	}
 	if cfg.LearningDatabaseURL == "" || !cfg.LearningAutoMigrate || cfg.LearningEditionID != "typing-v5" {
 		t.Fatalf("learning config = %+v", cfg)
+	}
+}
+
+func TestLoadSupportEmailOverrideAndValidation(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("SUPPORT_EMAIL", "help@example.com")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SupportEmail != "help@example.com" {
+		t.Fatalf("support email = %q", cfg.SupportEmail)
+	}
+
+	for _, invalid := range []string{"not-an-email", "Help <help@example.com>", "help@example.com, other@example.com"} {
+		clearEnv(t)
+		t.Setenv("SUPPORT_EMAIL", invalid)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected rejection of SUPPORT_EMAIL %q", invalid)
+		}
 	}
 }
 
@@ -251,6 +276,120 @@ func TestLoadRejectsPartialSMTPCredentials(t *testing.T) {
 			t.Fatalf("%s: expected rejection", test.name)
 		}
 	}
+}
+
+// An empty password with a username is not a configuration error in
+// production: the API fetches SMTP_PASSWORD from the app_secrets table.
+// Only a partial set in development, or a rejected database value, stops
+// startup.
+//
+// productionSecrets fills the keys production refuses to start without, so
+// the SMTP cases focus on the password source.
+func productionSecrets(t *testing.T) {
+	t.Helper()
+	clearEnv(t)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("DATABASE_URL", "postgres://example")
+	t.Setenv("LEARNING_DATABASE_URL", "postgres://root@127.0.0.1:26257/defaultdb?sslmode=disable")
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JWT_PRIVATE_KEY", base64.StdEncoding.EncodeToString(privateKey.Seed()))
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+	t.Setenv("OUTBOX_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+}
+
+func TestLoadProductionFetchesSMTPPasswordFromSecretsStore(t *testing.T) {
+	productionSecrets(t)
+	t.Setenv("SMTP_USERNAME", "galletoandre94@gmail.com")
+	t.Setenv("SMTP_PASSWORD", "")
+
+	cfg, err := config.LoadWithSecrets(fakeStore{"SMTP_PASSWORD": "app-pass-123"})
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.SMTPSource != "db" {
+		t.Fatalf("source = %q, want db", cfg.SMTPSource)
+	}
+	if cfg.SMTPPassword != "app-pass-123" {
+		t.Fatalf("password = %q", cfg.SMTPPassword)
+	}
+}
+
+// The password must come from the store when the environment has none. An
+// empty row is not a valid password and stops startup.
+func TestLoadProductionEmptySecretIsRejected(t *testing.T) {
+	clearEnv(t)
+	productionSecrets(t)
+	t.Setenv("SMTP_USERNAME", "galletoandre94@gmail.com")
+	t.Setenv("SMTP_PASSWORD", "")
+
+	if _, err := config.LoadWithSecrets(fakeStore{"SMTP_PASSWORD": "   "}); err == nil {
+		t.Fatal("expected an error for an empty SMTP_PASSWORD row")
+	}
+}
+
+// A missing row is reported as missing, not as a database failure, so the
+// operator knows to run admin set-secret.
+func TestLoadProductionMissingSecretIsReported(t *testing.T) {
+	clearEnv(t)
+	productionSecrets(t)
+	t.Setenv("SMTP_USERNAME", "galletoandre94@gmail.com")
+
+	_, err := config.LoadWithSecrets(fakeStore{})
+	if err == nil {
+		t.Fatal("expected an error when SMTP_PASSWORD is missing")
+	}
+	if !strings.Contains(err.Error(), "app_secrets") {
+		t.Fatalf("error = %q, want a message about app_secrets", err)
+	}
+}
+
+// The API keeps working from the environment in development, where the
+// secrets table may not exist yet.
+func TestLoadDevelopmentUsesEnvironmentPassword(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("SMTP_USERNAME", "galletoandre94@gmail.com")
+	t.Setenv("SMTP_PASSWORD", "env-pass")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.SMTPSource != "env" || cfg.SMTPPassword != "env-pass" {
+		t.Fatalf("source = %q password = %q, want env/env-pass", cfg.SMTPSource, cfg.SMTPPassword)
+	}
+}
+
+// The env password wins over the database when both are set, so local
+// overrides keep working.
+func TestLoadPrefersEnvironmentPasswordWhenBothExist(t *testing.T) {
+	clearEnv(t)
+	productionSecrets(t)
+	t.Setenv("SMTP_USERNAME", "galletoandre94@gmail.com")
+	t.Setenv("SMTP_PASSWORD", "env-pass")
+
+	cfg, err := config.LoadWithSecrets(fakeStore{"SMTP_PASSWORD": "db-pass"})
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.SMTPSource != "env" || cfg.SMTPPassword != "env-pass" {
+		t.Fatalf("source = %q password = %q, want env/env-pass", cfg.SMTPSource, cfg.SMTPPassword)
+	}
+}
+
+type fakeStore map[string]string
+
+func (store fakeStore) GetSecret(_ context.Context, name string) (string, error) {
+	value, ok := store[name]
+	if !ok {
+		return "", config.ErrSecretMissing
+	}
+	return value, nil
 }
 
 func TestLoadRejectsCleartextSMTPPassword(t *testing.T) {

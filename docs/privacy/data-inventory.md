@@ -45,6 +45,13 @@ Last updated `2026-12-17T00:00:00Z`
 - Email content for verification and reset messages, stored in the outbox without the raw one-time link.
   The one-time link is attached only when the message is sent, so the persisted outbox payload
   does not contain the plain link text.
+- Support ticket emails, stored in the outbox for delivery retry, include the ticket id, category,
+  title, description, steps, expected behavior, priority, created time, signed-in state, cached
+  public handle, whitelisted app context, and the ticket's agent instructions and checks. They never
+  include the account email, password, access token, authorization header, or raw browser storage.
+- Deployment secrets such as `SMTP_PASSWORD` live in the `app_secrets` table (name, value,
+  created_at), not in an environment variable or in the repository. The table holds values only and
+  is not part of any exported API response; admin reads a single row by name through the CLI.
 
 ## What is stored persistently
 
@@ -52,8 +59,10 @@ Last updated `2026-12-17T00:00:00Z`
 - Password is stored only as a hash.
 - Tokens are stored hashed.
 - Email message text is stored in the outbox for delivery retry.
+- App secrets in the `app_secrets` table are stored in plaintext inside PostgreSQL; database
+  access or a leaked dump exposes them. They are not encrypted in this change.
 - Audit events are kept for one year by default (`AUDIT_RETENTION`, 8760h) and then removed by the sweeper. Set `AUDIT_RETENTION=0` only if the table must be kept without a bound.
-- Browser-local settings stay on the learner's device and are not sent to the service: onboarding state (`rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, completion time); sprint best (`rugo-sprint-best-<user_id|guest>`); league friend handles (`rugo-friends-v1`, up to 8 handles); keyboard layout (`rugo-keyboard-layout-v1`); and cached public handle (`rugo-profile-handle-v1`). The learner can erase them by clearing site data.
+- Browser-local settings stay on the learner's device and are not sent to the service: onboarding state (`rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, completion time); sprint best (`rugo-sprint-best-<user_id|guest>`); league friend handles (`rugo-friends-v1`, up to 8 handles); keyboard layout (`rugo-keyboard-layout-v1`); cached public handle (`rugo-profile-handle-v1`); and support ticket history (`rugo-support-tickets-v1`, up to 20 tickets). The learner can erase them by clearing site data.
 
 Note: the outbox is retry storage, not an indefinite audit log. The worker processes only `email.send` topics; unsupported topics are retired early. Verification and reset messages no longer store the raw one-time link in the outbox payload; the link is attached only when the message is sent.
 
@@ -78,6 +87,10 @@ Note: the outbox is retry storage, not an indefinite audit log. The worker proce
 - Verification and password reset emails.
 - Plain-text email body includes the activation or reset link and expiry statement.
 - The token is in the URL fragment, so server access logs and Referer headers do not receive it; the client posts the token from the fragment.
+
+### To the support inbox
+
+- Support ticket emails sent when a learner submits the Support page form. They contain the ticket text and safe context listed above, and never the account email or credentials.
 
 ### To authenticated API clients
 
@@ -107,6 +120,7 @@ Note: the outbox is retry storage, not an indefinite audit log. The worker proce
 - Private or leaderboard-opted-out accounts on the daily league; email and raw practice seconds are never included.
 - Email or raw seconds in shared result text, and friend watch-list handles on the server.
 - Custom practice text and sprint results on the server; both stay local.
+- Support ticket history and the downloaded JSON file stay on the device; the server keeps only the queued email row for delivery retry. The ticket itself never includes the account email, password, access token, authorization header, or raw browser storage.
 
 ## Implicit data assumptions
 
@@ -128,7 +142,8 @@ Note: the outbox is retry storage, not an indefinite audit log. The worker proce
 - We store the email message text in an outbox so the service can retry delivery.
 - The persisted outbox payload does not contain the raw one-time link; the link is attached only when the message is sent.
 - Public profiles are visible to anyone with the link; private profiles are not shown publicly and do not reveal that they exist.
-- Your device stores onboarding choices, keyboard layout, sprint best, friend watch list, and a cached public handle. Clear site data to erase them.
+- Your device stores onboarding choices, keyboard layout, sprint best, friend watch list, a cached public handle, and support ticket history. Clear site data to erase them.
+- A support ticket JSON you download contains your description and safe app context, but never your email, password, or access tokens. Submitting a ticket also emails that ticket to Rugo support.
 - Sharing a result opens your device's share sheet or copies text to the clipboard only when you choose Share or Copy; the result text includes no email or raw seconds.
 - If your profile is public and you turn on leaderboard visibility, your handle, display name, avatar URL, and today's lessons, XP, best WPM, and rank appear on the daily leaderboard to signed-in learners. You can opt out in Profile settings. The leaderboard resets at midnight UTC.
 - Administrators and internal services may access account and session data within the scope of their operational roles.

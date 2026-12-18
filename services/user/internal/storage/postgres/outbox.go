@@ -2,12 +2,31 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 
+	"typefast/services/user/internal/mailer"
 	"typefast/services/user/internal/outbox"
 )
+
+// EnqueueEmail queues a plain email (no one-time token) for the outbox worker.
+func (s *Store) EnqueueEmail(ctx context.Context, message mailer.Message) error {
+	if message.Token != "" {
+		return errors.New("outbox token cipher is required for token messages; use the transaction path")
+	}
+	payload, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO outbox_events (id, topic, payload, created_at)
+		VALUES ($1, $2, $3::jsonb, $4)
+	`, uuid.Must(uuid.NewV7()), outbox.TopicEmailSend, string(payload), time.Now().UTC())
+	return err
+}
 
 func (s *Store) ClaimOutbox(ctx context.Context, limit int) ([]outbox.Message, error) {
 	rows, err := s.pool.Query(ctx, `

@@ -1,6 +1,6 @@
 import { COURSE_VERSION } from './courseProgress.ts'
 import { currentStreak } from './streak.ts'
-export type Page = 'Learn' | 'Practice' | 'Sprint' | 'Leagues' | 'Quests' | 'Profile' | 'Settings'
+export type Page = 'Learn' | 'Practice' | 'Sprint' | 'Leagues' | 'Quests' | 'Profile' | 'Support' | 'Settings'
 export type Progress = { completed: number; stars: number[]; courseVersion: number; unearnedLevels: number[]; legacyCourse?: { completed: number; stars: number[] }; previousCourse?: { completed: number; stars: number[] }; xp: number; bestWpm: number; lessons: number; seconds: number; dates: string[]; today: string; todayLessons: number; todaySeconds: number; todayBest: number }
 export { chapters, lessons } from './curriculum.ts'
 export const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }

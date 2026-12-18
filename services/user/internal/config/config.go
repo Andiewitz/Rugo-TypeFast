@@ -1,12 +1,14 @@
 package config
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"net/netip"
 	"os"
 	"strconv"
@@ -18,6 +20,13 @@ import (
 // A deployment that keeps it has a shared secret anyone can read.
 const developmentInternalToken = "dev-internal-token-change-me"
 
+type SecretStore interface {
+	GetSecret(ctx context.Context, name string) (string, error)
+}
+
+// Config holds the settings the process reads. SMTPSource records where
+// SMTPPassword came from: "env" (SMTP_PASSWORD) or "db" (the app_secrets
+// table). The value is used at mail time and never logged.
 type Config struct {
 	Env         string
 	Port        string
@@ -43,10 +52,12 @@ type Config struct {
 	CookieDomain        string
 	Mailer              string
 	SMTPAddr            string
+	SMTPSource          string
 	MailFrom            string
 	SMTPTLS             string
 	SMTPUsername        string
 	SMTPPassword        string
+	SupportEmail        string
 	OutboxEncryptionKey []byte
 	OutboxKeyIsRandom   bool
 	InternalToken       string
@@ -72,6 +83,19 @@ type Config struct {
 }
 
 func Load() (Config, error) {
+	return loadFrom(nil)
+}
+
+// LoadWithSecrets reads the environment and, when it needs a secret, fetches
+// it from store. A nil store keeps the environment-only behaviour.
+func LoadWithSecrets(store SecretStore) (Config, error) {
+	return loadFrom(store)
+}
+
+// loadFrom reads the process environment. When a SecretStore is given it is
+// the database used to fetch SMTP_PASSWORD; a nil store keeps the previous
+// environment-only behaviour, which the tests use.
+func loadFrom(secrets SecretStore) (Config, error) {
 	env := strings.ToLower(getenv("APP_ENV", "development"))
 	switch env {
 	case "development", "test", "production":
@@ -95,6 +119,7 @@ func Load() (Config, error) {
 		Mailer:              getenv("MAILER", "log"),
 		SMTPAddr:            getenv("SMTP_ADDR", "localhost:1025"),
 		MailFrom:            getenv("MAIL_FROM", "no-reply@rugo.local"),
+		SupportEmail:        strings.TrimSpace(getenv("SUPPORT_EMAIL", "galletoandre94@gmail.com")),
 		InternalToken:       strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN")),
 
 		CognitoRegion:     strings.TrimSpace(os.Getenv("COGNITO_REGION")),
@@ -260,8 +285,30 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("MAILER must be log or smtp, got %q", cfg.Mailer)
 	}
 
+	if parsed, err := mail.ParseAddress(cfg.SupportEmail); err != nil || parsed.Address != cfg.SupportEmail {
+		return Config{}, fmt.Errorf("SUPPORT_EMAIL must be a valid email address, got %q", cfg.SupportEmail)
+	}
+
 	cfg.SMTPUsername = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))
 	cfg.SMTPPassword = strings.TrimSpace(os.Getenv("SMTP_PASSWORD"))
+	cfg.SMTPSource = "env"
+	if cfg.SMTPUsername != "" && cfg.SMTPPassword == "" && env == "production" && secrets != nil {
+		// The password lives in the database, not in an environment
+		// variable. A missing row stops startup instead of failing to send.
+		value, err := secrets.GetSecret(context.Background(), "SMTP_PASSWORD")
+		if err != nil {
+			if IsSecretMissing(err) {
+				return Config{}, errors.New("SMTP_PASSWORD is not set in the environment and the app_secrets table has no SMTP_PASSWORD row")
+			}
+			return Config{}, fmt.Errorf("read SMTP_PASSWORD from the database: %w", err)
+		}
+		cfg.SMTPPassword = strings.TrimSpace(value)
+		if cfg.SMTPPassword == "" {
+			return Config{}, errors.New("SMTP_PASSWORD in the database is empty")
+		}
+		cfg.SMTPSource = "db"
+	}
+
 	if (cfg.SMTPUsername == "") != (cfg.SMTPPassword == "") {
 		return Config{}, errors.New("SMTP_USERNAME and SMTP_PASSWORD must be set together")
 	}
@@ -298,6 +345,23 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// secretMissingError marks "the store has no row for this name" so the
+// caller can say that instead of "the database is down".
+type secretMissingError struct{}
+
+func (secretMissingError) Error() string   { return "app secret not found" }
+func (secretMissingError) IsMissing() bool { return true }
+
+// ErrSecretMissing is returned by a SecretStore that has no row for a name.
+var ErrSecretMissing = secretMissingError{}
+
+// IsSecretMissing reports whether err means the store has no row for the name,
+// rather than the store failing.
+func IsSecretMissing(err error) bool {
+	missing, ok := err.(interface{ IsMissing() bool })
+	return ok && missing.IsMissing()
 }
 
 // CognitoEnabled reports whether identity tokens can be verified. Sign-in

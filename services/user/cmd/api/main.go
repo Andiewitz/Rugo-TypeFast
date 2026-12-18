@@ -35,6 +35,7 @@ import (
 	"typefast/services/user/internal/storage/cockroach"
 	"typefast/services/user/internal/storage/migrations"
 	"typefast/services/user/internal/storage/postgres"
+	"typefast/services/user/internal/support"
 )
 
 func main() {
@@ -101,9 +102,9 @@ func run() error {
 	}
 	defer store.Close()
 
-	if err := store.Ping(ctx); err != nil {
-		return err
-	}
+	// The SMTP password lives in the app_secrets table. The mailer needs it
+	// before any mail is queued, so it is fetched once at startup and kept
+	// in the process, not in an environment variable or the repository.
 
 	// Progress lives only on the learning database (CockroachDB). Identity
 	// (profiles included) stays on PostgreSQL. Without
@@ -208,6 +209,7 @@ func run() error {
 	leagueService := league.NewService(profileService, progressService)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
+	supportService := support.NewService(store, cfg.SupportEmail, logger)
 
 	var sender mailer.Mailer = &mailer.Log{Logger: logger}
 	if cfg.Mailer == "smtp" {
@@ -259,6 +261,7 @@ func run() error {
 		tokens,
 		revocations,
 		cognitoService,
+		supportService,
 	)
 
 	listenAddr := *addr

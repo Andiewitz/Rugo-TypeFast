@@ -44,6 +44,7 @@ import (
 	"typefast/services/user/internal/storage/cockroach"
 	"typefast/services/user/internal/storage/migrations"
 	"typefast/services/user/internal/storage/postgres"
+	"typefast/services/user/internal/support"
 )
 
 const testInternalToken = "test-internal-token"
@@ -325,9 +326,10 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 	leagueService := league.NewService(profileService, progressService)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
+	supportService := support.NewService(store, cfg.SupportEmail, logger)
 
 	metrics := observability.NewPrometheus()
-	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, leagueService, recoveryService, authorizationService, nil, tokens, revocations, cognitoService)
+	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, leagueService, recoveryService, authorizationService, nil, tokens, revocations, cognitoService, supportService)
 	server := httptest.NewServer(api.Routes())
 
 	jar, err := cookiejar.New(nil)

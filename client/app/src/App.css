@@ -53,6 +53,13 @@ button{cursor:pointer}.nav-item{width:100%;text-align:left;background:transparen
 @media (min-width: 1101px) and (min-height: 641px) and (max-height: 780px) {
   .mascot-wrap { left: 57px; }
 }
+/* Eight navigation items must clear Rugo in short desktop windows. */
+@media (min-width: 851px) and (min-height: 641px) and (max-height: 780px) {
+  .sidebar { padding-top: 20px; padding-bottom: 20px; }
+  .brand { padding-bottom: 12px; }
+  .sidebar nav { gap: 4px; }
+  .nav-item { height: 44px; }
+}
 
 .path-stars { color: #d89400; letter-spacing: 2px; font-size: 1rem; }
 .goals-note { margin: 4px 0 12px; color: #625b83; font-size: 12px; line-height: 1.4; }

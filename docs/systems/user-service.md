@@ -315,10 +315,17 @@ A message with an unknown topic or unreadable payload is retired immediately, an
 | --- | --- |
 | `MAILER=log` | Records metadata only, never the body |
 | `MAILER=smtp` | Sends through `SMTP_ADDR` as `MAIL_FROM`; Mailpit catches it locally |
+| `SUPPORT_EMAIL` | Inbox that receives support tickets. Defaults to `galletoandre94@gmail.com` |
+
+Support tickets differ from account mail: `POST /v1/support/tickets` is public
+and rate limited, validates the Support page ticket JSON, and queues one plain
+email to `SUPPORT_EMAIL` through the same outbox worker. It stores no ticket
+table and carries no one-time link. If the mailer is `log`, the worker logs the
+metadata and the ticket is not delivered until SMTP is configured.
 
 Links put the token in the URL fragment (`/verify-email#token=…`), so it never appears in a request line, access log, or `Referer` header. The client reads `location.hash` and posts the token.
 
-Bodies contain those tokens, so the hop matters: `SMTP_TLS=starttls` refuses a relay that cannot upgrade, `opportunistic` upgrades when offered, `none` sends in clear text. Development defaults to `none` because local Mailpit has no certificate; a clear-text relay must never carry these links. With `SMTP_USERNAME` and `SMTP_PASSWORD` both set (a partial pair refuses startup), the mailer signs in with AUTH PLAIN after any upgrade and before MAIL FROM. A password with `SMTP_TLS=none` refuses startup unless the relay is on localhost.
+Bodies contain those tokens, so the hop matters: `SMTP_TLS=starttls` refuses a relay that cannot upgrade, `opportunistic` upgrades when offered, `none` sends in clear text. Development defaults to `none` because local Mailpit has no certificate; a clear-text relay must never carry these links. With `SMTP_USERNAME` and a usable `SMTP_PASSWORD` (a partial pair refuses startup), the mailer signs in with AUTH PLAIN after any upgrade and before MAIL FROM. A password with `SMTP_TLS=none` refuses startup unless the relay is on localhost.
 
 One-time tokens are locked before they are stored: the outbox payload carries `enc:v1:` ciphertext, never the raw token. The worker unlocks with `OUTBOX_ENCRYPTION_KEY` (base64, 32 bytes; required in production, ephemeral with a warning in development) and builds the link at send time. A legacy plain row from before encryption is sent once unchanged; a row locked with another key is retired unsent, never retried.
 
@@ -387,6 +394,21 @@ No tracing exporter is configured yet.
 | `MAILER` | `log` | `log` or `smtp` |
 | `SMTP_ADDR` | `localhost:1025` | SMTP server |
 | `MAIL_FROM` | `no-reply@rugo.local` | Envelope sender |
+| `SUPPORT_EMAIL` | `galletoandre94@gmail.com` | Support ticket inbox; fixed unless the operator overrides it |
+
+The SMTP password lives in PostgreSQL, not in the environment or the
+repository. Migration `0009_app_secrets.sql` creates the `app_secrets`
+table (`name`, `value`, `created_at`), and `postgres.Store.GetSecret` / `SetSecret`
+read and write one row by name. `config.Load` fetches `SMTP_PASSWORD` from the
+store in production when the environment has no value, and the API reads it
+once at startup and passes it to the mailer. A missing row stops startup with
+a message that names `admin set-secret`; a database outage is reported as a
+read failure, not as a missing secret. The `admin` CLI has `set-secret <name>
+<value>` and `get-secret <name>` for writing and reading rows.
+
+With `SMTP_USERNAME` and a usable `SMTP_PASSWORD` (a partial pair refuses
+startup), the mailer signs in with AUTH PLAIN after any upgrade and before MAIL FROM.
+| `SMTP_PASSWORD` | not set | Google App Password for `SMTP_USERNAME`, held in the `app_secrets` table (set with `admin set-secret`). Startup refuses to run without it when `MAILER=smtp` and the username is set; it is read once, never logged, and never in the environment. |
 | `SMTP_TLS` | `none` in development, `starttls` in production | `starttls`, `opportunistic`, or `none` |
 | `INTERNAL_SERVICE_TOKEN` | empty | Enables the internal permission check |
 | `COGNITO_REGION` | empty | Region of the user pool; also part of the token issuer |
