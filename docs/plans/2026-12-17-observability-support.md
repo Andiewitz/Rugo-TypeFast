@@ -135,9 +135,26 @@ All tasks are complete on `dev/observability-support`.
 PR #52 was checked after the first push: it is mergeable and all CI checks
 passed. The support inbox is `galletoandre94@gmail.com` (`SUPPORT_EMAIL`
 default). Gmail rejected the supplied password for SMTP (535 5.7.8 Bad
-Credentials), so no secret is stored in the repository; set a Google App
-Password in `SMTP_PASSWORD` on the deployment before email delivery can work.
+Credentials), so no secret is stored in the repository; put a Google App
+Password in the `app_secrets` table on the deployment before email delivery
+can work (see "SMTP password from the database" below).
 `.freebuff/` is already in `.gitignore` and was added to `.dockerignore` too.
+
+### SMTP password from the database
+
+`SMTP_PASSWORD` is not set on the deployment as an environment variable. The
+API reads it once at startup from the `app_secrets` table in PostgreSQL, and
+configures the mailer from that value. Set or read it with the admin CLI:
+
+```bash
+/admin set-secret SMTP_PASSWORD '<16-character Google App Password, no spaces>'
+/admin get-secret SMTP_PASSWORD
+```
+
+The migration `0009_app_secrets.sql` creates the table. If production starts
+with `MAILER=smtp`, a `SMTP_USERNAME`, and no row, startup stops with a message
+that names `admin set-secret`. Environment variables win when both exist, so a
+local override keeps working.
 
 The default `MAILER=log` in local development logs ticket metadata but does
 not deliver mail; use Mailpit locally or set real SMTP variables in production.

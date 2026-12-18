@@ -49,6 +49,9 @@ Last updated `2026-12-17T00:00:00Z`
   title, description, steps, expected behavior, priority, created time, signed-in state, cached
   public handle, whitelisted app context, and the ticket's agent instructions and checks. They never
   include the account email, password, access token, authorization header, or raw browser storage.
+- Deployment secrets such as `SMTP_PASSWORD` live in the `app_secrets` table (name, value,
+  created_at), not in an environment variable or in the repository. The table holds values only and
+  is not part of any exported API response; admin reads a single row by name through the CLI.
 
 ## What is stored persistently
 
@@ -56,6 +59,8 @@ Last updated `2026-12-17T00:00:00Z`
 - Password is stored only as a hash.
 - Tokens are stored hashed.
 - Email message text is stored in the outbox for delivery retry.
+- App secrets in the `app_secrets` table are stored in plaintext inside PostgreSQL; database
+  access or a leaked dump exposes them. They are not encrypted in this change.
 - Audit events are kept for one year by default (`AUDIT_RETENTION`, 8760h) and then removed by the sweeper. Set `AUDIT_RETENTION=0` only if the table must be kept without a bound.
 - Browser-local settings stay on the learner's device and are not sent to the service: onboarding state (`rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, completion time); sprint best (`rugo-sprint-best-<user_id|guest>`); league friend handles (`rugo-friends-v1`, up to 8 handles); keyboard layout (`rugo-keyboard-layout-v1`); cached public handle (`rugo-profile-handle-v1`); and support ticket history (`rugo-support-tickets-v1`, up to 20 tickets). The learner can erase them by clearing site data.
 

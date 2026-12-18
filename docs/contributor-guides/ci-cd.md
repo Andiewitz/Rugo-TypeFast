@@ -160,7 +160,12 @@ Keep the builder on `DOCKERFILE`. Railpack cannot build this workspace: `go.work
 
 Apply migrations before the first boot, either as a one-off `/app/migrate up` or by setting `AUTO_MIGRATE=true` on the service. Production keeps `AUTO_MIGRATE=false` and the deploy workflow runs the one-off step itself; see [Backups and restore](#backups-and-restore).
 
-Variables go on the service, under **Variables**, not in the repository. The database comes from the Postgres service on the same project: add a variable with **Add Reference** → the Postgres service → `DATABASE_URL`, so Railway fills in its private host, port, and password instead of a public URL. Then set `APP_ENV=production`, `AUTO_MIGRATE=false` (the deploy workflow migrates; see [API service configuration](#api-service-configuration)), `JWT_PRIVATE_KEY` from `go run ./services/user/cmd/keygen`, `APP_ORIGIN` and `PUBLIC_APP_URL` to the client's public origin, `COOKIE_SECURE=true`, `MAILER=smtp` with `SMTP_ADDR`, `MAIL_FROM`, and `SMTP_TLS`, `SUPPORT_EMAIL=galletoandre94@gmail.com`, plus a unique `INTERNAL_SERVICE_TOKEN`. For Gmail, set `SMTP_ADDR=smtp.gmail.com:587`, `SMTP_TLS=starttls`, `SMTP_USERNAME` and `MAIL_FROM` to `galletoandre94@gmail.com`, and `SMTP_PASSWORD` to a Google App Password (not the normal account password). Leave `PORT` alone — Railway injects it, and the container and its healthcheck both follow it. Add `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID` together only if sign-in through a user pool is wanted; two of the three stop startup on purpose.
+Variables go on the service, under **Variables**, not in the repository. The database comes from the Postgres service on the same project: add a variable with **Add Reference** → the Postgres service → `DATABASE_URL`, so Railway fills in its private host, port, and password instead of a public URL. Then set `APP_ENV=production`, `AUTO_MIGRATE=false` (the deploy workflow migrates; see [API service configuration](#api-service-configuration)), `JWT_PRIVATE_KEY` from `go run ./services/user/cmd/keygen`, `APP_ORIGIN` and `PUBLIC_APP_URL` to the client's public origin, `COOKIE_SECURE=true`, `MAILER=smtp` with `SMTP_ADDR`, `MAIL_FROM`, and `SMTP_TLS`, `SUPPORT_EMAIL=galletoandre94@gmail.com`, plus a unique `INTERNAL_SERVICE_TOKEN`. `SMTP_PASSWORD` is not set here as an environment variable: it lives in the
+`app_secrets` table, so run `/app/admin set-secret SMTP_PASSWORD '<16-character
+Google App Password, no spaces>'` once against the production database after
+the first deploy (the password comes from `https://myaccount.google.com/apppasswords`,
+and it is not the normal account password). With `MAILER=smtp`, a username, and
+no row, the API stops at startup with a message that names `admin set-secret`. Leave `PORT` alone — Railway injects it, and the container and its healthcheck both follow it. Add `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID` together only if sign-in through a user pool is wanted; two of the three stop startup on purpose.
 
 #### Frontend service
 
@@ -266,6 +271,10 @@ PUBLIC_APP_URL=https://app.example.com
 MAILER=smtp
 SMTP_ADDR=smtp.example.com:587
 SMTP_TLS=starttls
+# SMTP_PASSWORD stays out of this file. Put it in the app_secrets table:
+#   /app/admin set-secret SMTP_PASSWORD '<app password>'
+# In the same command set SUPPORT_EMAIL=galletoandre94@gmail.com and leave
+# MAIL_FROM=galletoandre94@gmail.com if the provider sends from that address.
 SUPPORT_EMAIL=galletoandre94@gmail.com
 INTERNAL_SERVICE_TOKEN=<generated>
 ```

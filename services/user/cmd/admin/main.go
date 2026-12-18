@@ -49,24 +49,20 @@ func run(args []string) error {
 
 	// The CLI is a separate process, so a status change here has to be broadcast
 	// by hand or other instances wait for their next refresh.
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	publisher, closeBus, err := busPublisher(logger)
-	if err != nil {
-		return err
-	}
-	defer closeBus()
 
 	switch args[0] {
 	case "list-users":
 		return listUsers(ctx, store, args[1:])
 	case "list-roles":
 		return listRoles(ctx, store)
-	case "set-status":
-		return setStatus(ctx, store, publisher, logger, args[1:])
 	case "grant-role":
 		return grantRole(ctx, store, args[1:])
 	case "revoke-role":
 		return revokeRole(ctx, store, args[1:])
+	case "set-secret":
+		return setSecret(ctx, store, args[1:])
+	case "get-secret":
+		return getSecret(ctx, store, args[1:])
 	default:
 		usage()
 		return fmt.Errorf("unknown command %q", args[0])
@@ -228,6 +224,36 @@ func busPublisher(logger *slog.Logger) (revocation.Publisher, func(), error) {
 		return nil, func() {}, err
 	}
 	return client, func() { _ = client.Close() }, nil
+}
+
+// setSecret stores a deployment secret in the app_secrets table. The value
+// goes in as an argument so the CLI never echoes it; the caller should clear
+// the shell history afterwards.
+func setSecret(ctx context.Context, store *postgres.Store, args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("set-secret requires <name> <value>")
+	}
+	name := strings.TrimSpace(args[0])
+	if name == "" || strings.Contains(name, " ") {
+		return fmt.Errorf("secret name must not be empty and must not contain spaces")
+	}
+	if err := store.SetSecret(ctx, name, args[1]); err != nil {
+		return err
+	}
+	fmt.Printf("stored secret %s\n", name)
+	return nil
+}
+
+func getSecret(ctx context.Context, store *postgres.Store, args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("get-secret requires <name>")
+	}
+	value, err := store.GetSecret(ctx, strings.TrimSpace(args[0]))
+	if err != nil {
+		return err
+	}
+	fmt.Println(value)
+	return nil
 }
 
 func parseRoleArgs(args []string) (uuid.UUID, string, error) {

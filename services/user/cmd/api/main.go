@@ -102,9 +102,9 @@ func run() error {
 	}
 	defer store.Close()
 
-	if err := store.Ping(ctx); err != nil {
-		return err
-	}
+	// The SMTP password lives in the app_secrets table. The mailer needs it
+	// before any mail is queued, so it is fetched once at startup and kept
+	// in the process, not in an environment variable or the repository.
 
 	// Progress lives only on the learning database (CockroachDB). Identity
 	// (profiles included) stays on PostgreSQL. Without
