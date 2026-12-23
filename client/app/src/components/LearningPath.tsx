@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { chapters, lessons, LEVELS_PER_CHAPTER } from '../curriculum'
 import { Mascot } from './Mascot'
@@ -8,7 +8,7 @@ import { useSound } from '../sound/SoundProvider'
 import { DUR, EASE, SPRING } from '../motion/tokens'
 import './LearningPath.css'
 
-export function LearningPath({ completed, stars, unearnedLevels, justCleared, start, hasLegacy, onboarding }: { completed: number; stars: number[]; unearnedLevels: number[]; justCleared: number | null; start: (index: number) => void; hasLegacy: boolean; onboarding?: ReactNode }) {
+export function LearningPath({ completed, stars, unearnedLevels, justCleared, start, hasLegacy }: { completed: number; stars: number[]; unearnedLevels: number[]; justCleared: number | null; start: (index: number) => void; hasLegacy: boolean }) {
   const { play } = useSound()
   const [expressionIndex, setExpressionIndex] = useState(0)
   const expression = greetingExpressions[expressionIndex]
@@ -17,7 +17,6 @@ export function LearningPath({ completed, stars, unearnedLevels, justCleared, st
   const mascotMood = justCleared !== null ? 'celebrate' : hoveringLevel ? 'curious' : expression.mood
   return <main id="learn" className="learning"><div className="path chapter-path">
     {hasLegacy && <p className="course-migration-note">The course now has more levels. Your previous progress, XP, and records are saved on this device.</p>}
-    {onboarding}
     <div className="mascot-wrap"><motion.button type="button" className="mascot-button" aria-label="Show next Rugo expression" onClick={() => { play('select'); setExpressionIndex(index => (index + 1) % greetingExpressions.length) }} whileHover={{ scale: 1.05, rotate: -2 }} whileTap={{ scale: .93 }} transition={SPRING.snappy}><motion.span className="mascot-float" animate={mascotMood === 'celebrate' ? { y: [0, -8, 0] } : { y: 0 }} transition={mascotMood === 'celebrate' ? { duration: .7, repeat: Infinity, repeatDelay: .4 } : { duration: DUR.quick }}><Mascot mood={mascotMood}/></motion.span></motion.button><AnimatePresence mode="wait" initial={false}><motion.span key={expression.message} className="mascot-message" aria-live="polite" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .18 }}>{expression.message}</motion.span></AnimatePresence></div>
     {chapters.map((chapter, chapterIndex) => {
       const first = chapterIndex * LEVELS_PER_CHAPTER

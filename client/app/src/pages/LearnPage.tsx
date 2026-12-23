@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Sidebar } from '../components/Sidebar'
 import { LearningPath } from '../components/LearningPath'
@@ -6,6 +6,7 @@ import { ProgressPanel } from '../components/ProgressPanel'
 import { Lesson } from '../components/Lesson'
 import { LessonLoading } from '../components/LessonLoading'
 import { LessonLaunch, type LaunchPoint } from '../components/LessonLaunch'
+import { readOnboarding, shouldShowOnboarding } from '../onboarding'
 import { Onboarding } from '../components/Onboarding'
 import { LeaguesPage } from './LeaguesPage'
 import { PracticePage } from './PracticePage'
@@ -45,9 +46,11 @@ function pressedOrigin(): LaunchPoint {
 
 export function LearnPage() {
   const { play } = useSound()
-  const { status: authStatus, accessToken, openAuthPrompt, user } = useAuth()
+  const { status: authStatus, accessToken, openAuthPrompt, prompt, user } = useAuth()
   const userId = user?.id ?? ''
   const reduceMotion = useReducedMotion()
+  const [firstVisit, setFirstVisit] = useState(() => shouldShowOnboarding(initialProgress(), readOnboarding()))
+  const pendingLesson = useRef<number | null>(null)
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [page, setPage] = useState<Page>('Learn')
   const [direction, setDirection] = useState(1)
@@ -148,7 +151,7 @@ export function LearnPage() {
   }
   const openLesson = useCallback((index: number) => { setLoadingLesson(null); setLesson(index) }, [])
   function startLesson(index: number) {
-    if (authStatus !== 'signed-in') { openAuthPrompt('signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
+    if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt('signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
     resultRequestRef.current += 1
     const next = lessons[index]
     if (!reduceMotion) {
@@ -208,6 +211,26 @@ export function LearnPage() {
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
   const launchOverlay = <AnimatePresence>{launch && <LessonLaunch key="launch" eyebrow={launch.eyebrow} title={launch.title} detail={launch.detail} origin={launch.origin} />}</AnimatePresence>
 
+  // Wait for the success animation. Closing without signing in cancels the handoff.
+  const resumeLesson = useEffectEvent((index: number) => startLesson(index))
+  useEffect(() => {
+    if (prompt || pendingLesson.current === null) return
+    const index = pendingLesson.current
+    pendingLesson.current = null
+    if (authStatus === 'signed-in') resumeLesson(index)
+  }, [prompt, authStatus])
+
+  if (firstVisit && authStatus === 'loading') return <main aria-busy="true"/>
+  if (firstVisit && authStatus === 'signed-out') {
+    return <Onboarding finish={index => {
+      setFirstVisit(false)
+      if (index !== null) {
+        pendingLesson.current = index
+        openAuthPrompt('signup', 'Save your goal and start your first lesson.')
+      }
+    }}/>
+  }
+
   if (loadingLesson !== null || lesson !== null) {
     return <>
       {launchOverlay}
@@ -236,7 +259,7 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} onboarding={<Onboarding progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your progress and daily streak.')} startLesson={startLesson}/>}/>
+          ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
             : page === 'Sprint'

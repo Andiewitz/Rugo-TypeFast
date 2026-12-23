@@ -17,7 +17,8 @@ App (MotionConfig)
     └── SoundProvider
         ├── LearnPage
         ├── Sidebar            navigation, sound toggle, layout label
-        ├── LearningPath       the 65-level path + onboarding (page = Learn)
+        ├── Onboarding         first visit and guided trial
+        ├── LearningPath       the 65-level path (page = Learn)
         ├── PracticePage       warm-up, sprint, custom text  (page = Practice)
         ├── SprintPage         60-second typing sprint      (page = Sprint)
         ├── ProfilePage        stats, achievements, settings (page = Profile)
@@ -32,7 +33,7 @@ App (MotionConfig)
 
 | Page | Component | Contents |
 | --- | --- | --- |
-| `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars, onboarding and placement card |
+| `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
 | `Practice` | `PracticePage` | Replay unlocked lessons, 60-second sprint entry, custom-text entry |
 | `Sprint` | `SprintPage` | 60-second timed sprint with live WPM, accuracy, and a local best |
 | `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice, local friend watch list |
@@ -66,11 +67,13 @@ These values stay on this device and tolerate blocked or broken storage:
 - `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
 - `rugo-profile-handle-v1`: last valid public handle, used for invite links.
 
-When a learner has no completed lessons and no saved onboarding, `Onboarding`
-shows a four-step card on the learning path. The placement check recommends a
-chapter from speed and experience; starting it uses the normal lesson flow, so
-skipped levels stay unearned. Skipping the card saves no choice and hides it for
-that device.
+New visitors see a full-screen introduction before the course. Returning learners
+can sign in directly. The four-key warm-up works with a keyboard or by tapping
+the keys. Experienced learners can try placement. The timer stops on the last
+input, and the selected 5, 10 or 15 minute goal drives the daily progress panel.
+The ten-minute quest remains a separate challenge. Choosing signup queues the
+lesson until the dialog closes successfully. Dismissing it leaves the learner on
+the map. Only account lessons earn XP and advance course progress.
 
 ## Daily league and quests
 

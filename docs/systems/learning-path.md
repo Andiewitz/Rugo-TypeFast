@@ -11,7 +11,7 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 - The WPM goal and mistake allowance come from the chapter's difficulty and apply to each round independently.
 - Finishing a round starts the next one. A failed round can be retried without losing the rounds already cleared.
 - Clearing all ten rounds unlocks the next level and awards 20 XP on the first clear. Replays can improve the saved best stars but do not repeat the XP reward.
-- A learner with no completed lessons and no saved onboarding sees a guided onboarding card on the path: goal, experience, and a short placement check. Placement recommends a chapter; starting it uses the normal lesson flow, so skipped levels stay unearned. The choice is saved on the device and can be skipped.
+- The full-screen welcome includes an F/J warm-up, optional placement and a daily goal. Starting a recommended chapter uses the normal signed-in lesson flow, so skipped levels stay unearned. Learners can explore the path before signing up.
 
 ## Typing rules
 

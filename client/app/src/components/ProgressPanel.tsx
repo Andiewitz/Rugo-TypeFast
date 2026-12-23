@@ -1,3 +1,4 @@
+import { goalMinutes, readOnboarding } from '../onboarding'
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Icon } from './Icon'
@@ -15,7 +16,8 @@ export function ProgressPanel({progress, navigate}: {progress:Progress; navigate
   const boundaries = dayBoundarySummary()
   const count = streakState.current
   const stats = [{icon:'fire', value: count, label:'STREAK'}, {icon:'bolt', value: progress.xp, label:'TOTAL XP'}, {icon:'star', value: progress.bestWpm, label:'BEST WPM'}] as const
-  const goals = [{label:'Type for 10 minutes', value:`${Math.min(10,Math.floor(progress.todaySeconds/60))} / 10`, percent:Math.min(100,progress.todaySeconds/600*100)}, {label:'Hit 40 WPM once', value:progress.todayBest>=40?'Done':'0 / 1', percent:progress.todayBest>=40?100:0}, {label:'Finish 3 lessons', value:`${Math.min(3,progress.todayLessons)} / 3`, percent:Math.min(100,progress.todayLessons/3*100)}]
+  const minutes = goalMinutes(readOnboarding()?.goal ?? 'steady')
+  const goals = [{label:`Type for ${minutes} minutes`, value:`${Math.min(minutes,Math.floor(progress.todaySeconds/60))} / ${minutes}`, percent:Math.min(100,progress.todaySeconds/(minutes*60)*100)}, {label:'Hit 40 WPM once', value:progress.todayBest>=40?'Done':'0 / 1', percent:progress.todayBest>=40?100:0}, {label:'Finish 3 lessons', value:`${Math.min(3,progress.todayLessons)} / 3`, percent:Math.min(100,progress.todayLessons/3*100)}]
   const now = new Date(); const monday = new Date(now); monday.setDate(now.getDate() - (now.getDay() + 6) % 7)
 
   const [xpFlash, setXpFlash] = useState(false)
