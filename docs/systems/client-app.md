@@ -45,7 +45,7 @@ Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navi
 
 ## State
 
-`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` -> `LessonLoading` -> `Lesson` -> `finish`. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
+`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. Requests taking longer than 220 ms show a waiting screen. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
 
 On sign-in, `LearnPage` loads progress only from the server: it fetches `GET /v1/progress`, derives display state with `progressFromSnapshot` (`progressServer.ts`), and shows the per-account cache only until that fetch lands. There is no merge-on-sign-in any more.
 
@@ -119,15 +119,15 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Loading states
 
-`components/Skeleton.tsx` is the shared shimmer placeholder. It covers the account control while the stored session is exchanged, and the preparation screen previews the shape of the upcoming exercise with a few skeleton lines and stat blocks. Skeletons are hidden from assistive technology and stop shimmering under reduced motion.
+`components/Skeleton.tsx` is the shared shimmer placeholder. It covers the account control while the stored session is exchanged, and Rugo appears on slower lesson requests. Skeletons are hidden from assistive technology and stop shimmering under reduced motion.
 
 ## Motion
 
-`src/motion/` holds the timing system: `tokens.ts` defines the durations, one easing curve, three springs, and the page and list variants, and `AnimatedNumber` counts a value up. Every animation takes its numbers from there.
+`src/motion/` holds the timing system: `tokens.ts` defines the durations, one easing curve, three springs, and the page and list variants, and `AnimatedNumber` counts a value up.
 
 The page body is a `motion.div.page-slot` keyed by page and swapped through `AnimatePresence mode="wait"`; the wrapper carries the column sizing that the screen used to own.
 
-Starting a lesson opens a full-screen curtain from the control that was pressed (`LessonLaunch`), carrying the chapter, level name, round count and WPM goal while the preparation screen starts underneath. The intro screens exit upward, and the first round assembles its header, exercise, keyboard and actions in sequence. Later rounds swap as one unit. The curtain is skipped entirely under reduced motion. Feedback animations (typing, combo, buttons) stay under 400 ms and animate only transform and opacity. Infinite ambient motion is limited to the current-level halo, the START bob, the streak flame, and Rugo.
+Rugo waves on the welcome screen and celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. Later rounds swap as one unit. Feedback appears on individual keys, keeping the text still on mistakes. Pause is beside the sound control. Results keep the chart, daily progress and sharing in an optional disclosure.
 
 `MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. Nothing in CSS sets a `transform` transition on an element framer-motion drives.
 

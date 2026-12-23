@@ -71,3 +71,47 @@
   .speed-line { animation: none; stroke-dashoffset: 0; }
   .speed-dot { animation: none; opacity: 1; }
 }
+
+.lesson-focused .result-screen {
+  background:linear-gradient(#f5f2ff,white 60%,#fff7ec);
+  position:relative;
+  isolation:isolate;
+}
+.result-screen .meadow { z-index:-1; max-height:280px; }
+.result-screen .result-content {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding-block:56px 32px;
+  gap:24px;
+  width:min(92%,580px);
+}
+.result-content .result-celebration { padding:0; width:100%; }
+.result-content .result-rugo .mascot.mascot-character { width:clamp(140px,24vh,240px); height:auto; }
+.result-content .result-stars { margin:12px 0; }
+.result-celebration .result-stars svg { width:36px; height:36px; }
+.result-content .result-detail { width:100%; }
+.result-content .result-stat > div { min-height:84px; padding:10px; }
+.result-stat small { white-space:nowrap; }
+.result-more summary { cursor:pointer; text-align:center; color:var(--deep-iris); font-weight:900; padding:12px; }
+.result-more > :not(summary) { margin-top:16px; }
+.result-screen .result-actions { justify-content:center; gap:20px; border-top:1px solid var(--hairline); }
+.result-actions button.result-continue { background:var(--iris); border-color:var(--deep-iris); }
+.retry-coaching { text-align:center; color:var(--muted); font-weight:800; font-size:18px; }
+.retry-coaching kbd {
+  display:inline-block;
+  padding:12px 24px;
+  background:white;
+  color:var(--iris);
+  font:600 32px var(--display);
+  border:2px solid #d7cffb;
+  border-bottom-width:7px;
+  border-radius:18px;
+  margin:0 auto 18px;
+}
+@media(max-width:480px) {
+  .result-screen .result-actions { gap:8px; padding:12px; }
+  .result-screen .result-actions button { letter-spacing:0; padding:0 9px; min-width:0; }
+  .result-content .result-stat > div { padding:8px 2px; }
+}

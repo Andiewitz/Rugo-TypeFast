@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { motion } from 'motion/react'
+import { Meadow } from '../Meadow'
 import { Mascot } from '../Mascot'
 import { lessons } from '../../curriculum'
 import { Icon } from '../Icon'
@@ -29,52 +30,66 @@ export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore
   const stars = starsFor(result.passed, result.accuracy)
   const missedKey = mostMissedKey(result.mistakes)
   const newBest = result.passed && result.wpm > bestBefore
-  const title = result.passed ? `Level ${lessons[index].levelIndex + 1} cleared!` : 'Keep practicing!'
-  const message = result.reason === 'mistakes' ? `This round allows ${maxMistakes} mistakes. You made ${result.mistakeCount}.` : !result.passed ? `Reach ${goalWpm} WPM to pass this lesson.` : newBest ? 'A new personal best. Rugo is cheering you on!' : 'Nice work! Every lesson builds your rhythm.'
+  const title = result.passed ? `Level ${lessons[index].levelIndex + 1} cleared!` : 'Let’s try that again'
+  const message = result.reason === 'mistakes'
+    ? `You made ${result.mistakeCount} mistakes. Aim for ${maxMistakes} or fewer.`
+    : !result.passed ? `You reached ${result.wpm} WPM. Aim for ${goalWpm} WPM.`
+    : result.accuracy === 100 ? 'Every letter right. Beautiful work!' : newBest ? 'Your fastest lesson yet!' : 'You finished all ten rounds!'
   const tip = result.reason === 'mistakes' ? (missedKey ? `Take it slowly with ${describeKey(missedKey)}, then try again.` : 'Take your time and try again.') : !result.passed ? `Try again and aim for ${goalWpm} WPM.` : missedKey ? `Give ${describeKey(missedKey)} some extra practice. You can retry this lesson anytime.` : stars < 3 ? `Hit 98% accuracy to earn 3 stars. You were ${98-result.accuracy}% away.` : 'Perfectly focused! You earned all 3 stars.'
 
-  return <motion.main className="result-screen" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: DUR.base, ease: EASE }}>
+  return <motion.main className={result.passed ? "result-screen" : "result-screen retry-screen"} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: DUR.base, ease: EASE }}>
+    <Meadow/>
     <button type="button" className="result-exit" aria-label="Exit results and return to learning path" onClick={onContinue}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <div className="result-sound"><SoundToggle compact/></div>
     <div className="result-content">
       <section className="result-celebration">
         {result.passed && <div className="result-confetti" aria-hidden="true">{confettiPieces.map((piece, i) => <i key={i} className={piece.round ? 'is-round' : ''} style={{ '--left': `${piece.left}%`, '--delay': `${piece.delay}ms`, '--duration': `${piece.duration}ms`, '--rotate': `${piece.rotate}deg`, background: piece.color } as CSSProperties} />)}</div>}
         <motion.div className="result-rugo" initial={{ opacity: 0, scale: .55, y: 18 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ ...SPRING.bouncy, delay: .05 }}><Mascot mood={result.passed ? 'celebrate' : 'encourage'}/></motion.div>
-        <div className="result-stars" aria-label={`${stars} out of 3 stars`}>{[1,2,3].map(n=><Icon key={n} name="star" size={46} className={n <= stars ? 'result-star-earned' : 'result-star-empty'}/>)}</div>
+        {result.passed && <div className="result-stars" aria-label={`${stars} out of 3 stars`}>{[1,2,3].map(n=><Icon key={n} name="star" size={46} className={n <= stars ? 'result-star-earned' : 'result-star-empty'}/>)}</div>}
         <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .22 }}>{title}</motion.h1>
         <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .3 }}>{message}</motion.p>
       </section>
-      <div className="result-detail">
+      {!result.passed ? <div className="retry-coaching">
+        {missedKey && <kbd>{describeKey(missedKey)}</kbd>}
+        <p>{tip}</p>
+      </div> : <div className="result-detail">
         <div className="result-stats">
           <motion.div className="result-stat result-stat-speed" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .34 }}>
             <span>{newBest ? 'New best' : 'Speed'}</span><div><strong><AnimatedNumber value={result.wpm}/></strong><small>WPM</small></div>
           </motion.div>
           <motion.div className="result-stat result-stat-accuracy" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .4 }}>
-            <span>Accuracy</span><div><strong><AnimatedNumber value={result.accuracy}/>%</strong><small>Clean</small></div>
+            <span>Accuracy</span><div><strong><AnimatedNumber value={result.accuracy}/>%</strong><small>{result.mistakeCount === 1 ? "1 mistake" : `${result.mistakeCount} mistakes`}</small></div>
           </motion.div>
           <motion.div className="result-stat result-stat-xp" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .46 }}>
             <span>XP earned</span><div><strong>+<AnimatedNumber value={result.passed ? xpReward : 0}/></strong><small>XP</small></div>
             {result.passed && xpReward > 0 && <motion.span className="result-xp-float" aria-hidden="true" initial={{ opacity: 0, y: 6 }} animate={{ opacity: [0, 1, 1, 0], y: -26 }} transition={{ duration: 1.4, delay: .9, ease: 'easeOut' }}>+{xpReward} XP</motion.span>}
           </motion.div>
         </div>
-        <motion.section className="result-chart-card" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .5 }}>
-          <div className="result-chart-heading"><h2>{retryRound ? 'Your speed this round' : 'Your speed this lesson'}</h2><span>{Math.round(result.seconds)}s elapsed</span></div>
-          <SpeedChart samples={result.samples} goal={goalWpm}/>
-        </motion.section>
-        <motion.div className="result-tip" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .56 }}><Icon name="star" size={25}/><span>{tip}</span></motion.div>
-        {daily
-          ? <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}>
-              <DailyLoopCard daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
-            </motion.div>
-          : <motion.div className="result-league" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}><Icon name="shield" className="shield" size={38}/><div><strong>Leagues</strong><span>Today's lessons count toward the daily league.</span></div></motion.div>}
-        {result.passed && <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .68 }}>
-          <ShareResultCard lessonName={lessons[index].name} wpm={result.wpm} accuracy={result.accuracy} stars={stars} streak={streak ?? daily?.streak} todayLessons={todayLessons ?? daily?.todayLessons} leagueRank={leagueRank ?? daily?.leagueRank}/>
-        </motion.div>}
-      </div>
+        <details className="result-more">
+          <summary>Lesson details &amp; sharing</summary>
+          <motion.section className="result-chart-card" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .5 }}>
+            <div className="result-chart-heading"><h2>{retryRound ? 'Your speed this round' : 'Your speed this lesson'}</h2><span>{Math.round(result.seconds)}s elapsed</span></div>
+            <SpeedChart samples={result.samples} goal={goalWpm}/>
+          </motion.section>
+          <motion.div className="result-tip" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .56 }}><Icon name="star" size={25}/><span>{tip}</span></motion.div>
+          {daily
+            ? <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}>
+                <DailyLoopCard daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
+              </motion.div>
+            : <motion.div className="result-league" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}><Icon name="shield" className="shield" size={38}/><div><strong>Leagues</strong><span>Today's lessons count toward the daily league.</span></div></motion.div>}
+          {result.passed && <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .68 }}>
+            <ShareResultCard lessonName={lessons[index].name} wpm={result.wpm} accuracy={result.accuracy} stars={stars} streak={streak ?? daily?.streak} todayLessons={todayLessons ?? daily?.todayLessons} leagueRank={leagueRank ?? daily?.leagueRank}/>
+          </motion.div>}
+        </details>
+      </div>}
     </div>
     <footer className="result-actions">
-      <button type="button" className="result-retry" onClick={onRetry}>{!result.passed ? (retryRound ? 'Retry round' : 'Try again') : stars < 3 ? 'Retry for 3 stars' : 'Practice again'}</button>
-      <button type="button" className="result-continue attention" onClick={result.passed && onNext ? onNext : onContinue}>{result.passed && onNext ? "Next lesson" : "Back to path"}</button>
+      <button type="button" className="result-retry" onClick={result.passed ? onRetry : onContinue}>
+        {!result.passed ? 'Back to path' : stars < 3 ? 'Retry for 3 stars' : 'Practice again'}
+      </button>
+      <button type="button" autoFocus={!result.passed} className="result-continue" onClick={result.passed ? onNext ?? onContinue : onRetry}>
+        {!result.passed ? (retryRound ? 'Retry round' : 'Try again') : onNext ? 'Next lesson' : 'Back to path'}
+      </button>
     </footer>
   </motion.main>
 }
