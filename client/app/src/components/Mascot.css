@@ -1,37 +1,32 @@
 .mascot { overflow: visible; }
-.rugo-head { transform-origin: 122px 122px; }
+.rugo-head { transform-origin: 100px 130px; }
 .mood-curious .rugo-head { transform: rotate(6deg); }
-.mood-thinking .rugo-head, .mood-encourage .rugo-head { transform: rotate(-6deg); }
-.rugo-near-arm { transform-origin: 111px 143px; }
-.rugo-far-arm { transform-origin: 150px 146px; }
-.mood-happy .rugo-near-arm { transform: rotate(-18deg); }
-.rugo-cheer .rugo-near-arm { transform: rotate(-32deg); }
-.rugo-cheer .rugo-far-arm { transform: rotate(-55deg); }
+.mood-thinking .rugo-head, .mood-encourage .rugo-head { transform: rotate(-7deg); }
+.rugo-wave { transform-origin: 143px 143px; }
 .rugo-eye { transform-box: fill-box; transform-origin: center; }
-.rugo-tail { transform-origin: 96px 161px; }
-.rugo-near-leg { transform-origin: 96px 160px; }
-.rugo-far-leg { transform-origin: 96px 160px; }
+.rugo-tail { transform-origin: 131px 172px; }
+.rugo-foot { transform-origin: 0 175px; }
 @media (prefers-reduced-motion: no-preference) {
   .rugo-head { transition: transform .28s ease-out; }
+  .motion-walk .rugo-foot { animation: rugo-step .8s ease-in-out infinite; }
+  .motion-walk .rugo-foot-right { animation-delay: -.4s; }
   .mascot-character .rugo-eye { animation: rugo-blink 5.3s infinite; }
   .mascot-character .rugo-tail { animation: rugo-sway 3.8s ease-in-out infinite alternate; }
-  .mood-happy .rugo-near-arm { animation: rugo-hello .42s ease-in-out 2; }
+  .mood-happy .rugo-wave { animation: rugo-hello .42s ease-in-out 2; }
   .mood-celebrate.mascot-character { transform-origin: bottom; animation: rugo-leap .7s ease-out; }
   .mood-encourage .rugo-head { animation: rugo-nod .5s ease-out; }
-  .motion-walk .rugo-near-leg { animation: rugo-step .8s linear infinite; }
-  .motion-walk .rugo-far-leg { animation: rugo-step .8s linear -.4s infinite; }
 }
 @keyframes rugo-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.06); } }
 @keyframes rugo-sway { to { transform: rotate(-5deg); } }
-@keyframes rugo-hello { 0%,100% { transform: rotate(-18deg); } 50% { transform: rotate(-40deg); } }
+@keyframes rugo-hello { 50% { transform: rotate(-21deg); } }
 @keyframes rugo-nod { 50% { transform: translateY(6px); } }
 @keyframes rugo-step {
-  0%,100% { transform: translateX(8px); }
-  50% { transform: translateX(-8px); }
-  75% { transform: translateY(-7px) rotate(-6deg); }
+  0%, 50%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-7px) scale(1.06); }
+  75% { transform: translateY(1px) scale(1.04,.96); }
 }
 @keyframes rugo-leap {
-  18% { transform: scale(1.06,.92); }
+  18% { transform: scale(1.08,.89); }
   54% { transform: translateY(-14%) rotate(-6deg); }
-  82% { transform: scale(1.04,.96); }
+  82% { transform: scale(1.05,.94); }
 }
