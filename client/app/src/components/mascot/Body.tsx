@@ -1,11 +1,12 @@
 import type { RugoMood } from './expressions'
 
-function Paw({ left, raised }: { left: boolean; raised: boolean }) {
-  return <g transform={left ? 'translate(200 0) scale(-1 1)' : undefined}>
-    <g className={raised ? 'rugo-wave' : 'rugo-rest'}>
-      <path d="M127 141Q144 137 156 151Q169 164 160 171Q151 181 131 164" fill="#df4b1a"/>
-      <path d="M128 141Q142 134 154 148Q161 145 164 151L166 158Q168 166 159 169Q149 174 132 159" fill="#ff8128"/>
-      <path d="M151 152l4-4M156 157l6-4" stroke="#ef5b20" strokeWidth="2.5" strokeLinecap="round"/>
+function HindLeg({ far }: { far: boolean }) {
+  return <g transform={far ? 'translate(45 -5) scale(.98 1)' : undefined}>
+    <g className={far ? 'rugo-far-leg' : 'rugo-near-leg'}>
+      <path d="M76 148C69 165 79 171 87 176L79 189L84 204H121Q126 190 108 187L115 172Q127 147 100 143Z" fill={far ? '#dc501d' : '#f66921'}/>
+      <path d="M78 196Q80 183 100 185Q116 183 124 195Q131 207 118 207H87Q76 207 78 196" fill={far ? '#ef6922' : '#ff8c2d'}/>
+      {[94,106,118].map((x,i) => <path key={x} transform={`translate(${x} ${i === 1 ? 199 : 198})`}
+        d="M-4 5Q-2 -7 4 0L7 5Q8 8 3 8H0Q-5 8 -4 5" fill="#fff0c4"/>)}
     </g>
   </g>
 }
@@ -14,29 +15,33 @@ export function Body({ mood }: { mood: RugoMood }) {
   const cheer = mood === 'celebrate'
   return <>
     <g className="rugo-tail">
-      <path d="M124 161Q169 203 189 141Q190 196 125 184" fill="#e95020"/>
-      <path d="M124 158Q165 192 189 141Q183 190 129 180" fill="#ff862d"/>
-      <path d="M185 155Q167 149 179 132L182 139Q190 134 187 122Q210 148 185 155" fill="#ffb124"/>
-      <path d="M186 154Q180 146 189 141Q195 151 186 154" fill="#fff3a9"/>
+      <path d="M107 141C72 147 32 147 9 114Q4 109 6 119C14 159 51 182 95 181Z" fill="#e65a1e"/>
+      <path d="M103 137C69 147 31 143 9 114Q4 109 6 119C24 159 53 166 95 170Z" fill="#ff842b"/>
+      <path d="M24 129L37 136L36 146Z M46 139L59 141L53 154Z M66 141L81 141L72 157Z" fill="#d54b1b"/>
     </g>
-    <path d="M59 120Q40 113 23 126L35 134L30 150Q52 143 59 155M141 120Q160 113 177 126L165 134L170 150Q148 143 141 155" fill="#db491e"/>
-    <path d="M62 125C30 178 71 191 100 191S170 178 138 125" fill="#f9671e"/>
-    <ellipse cx="100" cy="163" rx="30" ry="24" fill="#ffde97"/>
-    <g fill="#eb571d">
-      <rect x="52" y="172" width="37" height="24" rx="12"/>
-      <rect x="111" y="172" width="37" height="24" rx="12"/>
+    <HindLeg far/>
+    <path d="M84 114C84 130 67 139 72 159Q80 189 125 187C157 185 163 155 152 115Z" fill="#f86c20"/>
+    <path d="M107 161Q115 143 151 137C161 171 138 193 108 182Z" fill="#ffda92"/>
+    <path d="M99 146Q68 137 70 161Q71 178 93 182L104 175Z" fill="#ff882a"/>
+    <HindLeg far={false}/>
+    <path d="M76 160Q77 137 101 143Q121 147 115 166Q113 177 102 182Q78 183 76 160" fill="#ff882a"/>
+    <path d="M80 155L94 152L84 164ZM93 167L100 161L99 169Z" fill="#f26520"/>
+    <g fill="#008878">
+      <path d="M99 122Q67 105 42 122L58 126L53 137Q78 135 99 122"/>
+      <path d="M85 112Q123 126 157 115L152 138L133 150L87 133Z"/>
     </g>
-    <g fill="#ff902d">
-      <ellipse cx="70" cy="181" rx="18" ry="11"/>
-      <ellipse cx="130" cy="181" rx="18" ry="11"/>
+    <path d="M86 119Q121 133 156 120L155 134L134 144L87 129Z" fill="#22c8a4"/>
+    <path d="M134 130l3 5 6 1-6 3-3 5-3-5-6-3 6-1Z" fill="#fff3ae"/>
+    <g className={cheer ? 'rugo-cheer' : ''}>
+      <g className="rugo-far-arm">
+        <path d="M153 143Q156 153 168 150Q175 151 171 160Q152 169 147 149Z" fill="#dc581e"/>
+        <path d="M165 151Q170 149 173 154L166 154M166 156L172 156L172 160L166 159" fill="#ffe4a8"/>
+      </g>
+      <g className="rugo-near-arm">
+        <path d="M109 141Q102 147 112 158Q119 165 130 161Q139 157 133 150L122 151L119 142Z" fill="#df541c"/>
+        <path d="M108 140Q103 145 112 154Q117 160 130 157L134 153Q135 147 121 149Q116 137 108 140" fill="#ff962f"/>
+        <path d="M129 150L134 151L136 155L130 154M127 155L132 157L132 160L127 159" fill="#fff1ca"/>
+      </g>
     </g>
-    <Paw left raised={cheer}/>
-    <Paw left={false} raised={cheer || mood === 'happy' || mood === 'curious'}/>
-    <g fill="#008678">
-      <path d="M67 136Q36 118 12 148L30 147L28 159Q53 157 67 136"/>
-      <path d="M55 122Q100 133 145 122L142 140L97 158L58 140Z"/>
-    </g>
-    <path d="M55 125Q98 137 145 125L142 137L97 151L58 136Z" fill="#23c7a5"/>
-    <path d="M97 135l3 5 6 1-6 3-3 5-3-5-6-3 6-1Z" fill="#fff3ae"/>
   </>
 }

@@ -127,6 +127,8 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 The page body is a `motion.div.page-slot` keyed by page and swapped through `AnimatePresence mode="wait"`; the wrapper carries the column sizing that the screen used to own.
 
+Rugo is a stylized Rugops. Keep the deep muzzle, low facial ridges, tiny forearms, three-toed feet and tapering tail recognizable across poses. The SVG head doubles as the small navigation mark. Walking uses the same body with alternating leg movements.
+
 Rugo waves on the welcome screen and celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. Later rounds swap as one unit. Feedback appears on individual keys, keeping the text still on mistakes. Pause is beside the sound control. Results keep the chart, daily progress and sharing in an optional disclosure.
 
 `MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. Nothing in CSS sets a `transform` transition on an element framer-motion drives.
