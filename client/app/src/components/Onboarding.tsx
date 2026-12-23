@@ -8,7 +8,7 @@ import { Icon } from './Icon'
 import { Meadow } from './Meadow'
 import {
   PLACEMENT_TEXT, defaultOnboardingState, goalMinutes, placementFromSample,
-  placementFromWpm, writeOnboarding, type OnboardingGoal, type OnboardingExperience,
+  placementFromWpm, type OnboardingState, type OnboardingGoal, type OnboardingExperience,
 } from '../onboarding'
 import './Onboarding.css'
 
@@ -80,7 +80,7 @@ function Placement({ finish }: { finish: (sample: string, ms: number) => void })
   </>
 }
 
-export function Onboarding({ finish }: { finish: (index: number | null) => void }) {
+export function Onboarding({ finish }: { finish: (index: number | null, preferences: OnboardingState) => void }) {
   const { openAuthPrompt, status } = useAuth()
   const { play } = useSound()
   const [step, setStep] = useState<Step>('welcome')
@@ -101,9 +101,8 @@ export function Onboarding({ finish }: { finish: (index: number | null) => void 
     window.scrollTo(0,0)
   }
   function complete(index: number | null) {
-    writeOnboarding({ ...defaultOnboardingState(), completed:true, completedAt:new Date().toISOString(),
+    finish(index, { ...defaultOnboardingState(), completed:true, completedAt:new Date().toISOString(),
       goal, experience, placementWpm:score?.wpm ?? null, recommendedIndex:placement.recommendedIndex })
-    finish(index)
   }
   return <main className={`guide guide-${step}`}>
     <Meadow/>

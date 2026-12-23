@@ -5,7 +5,7 @@ import { Sidebar } from '../components/Sidebar'
 import { LearningPath } from '../components/LearningPath'
 import { ProgressPanel } from '../components/ProgressPanel'
 import { Lesson } from '../components/Lesson'
-import { readOnboarding, shouldShowOnboarding } from '../onboarding'
+import { defaultOnboardingState, readOnboarding, shouldShowOnboarding, writeOnboarding, type OnboardingState } from '../onboarding'
 import { Onboarding } from '../components/Onboarding'
 import { LeaguesPage } from './LeaguesPage'
 import { PracticePage } from './PracticePage'
@@ -34,7 +34,11 @@ export function LearnPage() {
   const { play } = useSound()
   const { status: authStatus, accessToken, openAuthPrompt, prompt, user } = useAuth()
   const userId = user?.id ?? ''
-  const [firstVisit, setFirstVisit] = useState(() => shouldShowOnboarding(initialProgress(), readOnboarding()))
+  const [preferences, setPreferences] = useState(() => readOnboarding() ?? defaultOnboardingState())
+  function savePreferences(next: OnboardingState) {
+    setPreferences(next)
+    if (!writeOnboarding(next)) setStorageUnavailable(true)
+  }
   const pendingLesson = useRef<number | null>(null)
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [page, setPage] = useState<Page>('Learn')
@@ -43,6 +47,7 @@ export function LearnPage() {
   const [loadingLesson, setLoadingLesson] = useState<number | null>(null)
   const [justCleared, setJustCleared] = useState<number | null>(null)
   const [progress, setProgress] = useState<Progress>(initialProgress)
+  const firstVisit = shouldShowOnboarding(progress, preferences)
   const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
   const [resultProgress, setResultProgress] = useState<Progress | null>(null)
   const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
@@ -182,7 +187,7 @@ export function LearnPage() {
     }
   }
 
-  const nextLessonIndex = Math.min(progress.completed, lessons.length - 1)
+  const nextLessonIndex = Math.min(progress.completed || preferences.recommendedIndex, lessons.length - 1)
   const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
@@ -198,8 +203,8 @@ export function LearnPage() {
 
   if (firstVisit && authStatus === 'loading') return <main aria-busy="true"/>
   if (firstVisit && authStatus === 'signed-out') {
-    return <Onboarding finish={index => {
-      setFirstVisit(false)
+    return <Onboarding finish={(index, next) => {
+      savePreferences(next)
       if (index !== null) {
         pendingLesson.current = index
         openAuthPrompt('signup', 'Save your goal and start your first lesson.')
@@ -236,7 +241,7 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
+          ? <LearningPath recommendation={preferences.recommendedIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
             : page === 'Sprint'
@@ -247,10 +252,10 @@ export function LearnPage() {
               ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
               ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
-              : <SettingsPage onLayoutChange={setKeyboardLayout}/>}
+              : <SettingsPage goal={preferences.goal} onGoalChange={goal => savePreferences({...preferences, goal})} onLayoutChange={setKeyboardLayout}/>}
       </motion.div>
     </AnimatePresence>
-    <ProgressPanel progress={progress} navigate={navigate}/>
+    <ProgressPanel goal={preferences.goal} progress={progress} navigate={navigate}/>
     {storageUnavailable && <p className="storage-notice" role="status">Progress could not be saved on this device. Check your browser storage settings.</p>}
   </div>
 }

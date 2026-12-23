@@ -1,4 +1,4 @@
-import { goalMinutes, readOnboarding } from '../onboarding'
+import { goalMinutes, type OnboardingGoal } from '../onboarding'
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Icon } from './Icon'
@@ -11,13 +11,14 @@ import { dayBoundarySummary } from '../dayBoundary.ts'
 import { NextAchievementCard } from './Achievements'
 import './ProgressPanel.css'
 
-export function ProgressPanel({progress, navigate}: {progress:Progress; navigate:(page:Page)=>void}) {
+export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; progress:Progress; navigate:(page:Page)=>void}) {
   const streakState = streakSummary(progress.dates)
   const boundaries = dayBoundarySummary()
   const count = streakState.current
   const stats = [{icon:'fire', value: count, label:'STREAK'}, {icon:'bolt', value: progress.xp, label:'TOTAL XP'}, {icon:'star', value: progress.bestWpm, label:'BEST WPM'}] as const
-  const minutes = goalMinutes(readOnboarding()?.goal ?? 'steady')
-  const goals = [{label:`Type for ${minutes} minutes`, value:`${Math.min(minutes,Math.floor(progress.todaySeconds/60))} / ${minutes}`, percent:Math.min(100,progress.todaySeconds/(minutes*60)*100)}, {label:'Hit 40 WPM once', value:progress.todayBest>=40?'Done':'0 / 1', percent:progress.todayBest>=40?100:0}, {label:'Finish 3 lessons', value:`${Math.min(3,progress.todayLessons)} / 3`, percent:Math.min(100,progress.todayLessons/3*100)}]
+  const minutes = goalMinutes(goal)
+  const percent = Math.min(100, progress.todaySeconds / (minutes * 60) * 100)
+  const elapsed = Math.min(minutes, Math.floor(progress.todaySeconds / 60))
   const now = new Date(); const monday = new Date(now); monday.setDate(now.getDate() - (now.getDay() + 6) % 7)
 
   const [xpFlash, setXpFlash] = useState(false)
@@ -58,16 +59,18 @@ export function ProgressPanel({progress, navigate}: {progress:Progress; navigate
     <section className="card goals">
       <h2>Today’s practice</h2>
       <p className="goals-note">Time spent in completed lessons</p>
-      {goals.map((goal,i) => {
-        const bar = <div className="goal" key={goal.label}>
-          <div><span>{goal.label}</span><span>{goal.value}</span></div>
-          <div className="progress-track" role="progressbar" aria-label={goal.label} aria-valuenow={Math.round(goal.percent)} aria-valuemin={0} aria-valuemax={100}>
-            <div className={goal.percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{width:goal.percent+'%'}}/>
-          </div>
+      <div className="goal">
+        <div><span>Type for {minutes} minutes</span><span>{elapsed} / {minutes}</span></div>
+        <div className="progress-track" role="progressbar" aria-label="Daily typing time" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
+          <div className={percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{width:percent+'%'}}/>
         </div>
-        return i === 0 ? bar : <details key={goal.label}><summary>{goal.label}</summary>{bar}</details>
-      })}
-      <details><summary>Reset times</summary><p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests use UTC · resets in {boundaries.utcResetIn}.</p></details>
+      </div>
+      <details>
+        <summary>More goals &amp; reset times</summary>
+        <div className="goal"><div><span>Hit 40 WPM once</span><span>{progress.todayBest >= 40 ? 'Done' : '0 / 1'}</span></div></div>
+        <div className="goal"><div><span>Finish 3 lessons</span><span>{Math.min(3,progress.todayLessons)} / 3</span></div></div>
+        <p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests reset in {boundaries.utcResetIn}.</p>
+      </details>
     </section>
     <NextAchievementCard input={{ lessons: progress.lessons, completed: progress.completed, bestWpm: progress.bestWpm, xp: progress.xp, streak: count }}/>
   </aside>

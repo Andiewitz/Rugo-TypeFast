@@ -94,3 +94,15 @@ button{cursor:pointer}.nav-item{width:100%;text-align:left;background:transparen
   .sidebar nav .nav-item { padding:4px 0; flex-direction:column; justify-content:center; gap:2px; font:800 clamp(10px,2.9vw,14px) Nunito,sans-serif; }
   .sidebar .nav-item svg { width:21px; height:21px; }
 }
+
+/* Use one primary action across course, practice and account screens. */
+#root :is(.primary-button, .account-primary, .auth-submit, .sprint-primary, .practice-sprint button,
+  .custom-practice-primary, .home-row-actions button:last-child, .lesson-paused button,
+  .share-primary, .friend-league-row button) {
+  color:white;
+  background:var(--iris);
+  border-color:var(--deep-iris);
+}
+#root :is(.primary-button, .account-primary, .auth-submit, .sprint-primary, .practice-sprint button,
+  .custom-practice-primary, .home-row-actions button:last-child, .lesson-paused button,
+  .share-primary, .friend-league-row button):enabled:hover { background:#5032d7; }

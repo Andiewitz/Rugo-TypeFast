@@ -10,3 +10,6 @@
 .build-version { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-top:20px; padding:14px 16px; background:#f4f2ff; border-radius:14px; }
 .build-version dt { color:#5e5a80; font-weight:800; font-size:14px; }
 .build-version dd { margin:0; color:#1f1a3d; font:800 16px Nunito,sans-serif; font-variant-numeric:tabular-nums; }
+.goal-options { display:flex; gap:8px; margin-top:16px; }
+.goal-options button { flex:1; align-items:center; justify-content:center; text-align:center; padding:12px 4px; font-weight:900; color:var(--muted); }
+.goal-options button[aria-pressed=true] { background:var(--mist); border-color:var(--iris); color:var(--deep-iris); }

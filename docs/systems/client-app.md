@@ -22,7 +22,7 @@ App (MotionConfig)
         ├── PracticePage       warm-up, sprint, custom text  (page = Practice)
         ├── SprintPage         60-second typing sprint      (page = Sprint)
         ├── ProfilePage        stats, achievements, settings (page = Profile)
-        ├── SettingsPage       keyboard layout, build version (page = Settings)
+        ├── SettingsPage       daily goal, keyboard layout, build version (page = Settings)
         ├── LeaguesPage        daily UTC league + friends    (page = Leagues)
         ├── QuestsPage         daily quests                 (page = Quests)
         ├── ProgressPanel      XP, streak, daily goals, next milestone
@@ -71,7 +71,7 @@ New visitors see a full-screen introduction before the course. Returning learner
 can sign in directly. The four-key warm-up works with a keyboard or by tapping
 the keys. Experienced learners can try placement. The timer stops on the last
 input, and the selected 5, 10 or 15 minute goal drives the daily progress panel.
-The ten-minute quest remains a separate challenge. Choosing signup queues the
+The target can be changed for this device in Settings. The ten-minute quest remains a separate challenge. Choosing signup queues the
 lesson until the dialog closes successfully. Dismissing it leaves the learner on
 the map. Only account lessons earn XP and advance course progress.
 

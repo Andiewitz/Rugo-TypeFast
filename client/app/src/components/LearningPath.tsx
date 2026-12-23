@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { chapters, lessons, LEVELS_PER_CHAPTER } from '../curriculum'
-import { readOnboarding } from '../onboarding'
 import { Mascot } from './Mascot'
 import { Meadow } from './Meadow'
 import { LevelNode } from './LevelNode'
@@ -9,6 +8,7 @@ import { useSound } from '../sound/SoundProvider'
 import './LearningPath.css'
 
 type PathProps = {
+  recommendation: number
   completed: number
   stars: number[]
   unearnedLevels: number[]
@@ -17,10 +17,9 @@ type PathProps = {
   hasLegacy: boolean
 }
 
-export function LearningPath({ completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
+export function LearningPath({ recommendation, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
   const { play } = useSound()
   const [pose, setPose] = useState(0)
-  const [recommendation] = useState(() => readOnboarding()?.recommendedIndex ?? 0)
   const active = Math.min(completed || recommendation, lessons.length - 1)
   const currentChapter = Math.floor(active / LEVELS_PER_CHAPTER)
   const current = useRef<HTMLElement>(null)
