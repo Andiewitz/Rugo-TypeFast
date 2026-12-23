@@ -4,7 +4,7 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 
 ## Course structure
 
-- The path shows all 65 levels as circular nodes. Horizontal positions vary between visits, and future levels stay locked.
+- The path shows all 65 levels as circular nodes. The path follows a fixed curve. New learners can open their recommended level or start at level one. Other future levels stay locked.
 - Locked labels use dark, readable text.
 - Each new lesson opens with an introduction, a practice preview, and chapter-specific tips. Replays go straight to practice.
 - Every level has 10 randomized rounds drawn from at least ten distinct, authored examples for that level. Hand drills add fresh key or word practice, and short complete examples may be paired into longer rounds without scrambling their words.

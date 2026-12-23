@@ -55,8 +55,20 @@ export function ProgressPanel({progress, navigate}: {progress:Progress; navigate
         {!streakState.todayDone && <button type="button" className="streak-status-button" onClick={() => navigate('Learn')}>{streakState.atRisk ? 'Practice now' : 'Start a lesson'}</button>}
       </div>
     </section>
-    <section className="card goals"><h2>Daily goals</h2><p className="goals-note">Completed lessons count toward your goals.</p><p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests use UTC · resets in {boundaries.utcResetIn}.</p>{goals.map(goal => <div className={`goal ${goal.percent === 100 ? 'goal-complete' : ''}`} key={goal.label}><div><span>{goal.label}</span><span className={goal.percent === 100 ? 'done-text' : ''}>{goal.value}{goal.percent === 100 && <motion.span className="goal-check" aria-hidden="true" initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={SPRING.bouncy}>✓</motion.span>}</span></div><div className="progress-track" role="progressbar" aria-label={goal.label} aria-valuenow={Math.round(goal.percent)} aria-valuemin={0} aria-valuemax={100}><motion.div className={goal.percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{ width: '100%', transformOrigin: 'left center' }} initial={{ scaleX: 0 }} animate={{ scaleX: goal.percent / 100 }} transition={SPRING.soft}/></div></div>)}</section>
+    <section className="card goals">
+      <h2>Today’s practice</h2>
+      <p className="goals-note">Time spent in completed lessons</p>
+      {goals.map((goal,i) => {
+        const bar = <div className="goal" key={goal.label}>
+          <div><span>{goal.label}</span><span>{goal.value}</span></div>
+          <div className="progress-track" role="progressbar" aria-label={goal.label} aria-valuenow={Math.round(goal.percent)} aria-valuemin={0} aria-valuemax={100}>
+            <div className={goal.percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{width:goal.percent+'%'}}/>
+          </div>
+        </div>
+        return i === 0 ? bar : <details key={goal.label}><summary>{goal.label}</summary>{bar}</details>
+      })}
+      <details><summary>Reset times</summary><p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests use UTC · resets in {boundaries.utcResetIn}.</p></details>
+    </section>
     <NextAchievementCard input={{ lessons: progress.lessons, completed: progress.completed, bestWpm: progress.bestWpm, xp: progress.xp, streak: count }}/>
-    <motion.section className="card league" initial={{opacity:0, y:14}} animate={{opacity:1, y:0}} transition={{delay:.28, duration:.3, ease:'easeOut'}} whileHover={{y:-2}}><div className="league-info"><Icon name="shield" size={44} className="shield"/><div><h2>Leagues</h2><p>{progress.todayLessons === 0 ? "No lessons today yet. Play to enter today's league." : `${progress.todayLessons} lesson${progress.todayLessons === 1 ? '' : 's'} today. See where you stand.`}</p></div></div><motion.button type="button" className="league-button" onClick={()=>navigate('Leagues')} whileHover={{scale:1.02}} whileTap={{scale:.97}}>VIEW LEAGUE</motion.button></motion.section>
   </aside>
 }
