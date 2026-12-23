@@ -9,7 +9,7 @@ This repository holds everything needed to run it: the course app, a small marke
 | Folder | What it is | Language |
 | --- | --- | --- |
 | `client/app` | The course itself | React 19, Vite, TypeScript |
-| `client/web` | Public website | Astro |
+| `client/web` | Static site | Vite |
 | `services/user` | Accounts, login, sessions, roles, email | Go |
 | `tests` | Course tests, integration tests, load tests | Node, Go, k6 |
 | `docs` | How everything works | Markdown |

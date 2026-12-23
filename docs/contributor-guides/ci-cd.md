@@ -52,7 +52,7 @@ Publishing an image is not deploying it. The deploy job it calls is for the self
 
 ## Deploying
 
-Production currently runs on Railway. `rugo-web` has no GitHub source, so it is always released manually with the Railway CLI. `Rugo-TypeFast` is released by `railway-deploy.yml`, which runs `railway up` once `ci.yml` passes on `main`. The service also has a Railway GitHub trigger for `main` with **Wait for CI**, but Railway receives no push events for this repository, so that trigger never fires; see [Deploy path status](#deploy-path-status).
+Production runs on Railway. After `ci.yml` passes on `main`, `railway-deploy.yml` deploys both the `rugo-web` frontend and the `Rugo-TypeFast` API. Railway's own GitHub trigger is inactive because its GitHub app does not receive push events for this repository.
 
 The Compose path at the end of this section is a self-hosted alternative. It is not the current production deployment.
 
@@ -60,7 +60,7 @@ The Compose path at the end of this section is a self-hosted alternative. It is 
 
 | Service | Role | Public URL | Source |
 | --- | --- | --- | --- |
-| `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | Local uploads; no GitHub repo |
+| `rugo-web` | nginx-served Vite frontend | https://rugo-web-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, released by `railway-deploy.yml` after CI on `main` |
 | `Rugo-TypeFast` | Go API | https://rugo-typefast-production.up.railway.app | `Andiewitz/Rugo-TypeFast`, released by `railway-deploy.yml` after CI on `main` |
 | `Postgres` | PostgreSQL database | Private only | Railway Postgres |
 
@@ -164,59 +164,9 @@ Variables go on the service, under **Variables**, not in the repository. The dat
 
 #### Frontend service
 
-`rugo-web` is a static Vite bundle served by nginx. It has no GitHub source and auto-deploy is unavailable (`NO_REPO` in Railway), so merging to `main` does not update production. Every release is a fresh upload of `client/app/dist`.
+`rugo-web` serves the `client/app` Vite build through nginx. The deploy workflow builds the app from the commit CI tested, uploads only the built assets and nginx configuration to the Railway `rugo-web` service, and waits until the production URL serves that build's asset fingerprint. The frontend is a separate service from the API, so the workflow deploys and health-checks both.
 
-The production build uses the API URL compiled into `client/app/src/auth/config.ts` unless `VITE_API_URL` is set at build time. That default is `https://rugo-typefast-production.up.railway.app`; leave it unset for the normal production build.
-
-#### Redeploy the frontend
-
-Run the build from the repository root, then upload a minimal context containing the built `dist` plus the Dockerfile and nginx template. Do not upload the repository root: its [`Dockerfile`](../../Dockerfile) builds the Go API, not the frontend.
-
-```bash
-npm run build --workspace @rugo/app
-commit=$(git rev-parse --short HEAD)
-
-ctx=$(mktemp -d)
-mkdir "$ctx/dist"
-cp -r client/app/dist/. "$ctx/dist/"
-
-cat > "$ctx/nginx.conf.template" <<'EOF'
-server {
-  listen ${PORT};
-  server_name _;
-  root /usr/share/nginx/html;
-  index index.html;
-
-  location /assets/ {
-    try_files $uri =404;
-    expires 1y;
-    add_header Cache-Control "public, immutable";
-  }
-
-  location / {
-    try_files $uri $uri/ /index.html;
-  }
-}
-EOF
-
-cat > "$ctx/Dockerfile" <<'EOF'
-FROM nginx:alpine
-RUN rm -f /etc/nginx/conf.d/default.conf
-COPY nginx.conf.template /etc/nginx/templates/default.conf.template
-COPY dist /usr/share/nginx/html
-EOF
-
-cd "$ctx"
-railway link --project 54dd584a-bbb6-42b6-bae1-82e650915680 \
-  --environment production --service rugo-web
-railway up --service rugo-web --environment production --ci \
-  --message "Deploy web $commit"
-cd - >/dev/null
-```
-
-The temporary context can be removed after the upload. The nginx template listens on Railway's `PORT` and falls back to `index.html`, so client-side routes such as `/u/<handle>` resolve on a hard refresh. Only `COPY dist` is published; copying the whole context would expose the Dockerfile and nginx template as files.
-
-`railway up` prints a deployment URL and build logs, then exits after `Deploy complete` in CI mode. Wait for the service's deployment status to become `SUCCESS` before checking the site.
+The production build uses the API URL compiled into `client/app/src/auth/config.ts` unless `VITE_API_URL` is set at build time. That default is `https://rugo-typefast-production.up.railway.app`.
 
 #### Verify a Railway deploy
 
@@ -346,7 +296,7 @@ rsync -av deploy@<host>:/srv/type-fast/backups/ ./type-fast-backups/
 
 ## Not automated
 
-- Production deploys for the frontend (`rugo-web`) are manual: it has no GitHub source in Railway and every release is a fresh upload of `client/app/dist`.
+- Production deploys for both Railway services run from GitHub Actions after CI passes on `main`.
 - Browser end-to-end tests: no runner is configured.
 - Load tests: `tests/k6` is opt-in and needs a running API.
 - Backups: `scripts/backup.sh` dumps the database in PostgreSQL custom format, writes a SHA-256 check file, uploads both outside the host with `rclone`, and deletes dumps older than `BACKUP_RETENTION_DAYS` (default 14). The nightly `backup.yml` workflow runs the same script and then restores the newest dump into a throwaway database, compares `users` and `audit_events` row counts, and signs in against an API booted on the restored data. A dump that has never been restored is not a backup, so the restore is part of the job, not a separate chore. See [Backups and restore](#backups-and-restore).
@@ -358,11 +308,11 @@ The API deploy is a workflow again (`railway-deploy.yml`), because Railway's own
 
 Verified on 2026-12-07 against project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e650915680`), environment `production`.
 
-On 2026-12-08 the push path was replaced with `railway-deploy.yml`, a `workflow_run` job that runs `railway up` after `ci.yml` succeeds on `main` (see [Set up the deploy token](#set-up-the-deploy-token)). It requires `RAILWAY_TOKEN` in the repository secrets and had not run when this was written, so its first run after that secret exists is the verification.
+On 2026-12-08 the push path was replaced with `railway-deploy.yml`, a `workflow_run` job that runs `railway up` after `ci.yml` succeeds on `main` (see [Set up the deploy token](#set-up-the-deploy-token)). It requires `RAILWAY_TOKEN` in the repository secrets. The workflow deploys the frontend and API, then verifies each service.
 
 - `ci.yml` runs on push to `main` and passed on both the `09fdca2` and `59efe76` pushes (all five jobs green), so the CI gate itself works.
 - No Railway deployment was created for either push. The trigger exists and is correct (provider `GitHub`, repository `Andiewitz/Rugo-TypeFast`, branch `main`, `checkSuites: true`, `validCheckSuites: 1`), but Railway received no push event to act on.
 - The repository is public, and Railway's API answers `gitHubRepoAccessAvailable` with `Not Authorized`. That is what an installation which cannot see the repository reports, and a trigger can be created for a public repository without that installation — which is why the settings can look right while no deploy starts.
 - The API was released manually with `railway up --service Rugo-TypeFast --environment production --ci --message "Deploy API 59efe76"`. Deployment `bcd306d9-8a06-403f-b0df-f891801aeb1b` reached `SUCCESS`, `/healthz` returned `200` on all 224 probes taken every two seconds across the cutover, and the previous deployment was removed only after the new one was healthy.
 
-Installing the Railway GitHub App on `Andiewitz/Rugo-TypeFast` (or connecting the repository under the service's **Settings → Source**) would make Railway's own trigger work. Do that only after removing or disabling `railway-deploy.yml`, or the same push will deploy twice. Until then, `railway-deploy.yml` is the deploy path: a merge to `main` is not a deploy until the workflow's `Deploy API` job succeeds.
+Installing the Railway GitHub App on `Andiewitz/Rugo-TypeFast` (or connecting the repository under the service's **Settings → Source**) would make Railway's own trigger work. Do that only after removing or disabling `railway-deploy.yml`, or the same push will deploy twice. Until then, `railway-deploy.yml` is the deploy path: a merge to `main` is not a deploy until both deployment jobs succeed.
