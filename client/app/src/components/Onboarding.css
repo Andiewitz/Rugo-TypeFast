@@ -50,6 +50,27 @@
 .guide-welcome h1 { font-size:clamp(48px,6vw,82px); letter-spacing:-.02em; }
 .guide p { color:var(--muted); font-size:clamp(17px,2vw,21px); font-weight:700; margin-top:13px; text-wrap:balance; }
 .guide-welcome p { font-size:clamp(19px,2vw,25px); }
+.guide-desktop-hint {
+  display:none;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  width:min(100%,360px);
+  margin:22px auto -12px;
+  padding:12px 16px;
+  border:1px solid #ded7fb;
+  border-radius:15px;
+  background:#f5f2ff;
+  color:var(--deep-iris);
+  font-size:14px;
+  font-weight:800;
+  line-height:1.35;
+  text-align:left;
+}
+.guide-desktop-hint svg { flex:0 0 auto; }
+@media(max-width:700px) {
+  .guide-desktop-hint { display:flex; }
+}
 .guide-cta {
   margin-top:32px;
   padding:15px 28px;
