@@ -236,12 +236,6 @@ jobs:
           COPY dist /usr/share/nginx/html
           EOF
 
-      - name: Link the Railway frontend service
-        run: |
-          cd "$RUNNER_TEMP/rugo-web"
-          railway link --project 54dd584a-bbb6-42b6-bae1-82e650915680 \
-            --environment production --service rugo-web
-
       - name: Upload the frontend to Railway
         run: |
           cd "$RUNNER_TEMP/rugo-web"
