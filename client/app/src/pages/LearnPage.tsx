@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { Mascot } from '../components/Mascot'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Sidebar } from '../components/Sidebar'
 import { LearningPath } from '../components/LearningPath'
 import { ProgressPanel } from '../components/ProgressPanel'
 import { Lesson } from '../components/Lesson'
-import { LessonLoading } from '../components/LessonLoading'
-import { LessonLaunch, type LaunchPoint } from '../components/LessonLaunch'
+import { defaultOnboardingState, readOnboarding, shouldShowOnboarding, writeOnboarding, type OnboardingState } from '../onboarding'
 import { Onboarding } from '../components/Onboarding'
 import { LeaguesPage } from './LeaguesPage'
 import { PracticePage } from './PracticePage'
@@ -17,7 +17,6 @@ import { initialProgress, lessons, todayKey, type Page, type Progress } from '..
 import { useSound } from '../sound/SoundProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { starsFor } from '../components/lesson/stars'
-import { ROUNDS_PER_LEVEL } from '../components/lesson/rounds'
 import { resetDailyTotals } from '../dailyProgress'
 import { isFirstClear } from '../courseProgress'
 import { levelIndex, levelKey } from '../progressMerge'
@@ -31,31 +30,24 @@ import { DUR, EASE, pageVariants } from '../motion/tokens'
 
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
 
-type Launch = { eyebrow: string; title: string; detail: string; origin: LaunchPoint }
-
-function pressedOrigin(): LaunchPoint {
-  const element = document.activeElement
-  // Only a pressed control gives a useful origin; the document body would
-  // report a rect the size of the whole page.
-  const control = element instanceof HTMLElement && element.matches('button, a[href], [role="button"]') ? element : null
-  const rect = control?.getBoundingClientRect()
-  if (rect && rect.width > 0 && rect.height > 0) return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-  return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
-}
-
 export function LearnPage() {
   const { play } = useSound()
-  const { status: authStatus, accessToken, openAuthPrompt, user } = useAuth()
+  const { status: authStatus, accessToken, openAuthPrompt, prompt, user } = useAuth()
   const userId = user?.id ?? ''
-  const reduceMotion = useReducedMotion()
+  const [preferences, setPreferences] = useState(() => readOnboarding() ?? defaultOnboardingState())
+  function savePreferences(next: OnboardingState) {
+    setPreferences(next)
+    if (!writeOnboarding(next)) setStorageUnavailable(true)
+  }
+  const pendingLesson = useRef<number | null>(null)
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [page, setPage] = useState<Page>('Learn')
   const [direction, setDirection] = useState(1)
   const [lesson, setLesson] = useState<number | null>(null)
   const [loadingLesson, setLoadingLesson] = useState<number | null>(null)
   const [justCleared, setJustCleared] = useState<number | null>(null)
-  const [launch, setLaunch] = useState<Launch | null>(null)
   const [progress, setProgress] = useState<Progress>(initialProgress)
+  const firstVisit = shouldShowOnboarding(progress, preferences)
   const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
   const [resultProgress, setResultProgress] = useState<Progress | null>(null)
   const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
@@ -128,13 +120,8 @@ export function LearnPage() {
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  useEffect(() => {
-    if (!launch) return
-    const timer = window.setTimeout(() => setLaunch(null), 1000)
-    return () => window.clearTimeout(timer)
-  }, [launch])
-
   function navigate(next: Page) {
+    lessonRequestRef.current += 1
     resultRequestRef.current += 1
     setDirection(PAGE_ORDER.indexOf(next) >= PAGE_ORDER.indexOf(page) ? 1 : -1)
     setJustCleared(null)
@@ -146,29 +133,27 @@ export function LearnPage() {
     setPage(next)
     window.scrollTo(0, 0)
   }
-  const openLesson = useCallback((index: number) => { setLoadingLesson(null); setLesson(index) }, [])
   function startLesson(index: number) {
-    if (authStatus !== 'signed-in') { openAuthPrompt('signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
+    if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt('signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
     resultRequestRef.current += 1
-    const next = lessons[index]
-    if (!reduceMotion) {
-      setLaunch({
-        eyebrow: `Chapter ${next.chapterIndex + 1} · Level ${next.levelIndex + 1}`,
-        title: next.name,
-        detail: `${ROUNDS_PER_LEVEL} rounds · ${next.minWpm} WPM goal`,
-        origin: pressedOrigin(),
-      })
-    }
     play('select')
     setJustCleared(null)
-    setServerLesson(null)
-    setLesson(null)
-    setResultProgress(null)
-    setResultLeague(null)
-    setLoadingLesson(index)
     const request = ++lessonRequestRef.current
     const key = levelKey(index)
-    if (key) void fetchLesson(editionRef.current, key).then(found => { if (lessonRequestRef.current === request) setServerLesson(found) })
+    // Fast responses go directly to the exercise. Only show a loader on slower connections.
+    const delay = window.setTimeout(() => {
+      if (lessonRequestRef.current === request) setLoadingLesson(index)
+    }, 220)
+    const pending = key ? fetchLesson(editionRef.current, key) : Promise.resolve(null)
+    void pending.then(found => {
+      window.clearTimeout(delay)
+      if (lessonRequestRef.current !== request) return
+      setResultProgress(null)
+      setResultLeague(null)
+      setServerLesson(found)
+      setLoadingLesson(null)
+      setLesson(index)
+    })
     window.scrollTo(0, 0)
   }
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
@@ -202,27 +187,47 @@ export function LearnPage() {
     }
   }
 
-  const nextLessonIndex = Math.min(progress.completed, lessons.length - 1)
+  const nextLessonIndex = Math.min(progress.completed || preferences.recommendedIndex, lessons.length - 1)
   const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
-  const launchOverlay = <AnimatePresence>{launch && <LessonLaunch key="launch" eyebrow={launch.eyebrow} title={launch.title} detail={launch.detail} origin={launch.origin} />}</AnimatePresence>
+
+  // Wait for the success animation. Closing without signing in cancels the handoff.
+  const resumeLesson = useEffectEvent((index: number) => startLesson(index))
+  useEffect(() => {
+    if (prompt || pendingLesson.current === null) return
+    const index = pendingLesson.current
+    pendingLesson.current = null
+    if (authStatus === 'signed-in') resumeLesson(index)
+  }, [prompt, authStatus])
+
+  if (firstVisit && authStatus === 'loading') return <main aria-busy="true"/>
+  if (firstVisit && authStatus === 'signed-out') {
+    return <Onboarding finish={(index, next) => {
+      savePreferences(next)
+      if (index !== null) {
+        pendingLesson.current = index
+        openAuthPrompt('signup', 'Save your goal and start your first lesson.')
+      }
+    }}/>
+  }
 
   if (loadingLesson !== null || lesson !== null) {
     return <>
-      {launchOverlay}
       <AnimatePresence mode="wait" initial={false}>
         {loadingLesson !== null
-          ? <LessonLoading key={`loading-${loadingLesson}`} index={loadingLesson} onReady={openLesson}/>
+          ? <main key="loading" className="lesson-wait" role="status">
+              <Mascot mood="thinking"/>
+              <h1>Getting your lesson ready…</h1>
+            </main>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { resultRequestRef.current += 1; setLesson(null); setResultProgress(null); setResultLeague(null); setKeyboardLayout(readKeyboardLayout()); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
+              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { lessonRequestRef.current += 1; resultRequestRef.current += 1; setLesson(null); setResultProgress(null); setResultLeague(null); setKeyboardLayout(readKeyboardLayout()); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
             </motion.div>}
       </AnimatePresence>
     </>
   }
 
   return <div className="app-shell">
-    {launchOverlay}
     <Sidebar page={page} navigate={navigate} keyboardLayout={keyboardLayout}/>
     <AnimatePresence mode="wait" initial={false} custom={direction}>
       <motion.div
@@ -236,7 +241,7 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} onboarding={<Onboarding progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your progress and daily streak.')} startLesson={startLesson}/>}/>
+          ? <LearningPath recommendation={preferences.recommendedIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
             ? <PracticePage progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
             : page === 'Sprint'
@@ -247,10 +252,10 @@ export function LearnPage() {
               ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
               ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
-              : <SettingsPage onLayoutChange={setKeyboardLayout}/>}
+              : <SettingsPage goal={preferences.goal} onGoalChange={goal => savePreferences({...preferences, goal})} onLayoutChange={setKeyboardLayout}/>}
       </motion.div>
     </AnimatePresence>
-    <ProgressPanel progress={progress} navigate={navigate}/>
+    <ProgressPanel goal={preferences.goal} progress={progress} navigate={navigate}/>
     {storageUnavailable && <p className="storage-notice" role="status">Progress could not be saved on this device. Check your browser storage settings.</p>}
   </div>
 }

@@ -19,3 +19,9 @@
 @media (prefers-reduced-motion: reduce) { .practice-list button, .practice-list button > span:last-child { transition: none; } .practice-list button:hover > span:last-child { transform: none; } }
 .practice-list button span:first-child { display: grid; gap: 3px; }
 .practice-list small { color: #615b80; }
+.practice-card .practice-tools { margin:28px 0 36px; grid-template-columns:repeat(auto-fit,minmax(min(198px,100%),1fr)); gap:18px; }
+.practice-tools > div { display:flex; flex-direction:column; align-items:flex-start; padding:22px; border:0; gap:24px; border-radius:20px; }
+.practice-tools strong { font-size:23px; }
+.practice-tools span { margin-top:6px; font-size:15px; }
+.practice-tools button { font-size:15px; }
+.practice-card h2 { font:600 24px var(--display); margin:0; }

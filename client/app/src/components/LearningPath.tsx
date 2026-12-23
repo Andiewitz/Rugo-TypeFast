@@ -1,36 +1,67 @@
-import { useState, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
 import { chapters, lessons, LEVELS_PER_CHAPTER } from '../curriculum'
 import { Mascot } from './Mascot'
+import { Meadow } from './Meadow'
 import { LevelNode } from './LevelNode'
 import { greetingExpressions } from './mascot/expressions'
 import { useSound } from '../sound/SoundProvider'
-import { DUR, EASE, SPRING } from '../motion/tokens'
 import './LearningPath.css'
 
-export function LearningPath({ completed, stars, unearnedLevels, justCleared, start, hasLegacy, onboarding }: { completed: number; stars: number[]; unearnedLevels: number[]; justCleared: number | null; start: (index: number) => void; hasLegacy: boolean; onboarding?: ReactNode }) {
+type PathProps = {
+  recommendation: number
+  completed: number
+  stars: number[]
+  unearnedLevels: number[]
+  justCleared: number | null
+  start: (index: number) => void
+  hasLegacy: boolean
+}
+
+export function LearningPath({ recommendation, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
   const { play } = useSound()
-  const [expressionIndex, setExpressionIndex] = useState(0)
-  const expression = greetingExpressions[expressionIndex]
-  const [offsets] = useState(() => lessons.map(() => Math.round((Math.random() * 2 - 1) * 65)))
-  const [hoveringLevel, setHoveringLevel] = useState(false)
-  const mascotMood = justCleared !== null ? 'celebrate' : hoveringLevel ? 'curious' : expression.mood
+  const [pose, setPose] = useState(0)
+  const active = Math.min(completed || recommendation, lessons.length - 1)
+  const currentChapter = Math.floor(active / LEVELS_PER_CHAPTER)
+  const current = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (currentChapter || justCleared !== null) current.current?.scrollIntoView({block:'start'})
+  }, [currentChapter, justCleared])
+
   return <main id="learn" className="learning"><div className="path chapter-path">
     {hasLegacy && <p className="course-migration-note">The course now has more levels. Your previous progress, XP, and records are saved on this device.</p>}
-    {onboarding}
-    <div className="mascot-wrap"><motion.button type="button" className="mascot-button" aria-label="Show next Rugo expression" onClick={() => { play('select'); setExpressionIndex(index => (index + 1) % greetingExpressions.length) }} whileHover={{ scale: 1.05, rotate: -2 }} whileTap={{ scale: .93 }} transition={SPRING.snappy}><motion.span className="mascot-float" animate={mascotMood === 'celebrate' ? { y: [0, -8, 0] } : { y: 0 }} transition={mascotMood === 'celebrate' ? { duration: .7, repeat: Infinity, repeatDelay: .4 } : { duration: DUR.quick }}><Mascot mood={mascotMood}/></motion.span></motion.button><AnimatePresence mode="wait" initial={false}><motion.span key={expression.message} className="mascot-message" aria-live="polite" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .18 }}>{expression.message}</motion.span></AnimatePresence></div>
     {chapters.map((chapter, chapterIndex) => {
       const first = chapterIndex * LEVELS_PER_CHAPTER
-      const locked = first > completed
-      const chapterComplete = completed >= first + chapter.drills.length && !unearnedLevels.some(index => index >= first && index < first + chapter.drills.length)
-      const justUnlocked = justCleared !== null && completed === first
-      return <motion.section className="chapter-section" key={chapter.title} aria-labelledby={`chapter-${chapterIndex}`} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .32, ease: EASE, delay: Math.min(chapterIndex * .04, .32) }}>
-        <motion.div className={`unit ${locked ? 'next' : ''} ${justUnlocked ? 'unit-just-unlocked' : ''}`} whileHover={{ y: -2 }} transition={SPRING.soft}><div><span>CHAPTER {chapterIndex + 1} · DIFFICULTY {chapter.difficulty}/10</span><h2 id={`chapter-${chapterIndex}`}>{chapter.title}</h2></div><strong>{locked ? 'Locked' : chapterComplete ? 'Complete' : completed >= first + chapter.drills.length ? 'New levels' : `Level ${Math.min(completed - first + 1, chapter.drills.length)} of ${chapter.drills.length}`}</strong></motion.div>
-        <div className="chapter-levels">{chapter.drills.map((drill, levelIndex) => {
-          const index = first + levelIndex
-          return <LevelNode key={`${chapterIndex}-${drill.name}`} index={index} completed={completed} stars={stars[index] || 0} offset={offsets[index]} unearned={unearnedLevels.includes(index)} justCleared={justCleared === index} delay={Math.min(levelIndex * .035, .25)} onHoverLevel={setHoveringLevel} start={start}/>
-        })}</div>
-      </motion.section>
+      const activeChapter = chapterIndex === currentChapter
+      const locked = first > completed && !activeChapter
+      const cleared = chapter.drills.filter((_,i) => first+i < completed && !unearnedLevels.includes(first+i)).length
+      const expression = greetingExpressions[pose]
+      return <section className="trail" key={chapter.title} ref={activeChapter ? current : null} aria-labelledby={`chapter-${chapterIndex}`}>
+        <header className={activeChapter ? 'trail-banner' : 'trail-divider'}>
+          {activeChapter && <Meadow/>}
+          <div>
+            <span>Chapter {chapterIndex+1} · {chapter.difficulty}/10 difficulty</span>
+            <h2 id={`chapter-${chapterIndex}`}>{chapter.title}</h2>
+            <strong>{locked ? 'Locked' : activeChapter && recommendation > completed ? 'Recommended for you' :
+              cleared === chapter.drills.length ? 'Complete' : `${cleared} of ${chapter.drills.length} levels complete`}</strong>
+          </div>
+          {activeChapter && <button className="trail-coach" aria-label="Show next Rugo expression" onClick={() => {
+            play('select')
+            setPose((pose+1) % greetingExpressions.length)
+          }}>
+            <Mascot mood={pose ? expression.mood : justCleared !== null ? 'celebrate' : 'happy'}/>
+            <span className="screen-reader-only" aria-live="polite">{expression.message}</span>
+          </button>}
+        </header>
+        <div className="trail-levels">
+          {chapter.drills.map((drill, i) => {
+            const index = first+i
+            return <LevelNode key={drill.name} index={index} stars={stars[index] || 0} start={start}
+              current={index === active && completed < lessons.length}
+              done={index < completed && !unearnedLevels.includes(index)}
+              available={index <= completed || index === active} justCleared={justCleared === index}/>
+          })}
+        </div>
+      </section>
     })}
   </div></main>
 }

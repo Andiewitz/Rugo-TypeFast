@@ -4,20 +4,20 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 
 ## Course structure
 
-- The path shows all 65 levels as circular nodes. Horizontal positions vary between visits, and future levels stay locked.
+- The path shows all 65 levels as circular nodes. The path follows a fixed curve. New learners can open their recommended level or start at level one. Other future levels stay locked.
 - Locked labels use dark, readable text.
 - Each new lesson opens with an introduction, a practice preview, and chapter-specific tips. Replays go straight to practice.
 - Every level has 10 randomized rounds drawn from at least ten distinct, authored examples for that level. Hand drills add fresh key or word practice, and short complete examples may be paired into longer rounds without scrambling their words.
 - The WPM goal and mistake allowance come from the chapter's difficulty and apply to each round independently.
 - Finishing a round starts the next one. A failed round can be retried without losing the rounds already cleared.
 - Clearing all ten rounds unlocks the next level and awards 20 XP on the first clear. Replays can improve the saved best stars but do not repeat the XP reward.
-- A learner with no completed lessons and no saved onboarding sees a guided onboarding card on the path: goal, experience, and a short placement check. Placement recommends a chapter; starting it uses the normal lesson flow, so skipped levels stay unearned. The choice is saved on the device and can be skipped.
+- The full-screen welcome includes an F/J warm-up, optional placement and a daily goal. Starting a recommended chapter uses the normal signed-in lesson flow, so skipped levels stay unearned. Learners can explore the path before signing up.
 
 ## Typing rules
 
 - The first three chapters accept uppercase and lowercase as equivalent. From chapter four, case must match.
 - In whitespace exercises Enter is displayed as `↵` and Tab as `⇥`. When Tab is the next expected character, the Tab key inserts it; Shift+Tab still moves backward. Keyboards without a Tab key can use the Insert Tab button.
-- Mistakes must be corrected before advancing. Exceeding the round's allowance ends it, and finishing below the WPM goal also fails. Results explain the failure and offer a retry of that round.
+- Mistakes must be corrected before advancing. Exceeding the round's allowance ends it, and finishing below the WPM goal also fails. Results explain the failure, highlight the most missed key and focus Retry round. Press Enter to retry. Successful results group the chart, quests and sharing under Lesson details.
 - The final result aggregates the completed rounds from their total active time and character attempts; failed attempts that were retried are not included. The arrow at the top left returns to the learning path.
 - WPM counts correct characters as five-character words over active typing time, so pausing does not lower it.
 

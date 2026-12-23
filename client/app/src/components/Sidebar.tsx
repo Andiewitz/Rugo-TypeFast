@@ -6,9 +6,10 @@ import { SPRING } from '../motion/tokens'
 import type { Page } from '../progress'
 import { layoutFor, type KeyboardLayoutId } from '../keyboardLayouts.ts'
 
-const items = [{label:'Learn', icon:'home'}, {label:'Practice', icon:'keyboard'}, {label:'Sprint', icon:'bolt'}, {label:'Leagues', icon:'trophy'}, {label:'Quests', icon:'target'}, {label:'Profile', icon:'user'}, {label:'Settings', icon:'settings'}] as const
+const items = [{label:'Learn', icon:'home'}, {label:'Practice', icon:'keyboard'}, {label:'Leagues', icon:'trophy'}, {label:'Quests', icon:'target'}, {label:'Profile', icon:'user'}, {label:'Settings', icon:'settings'}] as const
 
 export function Sidebar({page, navigate, keyboardLayout = 'qwerty'}: {page: Page; navigate: (page: Page) => void; keyboardLayout?: KeyboardLayoutId}) {
+  const active = page === 'Sprint' ? 'Practice' : page
   return <aside className="sidebar">
     <motion.div className="brand" initial={{opacity:0, y:-8}} animate={{opacity:1, y:0}} transition={{duration:.3, ease:'easeOut'}}>
       <Mascot small/>
@@ -18,8 +19,8 @@ export function Sidebar({page, navigate, keyboardLayout = 'qwerty'}: {page: Page
       {items.map(({label, icon}, index) => <motion.button
         key={label}
         type="button"
-        className={`nav-item ${page === label ? 'active' : ''}`}
-        aria-current={page === label ? 'page' : undefined}
+        className={`nav-item ${active === label ? 'active' : ''}`}
+        aria-current={active === label ? 'page' : undefined}
         onClick={() => navigate(label)}
         initial={{opacity:0, x:-14}}
         animate={{opacity:1, x:0}}
@@ -27,7 +28,7 @@ export function Sidebar({page, navigate, keyboardLayout = 'qwerty'}: {page: Page
         whileHover={{x:4}}
         whileTap={{scale:.97}}
       >
-        {page === label && <motion.span className="nav-pill" layoutId="nav-pill" transition={SPRING.soft} aria-hidden="true" />}
+        {active === label && <motion.span className="nav-pill" layoutId="nav-pill" transition={SPRING.soft} aria-hidden="true" />}
         <span className="nav-item-icon"><Icon name={icon} size={26}/></span>
         <span className="nav-item-label">{label}</span>
       </motion.button>)}

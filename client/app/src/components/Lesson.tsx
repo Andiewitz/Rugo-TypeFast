@@ -47,17 +47,8 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, on
   const hasError = [...state.input].some((char, i) => char !== text[i])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [inputNotice, setInputNotice] = useState('')
-  const [shake, setShake] = useState(false)
   const [focused, setFocused] = useState(true)
-  const previousMistakes = useRef(state.mistakeCount)
   useEffect(() => { inputRef.current?.focus() }, [])
-  useEffect(() => {
-    if (state.mistakeCount <= previousMistakes.current) { previousMistakes.current = state.mistakeCount; return }
-    previousMistakes.current = state.mistakeCount
-    setShake(true)
-    const timer = window.setTimeout(() => setShake(false), 300)
-    return () => window.clearTimeout(timer)
-  }, [state.mistakeCount])
   function pause() { const wasPaused = state.paused; state.togglePause(); if (wasPaused) requestAnimationFrame(() => inputRef.current?.focus()) }
   if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} retryRound daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
 
@@ -69,13 +60,13 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, on
 
   return <motion.main className="lesson-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
     <motion.div {...step(.02)}>
-      <LessonHeader progress={(round + state.input.length / text.length) / ROUNDS_PER_LEVEL * 100} combo={state.combo} wpm={state.wpm} accuracy={state.accuracy} hasTyped={state.hasTyped} hasError={hasError} mistakeCount={state.mistakeCount} maxMistakes={meta.maxMistakes} elapsedMs={state.elapsedMs} bestWpm={bestWpm} milestone={state.milestone} onDismissMilestone={state.dismissMilestone} onClose={onClose}/>
+      <LessonHeader paused={state.paused} pause={pause} progress={(round + state.input.length / text.length) / ROUNDS_PER_LEVEL * 100} combo={state.combo} wpm={state.wpm} accuracy={state.accuracy} hasTyped={state.hasTyped} hasError={hasError} mistakeCount={state.mistakeCount} maxMistakes={meta.maxMistakes} elapsedMs={state.elapsedMs} bestWpm={bestWpm} milestone={state.milestone} onDismissMilestone={state.dismissMilestone} onClose={onClose}/>
     </motion.div>
     <motion.section
       className={`lesson-exercise ${state.paused ? 'is-paused' : ''}`}
       aria-labelledby="exercise-title"
       initial={entrance ? { opacity: 0, y: 24, scale: .985 } : false}
-      animate={{ x: shake ? [0, -6, 6, -4, 0] : 0, opacity: 1, y: 0, scale: 1 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: entrance ? .44 : .28, ease: EASE }}
     >
       <div className="lesson-exercise-heading"><h1 id="exercise-title">{`Chapter ${meta.chapterIndex + 1} · Level ${meta.levelIndex + 1} · ${meta.name}`}</h1><div className="lesson-goals"><span aria-live="polite">Round {round + 1} / {ROUNDS_PER_LEVEL}</span><span>Goal: {meta.minWpm} WPM</span><span className={state.mistakeCount >= meta.maxMistakes - 1 ? 'mistakes-warning' : ''} role="status">Mistakes this round: {state.mistakeCount} / {meta.maxMistakes}</span></div></div>
@@ -89,7 +80,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, onClose, on
     </motion.section>
     {text[state.input.length] === '\t' && !hasError && !state.paused && <button type="button" className="lesson-insert-tab" onMouseDown={e => e.preventDefault()} onClick={() => { state.change(state.input + '\t'); requestAnimationFrame(() => inputRef.current?.focus()) }}>Insert Tab</button>}
     <motion.div {...step(.16)}><TypingKeyboard hasError={hasError} nextKey={state.done ? undefined : text[state.input.length]} layout={keyboardLayout}/></motion.div>
-  </div><motion.footer className="lesson-actions" {...step(.2)}><button type="button" className="lesson-pause-button" onClick={pause} disabled={state.done}>{state.paused ? 'Resume' : 'Pause'}</button></motion.footer></motion.main>
+  </div></motion.main>
 }
 
 function LessonRun({ index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: LessonProps) {

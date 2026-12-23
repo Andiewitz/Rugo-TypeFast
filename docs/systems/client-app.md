@@ -17,11 +17,12 @@ App (MotionConfig)
     └── SoundProvider
         ├── LearnPage
         ├── Sidebar            navigation, sound toggle, layout label
-        ├── LearningPath       the 65-level path + onboarding (page = Learn)
+        ├── Onboarding         first visit and guided trial
+        ├── LearningPath       the 65-level path (page = Learn)
         ├── PracticePage       warm-up, sprint, custom text  (page = Practice)
         ├── SprintPage         60-second typing sprint      (page = Sprint)
         ├── ProfilePage        stats, achievements, settings (page = Profile)
-        ├── SettingsPage       keyboard layout, build version (page = Settings)
+        ├── SettingsPage       daily goal, keyboard layout, build version (page = Settings)
         ├── LeaguesPage        daily UTC league + friends    (page = Leagues)
         ├── QuestsPage         daily quests                 (page = Quests)
         ├── ProgressPanel      XP, streak, daily goals, next milestone
@@ -32,7 +33,7 @@ App (MotionConfig)
 
 | Page | Component | Contents |
 | --- | --- | --- |
-| `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars, onboarding and placement card |
+| `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
 | `Practice` | `PracticePage` | Replay unlocked lessons, 60-second sprint entry, custom-text entry |
 | `Sprint` | `SprintPage` | 60-second timed sprint with live WPM, accuracy, and a local best |
 | `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice, local friend watch list |
@@ -44,7 +45,7 @@ Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navi
 
 ## State
 
-`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` -> `LessonLoading` -> `Lesson` -> `finish`. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
+`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. Requests taking longer than 220 ms show a waiting screen. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
 
 On sign-in, `LearnPage` loads progress only from the server: it fetches `GET /v1/progress`, derives display state with `progressFromSnapshot` (`progressServer.ts`), and shows the per-account cache only until that fetch lands. There is no merge-on-sign-in any more.
 
@@ -66,11 +67,13 @@ These values stay on this device and tolerate blocked or broken storage:
 - `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
 - `rugo-profile-handle-v1`: last valid public handle, used for invite links.
 
-When a learner has no completed lessons and no saved onboarding, `Onboarding`
-shows a four-step card on the learning path. The placement check recommends a
-chapter from speed and experience; starting it uses the normal lesson flow, so
-skipped levels stay unearned. Skipping the card saves no choice and hides it for
-that device.
+New visitors see a full-screen introduction before the course. Returning learners
+can sign in directly. The four-key warm-up works with a keyboard or by tapping
+the keys. Experienced learners can try placement. The timer stops on the last
+input, and the selected 5, 10 or 15 minute goal drives the daily progress panel.
+The target can be changed for this device in Settings. The ten-minute quest remains a separate challenge. Choosing signup queues the
+lesson until the dialog closes successfully. Dismissing it leaves the learner on
+the map. Only account lessons earn XP and advance course progress.
 
 ## Daily league and quests
 
@@ -116,15 +119,17 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Loading states
 
-`components/Skeleton.tsx` is the shared shimmer placeholder. It covers the account control while the stored session is exchanged, and the preparation screen previews the shape of the upcoming exercise with a few skeleton lines and stat blocks. Skeletons are hidden from assistive technology and stop shimmering under reduced motion.
+`components/Skeleton.tsx` is the shared shimmer placeholder. It covers the account control while the stored session is exchanged, and Rugo appears on slower lesson requests. Skeletons are hidden from assistive technology and stop shimmering under reduced motion.
 
 ## Motion
 
-`src/motion/` holds the timing system: `tokens.ts` defines the durations, one easing curve, three springs, and the page and list variants, and `AnimatedNumber` counts a value up. Every animation takes its numbers from there.
+`src/motion/` holds the timing system: `tokens.ts` defines the durations, one easing curve, three springs, and the page and list variants, and `AnimatedNumber` counts a value up.
 
 The page body is a `motion.div.page-slot` keyed by page and swapped through `AnimatePresence mode="wait"`; the wrapper carries the column sizing that the screen used to own.
 
-Starting a lesson opens a full-screen curtain from the control that was pressed (`LessonLaunch`), carrying the chapter, level name, round count and WPM goal while the preparation screen starts underneath. The intro screens exit upward, and the first round assembles its header, exercise, keyboard and actions in sequence. Later rounds swap as one unit. The curtain is skipped entirely under reduced motion. Feedback animations (typing, combo, buttons) stay under 400 ms and animate only transform and opacity. Infinite ambient motion is limited to the current-level halo, the START bob, the streak flame, and Rugo.
+Rugo is a front-facing Rugops with round cheeks, low brow scales, a freckled snout, short arms, three-toed feet and a striped tail. The navigation mark and public profile reuse the same SVG head as the full character. Walking alternates the feet on the same body. Keep the simplified browser icon in `src/favicon.svg` in sync with the face. Vite versions its URL when the artwork changes.
+
+Rugo waves on the welcome screen and celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. Later rounds swap as one unit. Feedback appears on individual keys, keeping the text still on mistakes. Pause is beside the sound control. Results keep the chart, daily progress and sharing in an optional disclosure.
 
 `MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. Nothing in CSS sets a `transform` transition on an element framer-motion drives.
 

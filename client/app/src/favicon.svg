@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Rugo the Rugops">
+  <rect width="64" height="64" rx="15" fill="#6446eb"/>
+  <path d="M15 46L6 55L18 54L32 61L49 53L49 46Z" fill="#23c7a5"/>
+  <path d="M32 11Q54 11 56 31C66 46 50 54 32 54S-2 46 8 31Q10 11 32 11" fill="#e95020"/>
+  <path d="M32 10Q54 10 56 30C66 44 50 52 32 52S-2 44 8 30Q10 10 32 10" fill="#ff7b28"/>
+  <path d="M24 14Q26 6 37 4L34 9Q37 6 43 8L39 14" fill="#ff7b28"/>
+  <path d="M14 22Q16 18 21 18M43 18Q48 18 50 22" fill="none" stroke="#ad371d" stroke-width="2" stroke-linecap="round"/>
+  <g fill="white"><ellipse cx="21" cy="29" rx="7" ry="8"/><ellipse cx="43" cy="29" rx="7" ry="8"/></g>
+  <g fill="#241c39"><ellipse cx="22" cy="30" rx="5" ry="6"/><ellipse cx="42" cy="30" rx="5" ry="6"/></g>
+  <g fill="white"><circle cx="23" cy="27" r="2"/><circle cx="43" cy="27" r="2"/></g>
+  <g fill="#ff503f"><ellipse cx="13" cy="37" rx="5" ry="3"/><ellipse cx="51" cy="37" rx="5" ry="3"/></g>
+  <ellipse cx="32" cy="42.5" rx="16" ry="9.5" fill="#ffda96"/>
+  <g fill="#ab4b28"><circle cx="28" cy="37" r="1.3"/><circle cx="36" cy="37" r="1.3"/></g>
+  <path d="M22 40Q32 42 42 40Q32 57 22 40" fill="#512136"/>
+  <path d="M24 40L26 44L28 41M36 41L38 44L40 40" fill="white"/>
+</svg>

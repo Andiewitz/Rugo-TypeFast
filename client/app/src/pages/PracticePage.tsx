@@ -11,11 +11,11 @@ export function PracticePage({ progress, start, openSprint, keyboardLayout }: { 
   const available = Math.min(progress.completed + 1, lessons.length)
   if (custom) return <CustomPractice keyboardLayout={keyboardLayout} onBack={() => setCustom(false)}/>
   return <main className="activity"><motion.section className="activity-card practice-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-    <h1>Practice</h1>
-    <p>Choose an unlocked lesson to build confidence. Replays count towards your daily practice.</p>
+    <h1>Practice studio</h1>
+    <p>Race the clock or bring your own words.</p>
     <div className="practice-tools">
       {openSprint && <div className="practice-sprint">
-        <div><strong>60-second sprint</strong><span>A quick timed run for speed. Practice only.</span></div>
+        <div><strong>60-second sprint</strong><span>Build speed with a timed passage.</span></div>
         <button type="button" onClick={openSprint}>Start sprint</button>
       </div>}
       <div className="practice-custom">
@@ -23,6 +23,8 @@ export function PracticePage({ progress, start, openSprint, keyboardLayout }: { 
         <button type="button" onClick={() => setCustom(true)}>Open custom text</button>
       </div>
     </div>
+    <h2>Course practice</h2>
+    <p>These lessons count toward your daily goal.</p>
     <div className="practice-list">{lessons.slice(0, available).map((lesson, index) => <motion.button
       type="button"
       key={`${lesson.chapterIndex}-${lesson.levelIndex}`}

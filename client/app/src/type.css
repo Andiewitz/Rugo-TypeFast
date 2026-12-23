@@ -1,0 +1,30 @@
+@font-face {
+  font-family: Fredoka;
+  src: url('@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Nunito;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+}
+:root {
+  --ink: #242044;
+  --muted: #635e80;
+  --iris: #6446eb;
+  --deep-iris: #4226ba;
+  --mist: #f2efff;
+  --hairline: #e6e3f3;
+  --leaf: #00866b;
+  --display: Fredoka, Nunito, sans-serif;
+  --paper: #fbfaff;
+}
+:focus-visible { outline: 3px solid var(--iris); outline-offset: 4px; }

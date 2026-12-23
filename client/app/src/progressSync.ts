@@ -76,7 +76,7 @@ export type ServerLesson = {
 /** Read one level's server-assembled rounds. Null means: use the bundled course. */
 export async function fetchLesson(editionID: string, levelKey: string): Promise<ServerLesson | null> {
   try {
-    const response = await fetch(`${apiBaseURL}/v1/courses/${encodeURIComponent(editionID)}/lessons/${encodeURIComponent(levelKey)}`)
+    const response = await fetch(`${apiBaseURL}/v1/courses/${encodeURIComponent(editionID)}/lessons/${encodeURIComponent(levelKey)}`, { signal: AbortSignal.timeout(2400) })
     if (!response.ok) return null
     const lesson = await response.json() as ServerLesson
     if (!Array.isArray(lesson.rounds) || lesson.rounds.length === 0) return null
