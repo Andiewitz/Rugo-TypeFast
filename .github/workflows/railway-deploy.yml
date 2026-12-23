@@ -234,7 +234,7 @@ jobs:
           COPY nginx.conf.template /etc/nginx/templates/default.conf.template
           COPY dist /usr/share/nginx/html
           EOF
-          commit=$(git rev-parse --short HEAD)
+          commit=$(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD)
           railway link --project 54dd584a-bbb6-42b6-bae1-82e650915680 \
             --environment production --service rugo-web
           railway up --service rugo-web --environment production --ci \
