@@ -204,12 +204,13 @@ jobs:
       - name: Install the Railway CLI
         run: npm install --global @railway/cli@5.78.0
 
-      - name: Prepare and deploy the frontend
+      - name: Prepare the frontend upload
         run: |
           ctx="$RUNNER_TEMP/rugo-web"
+          rm -rf "$ctx"
           mkdir -p "$ctx/dist"
           cd "$ctx"
-          cp -R "$GITHUB_WORKSPACE/client/app/dist/." dist/
+          cp -R "$GITHUB_WORKSPACE/client/app/dist/." "$ctx/dist/"
           cat > nginx.conf.template <<'EOF'
           server {
             listen ${PORT};
@@ -234,9 +235,17 @@ jobs:
           COPY nginx.conf.template /etc/nginx/templates/default.conf.template
           COPY dist /usr/share/nginx/html
           EOF
-          commit=$(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD)
+
+      - name: Link the Railway frontend service
+        run: |
+          cd "$RUNNER_TEMP/rugo-web"
           railway link --project 54dd584a-bbb6-42b6-bae1-82e650915680 \
             --environment production --service rugo-web
+
+      - name: Upload the frontend to Railway
+        run: |
+          cd "$RUNNER_TEMP/rugo-web"
+          commit=$(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD)
           railway up --service rugo-web --environment production --ci \
             --message "Deploy web $commit"
 
