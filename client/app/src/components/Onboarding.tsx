@@ -123,6 +123,10 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
         </div>
         <h1>Hi, I’m <em>Rugo!</em></h1>
         <p>Let’s teach your fingers to fly.</p>
+        <aside className="guide-desktop-hint" role="note">
+          <Icon name="keyboard" size={20}/>
+          <span>For the best experience, use a desktop keyboard.</span>
+        </aside>
         <button className="guide-cta" onClick={() => go('keys')}>Get started <span aria-hidden="true">→</span></button>
         <button className="guide-link" onClick={() => go('experience')}>I already know the home row</button>
       </>}
