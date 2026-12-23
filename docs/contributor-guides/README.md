@@ -42,7 +42,7 @@ Health checks: http://localhost:3001/healthz and http://localhost:3001/readyz. E
 | Path | Contents |
 | --- | --- |
 | `client/app` | React course app (`@rugo/app`) |
-| `client/web` | Astro site (`@rugo/web`) |
+| `client/web` | Vite static site (`@rugo/web`) |
 | `services/user` | Go service: accounts, sessions, roles, audit, email |
 | `tests` | Course, integration, load, failure, and security tests |
 | `docs` | Everything else you are reading |

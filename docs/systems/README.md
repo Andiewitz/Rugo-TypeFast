@@ -5,7 +5,7 @@ One page per system: what it does, where it lives, and what happens when it fail
 | System | Location | Runtime | Page |
 | --- | --- | --- | --- |
 | Course app | `client/app` | Browser, React 19 + Vite | [`client-app.md`](client-app.md) |
-| Website | `client/web` | Static, Astro | [`../../client/web/README.md`](../../client/web/README.md) |
+| Website | `client/web` | Static, Vite | [`../../client/web/README.md`](../../client/web/README.md) |
 | User service | `services/user` | Go 1.27.4, PostgreSQL 18 | [`user-service.md`](user-service.md) |
 | Typing course rules | `client/app/src` | Runs in the browser | [`learning-path.md`](learning-path.md) |
 | Observability | `services/observability` | Docker Compose | [`observability.md`](observability.md) |
