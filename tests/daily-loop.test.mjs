@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dailyLoopSummary } from '../client/app/src/dailyLoop.ts'
-import { addDays, localDayKey } from '../client/app/src/dayBoundary.ts'
+import { addDays, utcDayKey } from '../client/app/src/dayBoundary.ts'
 
 function progress(overrides = {}) {
-  const now = new Date(2026, 11, 17, 10, 0, 0)
-  const today = localDayKey(now)
+  const now = new Date('2026-12-17T10:00:00Z')
+  const today = utcDayKey(now)
   return {
     completed: 1, stars: [3], courseVersion: 4, unearnedLevels: [],
     xp: 20, bestWpm: 42, lessons: 1, seconds: 60, dates: [today], today,
@@ -15,8 +15,8 @@ function progress(overrides = {}) {
 }
 
 test('dailyLoopSummary reports streak, quests, and league after a lesson', () => {
-  const now = new Date(2026, 11, 17, 10, 0, 0)
-  const today = localDayKey(now)
+  const now = new Date('2026-12-17T10:00:00Z')
+  const today = utcDayKey(now)
   const summary = dailyLoopSummary(progress({ dates: [addDays(today, -1), today] }), { rank: 4, optedIn: true, lessons: 1 }, now)
   assert.equal(summary.streak, 2)
   assert.equal(summary.streakAtRisk, false)
@@ -30,7 +30,7 @@ test('dailyLoopSummary reports streak, quests, and league after a lesson', () =>
 })
 
 test('dailyLoopSummary explains league states without a league payload', () => {
-  const now = new Date(2026, 11, 17, 10, 0, 0)
+  const now = new Date('2026-12-17T10:00:00Z')
   const noLeague = dailyLoopSummary(progress(), null, now)
   assert.equal(noLeague.leagueRank, null)
   assert.match(noLeague.leagueMessage, /Open the league/)
@@ -43,7 +43,7 @@ test('dailyLoopSummary explains league states without a league payload', () => {
 })
 
 test('dailyLoopSummary celebrates all quests and handles a fresh day', () => {
-  const now = new Date(2026, 11, 17, 10, 0, 0)
+  const now = new Date('2026-12-17T10:00:00Z')
   const done = dailyLoopSummary(progress({ todayLessons: 3, todaySeconds: 600, todayBest: 45 }), { rank: 1, optedIn: true, lessons: 3 }, now)
   assert.equal(done.allQuestsDone, true)
   assert.equal(done.questsDone, 4)

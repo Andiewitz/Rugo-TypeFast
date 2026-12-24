@@ -87,7 +87,8 @@ Quests use the same UTC day as the server. The first unfinished objective shows 
 
 ## Streak, results, and sharing
 
-`ProgressPanel` shows the current streak, the week's activity dots, and a local-day note. When the learner has a streak and has not practiced today, it shows the streak at risk, the time left in their local day, and a **Start a lesson** action. Leagues and quests reset at midnight UTC; the panel states both boundaries so the two days do not look like a bug.
+`ProgressPanel` shows the current streak, UTC week and personal practice goal. The clock, activity dots and streak warnings use the same UTC dates as the server, including immediately after completion. A learner can launch the recommended lesson directly from the streak panel.
+
 
 After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, daily quest progress, league status, and actions to start the next lesson, open quests, or open the league. `ShareResultCard` builds short result text and an invite link from the cached handle; it uses the native share sheet when available and falls back to clipboard copy. The text never includes email or raw seconds.
 

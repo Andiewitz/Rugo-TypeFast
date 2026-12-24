@@ -11,6 +11,7 @@ import {
   readProgressCache,
   writeProgressCache,
 } from '../client/app/src/progressServer.ts'
+import { streakSummary } from '../client/app/src/streak.ts'
 import { initialProgress } from '../client/app/src/progress.ts'
 
 function memoryStorage() {
@@ -219,7 +220,9 @@ test('quests keep server totals across local midnight in Manila', t => {
   assert.equal(progress.todayLessons, 3)
   const next = applyCompletion(progress, 0, 3, 55, 34)
   assert.equal(next.todayLessons, 4)
-  assert.deepEqual(next.dates, ['2026-12-18'])
+  assert.deepEqual(next.dates, ['2026-12-17'])
+  assert.equal(streakSummary(next.dates).todayDone, true)
+  assert.equal(streakSummary(['2026-12-17']).atRisk, false)
   t.mock.timers.tick(4 * 3600000)
   assert.equal(applyCompletion(next, 1, 3, 41, 34).todayLessons, 1)
 })

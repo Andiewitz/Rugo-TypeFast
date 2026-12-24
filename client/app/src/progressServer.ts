@@ -3,7 +3,7 @@ import { lessons } from './curriculum.ts'
 import { isFirstClear, sanitizeCompleted, sanitizeUnearnedLevels } from './courseProgress.ts'
 import { sanitizeStars } from './components/lesson/savedStars.ts'
 import { resetDailyTotals } from './dailyProgress.ts'
-import { clearLegacyBlob, initialProgress, readLegacyBlob, todayKey, type Progress } from './progress.ts'
+import { clearLegacyBlob, initialProgress, readLegacyBlob, type Progress } from './progress.ts'
 import { levelIndex, progressToImport } from './progressMerge.ts'
 import { migrateCourseProgress, sanitizeArchivedCourse } from './courseProgress.ts'
 import type { DeviceTotals } from './progressSync.ts'
@@ -95,7 +95,6 @@ export function progressFromSnapshot(snapshot: ServerProgress | null, today: str
  */
 export function applyCompletion(progress: Progress, index: number, stars: number, wpm: number, seconds: number): Progress {
   const today = utcDayKey()
-  const local = todayKey()
   const base = resetDailyTotals(progress, today)
   const firstClear = isFirstClear(base, index)
   const skipped = Array.from({ length: Math.max(0, index - base.completed) }, (_, offset) => base.completed + offset)
@@ -108,7 +107,7 @@ export function applyCompletion(progress: Progress, index: number, stars: number
     bestWpm: Math.max(base.bestWpm, wpm),
     lessons: base.lessons + 1,
     seconds: base.seconds + seconds,
-    dates: base.dates.includes(local) ? base.dates : [...base.dates, local],
+    dates: base.dates.includes(today) ? base.dates : [...base.dates, today],
     todayLessons: base.todayLessons + 1,
     todaySeconds: base.todaySeconds + seconds,
     todayBest: Math.max(base.todayBest, wpm),
