@@ -1,0 +1,37 @@
+.run-card {
+  box-sizing: border-box;
+  width: min(410px, 92vw);
+  max-height: 94dvh;
+  margin: auto;
+  padding: clamp(18px,4vw,32px);
+  text-align: center;
+  background: white;
+  color: #2b2252;
+  border: 1px solid #e2def9;
+  border-radius: 28px;
+  box-shadow: 0 8px 0 #dfdafa, 0 24px 60px #2b22521f;
+}
+.run-card::backdrop { background: #21194099; }
+.run-card .mascot { width: 106px; height: 106px; margin: 0 auto 12px; }
+.run-card small { display: block; color: #6244c8; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+.run-card h1 { margin: 6px 0 12px; font: 650 30px/1.15 Fredoka,sans-serif; }
+.run-card p { color: #5c5579; font-weight: 700; margin: 0 auto 20px; line-height: 1.5; }
+.run-card button {
+  background: white;
+  color: #5039bc;
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin: 10px 0 0;
+  font: 900 16px Nunito,sans-serif;
+  border-radius: 15px;
+  border: 2px solid #e0dbfa;
+  border-bottom-width: 4px;
+  cursor: pointer;
+}
+.run-card .run-primary { background: #6544e9; border-color: #5633cd; color: white; }
+.run-card .run-discard { background: transparent; border: 0; }
+.run-card .run-discard, .run-card [role="alert"] { color: #ac303f; }
+.run-card button:hover { filter: brightness(.95); }
+.run-card button:active { transform: translateY(2px); }
+@media(max-height: 540px) { .run-card .mascot { display: none; } }
