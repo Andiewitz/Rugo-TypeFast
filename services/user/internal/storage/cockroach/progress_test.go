@@ -363,14 +363,14 @@ func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
 	}
 	for _, row := range seed {
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
+			UPSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
 			VALUES ($1, $2::date, $3, 0, $4, $5)
 		`, row.user, row.day.Format(time.DateOnly), row.lessons, row.xp, row.wpm); err != nil {
 			t.Fatalf("seed %v: %v", row.user, err)
 		}
 	}
 
-	entries, err := store.DailyLeaderboard(ctx, day, 10)
+	entries, err := store.DailyLeaderboard(ctx, day, 10, nil)
 	if err != nil {
 		t.Fatalf("DailyLeaderboard: %v", err)
 	}
@@ -387,7 +387,7 @@ func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
 		t.Fatalf("entries scores = %+v", entries)
 	}
 
-	limited, err := store.DailyLeaderboard(ctx, day, 2)
+	limited, err := store.DailyLeaderboard(ctx, day, 2, nil)
 	if err != nil {
 		t.Fatalf("limited DailyLeaderboard: %v", err)
 	}
@@ -395,7 +395,20 @@ func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
 		t.Fatalf("limited entries = %+v, want second and third", limited)
 	}
 
-	empty, err := store.DailyLeaderboard(ctx, day, 0)
+	for i := range entries {
+		page, err := store.DailyLeaderboard(ctx, day, 1, &entries[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i+1 == len(entries) {
+			if len(page) != 0 {
+				t.Fatalf("past final cursor: %+v", page)
+			}
+		} else if len(page) != 1 || page[0] != entries[i+1] {
+			t.Fatalf("cursor after %d: %+v", i, page)
+		}
+	}
+	empty, err := store.DailyLeaderboard(ctx, day, 0, nil)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("zero-limit entries = %+v, err = %v", empty, err)
 	}
