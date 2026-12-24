@@ -35,6 +35,10 @@
     "migrate:up": "go -C services/user run ./cmd/migrate up",
     "migrate:down": "go -C services/user run ./cmd/migrate down",
     "admin": "go -C services/user run ./cmd/admin",
-    "keygen": "go run ./services/user/cmd/keygen"
+    "keygen": "go run ./services/user/cmd/keygen",
+    "test:smoke": "playwright test --config tests/e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
   }
 }
