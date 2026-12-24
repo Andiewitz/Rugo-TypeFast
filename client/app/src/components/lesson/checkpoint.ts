@@ -2,7 +2,10 @@ import { accountStorage } from '../../accountStorage.ts'
 import { ROUNDS_PER_LEVEL } from './rounds.ts'
 import type { LessonResultData } from './useTypingLesson.ts'
 
+import type { RetrySummary } from './aggregateRounds.ts'
+
 export type Checkpoint = {
+  retries?: RetrySummary
   rounds: string[]
   passed: LessonResultData[]
 }
@@ -32,6 +35,11 @@ export function checkpointStore(userId: string, edition: string, level: number, 
           !data.rounds.every(text => typeof text === 'string' && text.length > 0) ||
           !Array.isArray(data.passed) || data.passed.length >= ROUNDS_PER_LEVEL ||
           !data.passed.every(validResult)) return null
+        if (data.retries) {
+          const { count, seconds, mistakes } = data.retries
+          if (!Number.isSafeInteger(count) || count < 0 || !Number.isFinite(seconds) || seconds < 0 ||
+            !mistakes || typeof mistakes !== 'object' || !Object.values(mistakes).every(n => Number.isSafeInteger(n) && n >= 0)) return null
+        }
         return data
       } catch {
         return null

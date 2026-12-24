@@ -16,3 +16,15 @@ export function aggregateRounds(rounds: LessonResultData[]): LessonResultData {
   }
   return { seconds, correctChars, attempts, correctAttempts, wpm: seconds > 0 ? Math.round((correctChars / 5) / (seconds / 60)) : 0, accuracy: attempts ? Math.floor(correctAttempts / attempts * 100) : 100, passed: true, reason: null, mistakeCount, samples, mistakes }
 }
+
+export type RetrySummary = {
+  count: number
+  seconds: number
+  mistakes: Record<string, number>
+}
+
+export function recordRetry(previous: RetrySummary, failed: LessonResultData): RetrySummary {
+  const mistakes = { ...previous.mistakes }
+  for (const [key, count] of Object.entries(failed.mistakes)) mistakes[key] = (mistakes[key] ?? 0) + count
+  return { count: previous.count + 1, seconds: previous.seconds + failed.seconds, mistakes }
+}

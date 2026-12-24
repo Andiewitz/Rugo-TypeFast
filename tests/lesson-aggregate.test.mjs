@@ -19,3 +19,12 @@ test('an attempt with no rounds reports no speed instead of dividing by zero', (
   assert.equal(result.mistakeCount, 0)
   assert.deepEqual(result.samples, [])
 })
+
+import { recordRetry } from '../client/app/src/components/lesson/aggregateRounds.ts'
+
+test('failed attempts retain time and missed keys separately from scored rounds', () => {
+  const first = recordRetry({count:0, seconds:0, mistakes:{}}, {seconds:12, mistakes:{a:6}})
+  const next = recordRetry(first, {seconds:19, mistakes:{a:1,b:5}})
+  assert.deepEqual(next, { count:2, seconds:31, mistakes:{a:7,b:5} })
+  assert.equal(first.mistakes.a, 6)
+})

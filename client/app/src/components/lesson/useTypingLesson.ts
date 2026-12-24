@@ -105,7 +105,7 @@ export function useTypingLesson(text: string, minWpm: number, maxMistakes: numbe
     play(passed ? (isFinalRound ? 'success' : 'select') : 'mistake')
     const roundResult = { seconds, wpm, accuracy, passed, reason, mistakeCount, correctChars, attempts: attempts.total, correctAttempts: attempts.correct, samples: history, mistakes: { ...mistakes.current } }
     setResult(roundResult)
-    if (passed) onComplete(roundResult)
+    onComplete(roundResult)
   }, [done, paused, result, elapsedMs, wpm, accuracy, minWpm, maxMistakes, mistakeCount, correctChars, attempts, isFinalRound, play, onComplete])
   return { input, change, setClockFocus, paused, togglePause, elapsedMs, wpm, accuracy, hasTyped: attempts.total > 0, combo: attempts.combo, milestone, dismissMilestone, mistakeCount, done, result }
 }

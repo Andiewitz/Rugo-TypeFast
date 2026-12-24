@@ -14,7 +14,7 @@ import { useTypingLesson, type LessonResultData } from './lesson/useTypingLesson
 import { createRounds, ROUNDS_PER_LEVEL } from './lesson/rounds'
 import type { ServerLesson } from '../progressSync'
 import { lessons as bundledLessons } from '../curriculum'
-import { aggregateRounds } from './lesson/aggregateRounds'
+import { aggregateRounds, recordRetry } from './lesson/aggregateRounds'
 import { DUR, EASE } from '../motion/tokens'
 import type { DailyLoopSummary } from '../dailyLoop.ts'
 import type { KeyboardLayoutId } from '../keyboardLayouts.ts'
@@ -47,8 +47,8 @@ function LessonText({ text, input }: { text: string; input: string }) {
   })}</div>
 }
 
-function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, discard, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; leave: () => boolean; discard: () => boolean; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {
-  const state = useTypingLesson(text, meta.minWpm, meta.maxMistakes, meta.caseSensitive, round === ROUNDS_PER_LEVEL - 1, onRoundComplete)
+function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, warmup, leave, discard, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; rehearse: () => void; warmup: boolean; leave: () => boolean; discard: () => boolean; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {
+  const state = useTypingLesson(text, warmup ? 0 : meta.minWpm, warmup ? Infinity : meta.maxMistakes, meta.caseSensitive, round === ROUNDS_PER_LEVEL - 1, onRoundComplete)
   const mismatch = [...state.input].findIndex((char, i) => char !== text[i])
   const hasError = mismatch >= 0
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -76,7 +76,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
       document.removeEventListener('visibilitychange', visibility)
     }
   }, [state])
-  if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} retryRound daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
+  if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} round={round} onRehearse={rehearse} retryRound daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
 
   // The first round assembles itself piece by piece. Later rounds swap in as a
   // single unit so the rhythm of typing is not interrupted by choreography.
@@ -86,7 +86,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
 
   return <motion.main className="lesson-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
     <motion.div {...step(.02)}>
-      <LessonHeader paused={state.paused} pause={pause} progress={(round + state.input.length / text.length) / ROUNDS_PER_LEVEL * 100} combo={state.combo} wpm={state.wpm} accuracy={state.accuracy} hasTyped={state.hasTyped} hasError={hasError} mistakeCount={state.mistakeCount} maxMistakes={meta.maxMistakes} elapsedMs={state.elapsedMs} bestWpm={bestWpm} milestone={state.milestone} onDismissMilestone={state.dismissMilestone} onClose={pause}/>
+      <LessonHeader untimed={warmup} paused={state.paused} pause={pause} progress={(round + (warmup ? 0 : state.input.length / text.length)) / ROUNDS_PER_LEVEL * 100} combo={state.combo} wpm={state.wpm} accuracy={state.accuracy} hasTyped={state.hasTyped} hasError={hasError} mistakeCount={state.mistakeCount} maxMistakes={meta.maxMistakes} elapsedMs={state.elapsedMs} bestWpm={bestWpm} milestone={state.milestone} onDismissMilestone={state.dismissMilestone} onClose={pause}/>
     </motion.div>
     <motion.section
       className={`lesson-exercise ${state.paused ? 'is-paused' : ''}`}
@@ -95,7 +95,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: entrance ? .44 : .28, ease: EASE }}
     >
-      <div className="lesson-exercise-heading"><h1 id="exercise-title">{`Chapter ${meta.chapterIndex + 1} · Level ${meta.levelIndex + 1} · ${meta.name}`}</h1><div className="lesson-goals"><span aria-live="polite">Round {round + 1} / {ROUNDS_PER_LEVEL}</span><span>Goal: {meta.minWpm} WPM</span><span className={state.mistakeCount >= meta.maxMistakes - 1 ? 'mistakes-warning' : ''} role="status">Mistakes this round: {state.mistakeCount} / {meta.maxMistakes}</span></div></div>
+      <div className="lesson-exercise-heading"><h1 id="exercise-title">{`Chapter ${meta.chapterIndex + 1} · Level ${meta.levelIndex + 1} · ${meta.name}`}</h1><div className="lesson-goals"><span aria-live="polite">Round {round + 1} / {ROUNDS_PER_LEVEL}</span>{warmup ? <span>Untimed rehearsal · No score</span> : <><span>Goal: {meta.minWpm} WPM</span><span className={state.mistakeCount >= meta.maxMistakes - 1 ? 'mistakes-warning' : ''} role="status">Mistakes this round: {state.mistakeCount} / {meta.maxMistakes}</span></>}</div></div>
       <label className="lesson-input-label" htmlFor="lesson-typing">Type the exercise below</label>
       <LessonText text={text} input={state.input} />
       <textarea ref={inputRef} id="lesson-typing" className="lesson-typing-input" value={state.input} onChange={e => { setInputNotice(''); state.change(e.target.value) }} onFocus={e => {
@@ -113,7 +113,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
         }
         alignCaret(e.currentTarget)
         if (!hasError && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.currentTarget.selectionStart === state.input.length && text[state.input.length] === '\t') { e.preventDefault(); state.change(state.input + '\t') } }} onPaste={e => { e.preventDefault(); setInputNotice('Please type the exercise instead of pasting it.') }} onDrop={e => { e.preventDefault(); setInputNotice('Please type the exercise instead of dropping text.') }} disabled={state.paused || state.done} spellCheck={false} autoCapitalize="off" autoComplete="off" aria-describedby="lesson-instructions" />
-      <p id="lesson-instructions" className="screen-reader-only">Round {round + 1} of {ROUNDS_PER_LEVEL}. Type: {text.replaceAll('\n', ' [Enter] ').replaceAll('\t', ' [Tab] ')}. Correct mistakes to finish. You may make up to {meta.maxMistakes} mistakes in this round. {state.paused ? 'Lesson paused.' : ''}</p>
+      <p id="lesson-instructions" className="screen-reader-only">Round {round + 1} of {ROUNDS_PER_LEVEL}. Type: {text.replaceAll('\n', ' [Enter] ').replaceAll('\t', ' [Tab] ')}. Correct mistakes to finish. {warmup ? 'Untimed rehearsal.' : `You may make up to ${meta.maxMistakes} mistakes in this round.`} {state.paused ? 'Lesson paused.' : ''}</p>
       <AnimatePresence>{!focused && !state.paused && !state.done && <motion.p className="lesson-focus-hint" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick }}>Timer paused · Click here to continue</motion.p>}</AnimatePresence>
       {inputNotice && <p className="lesson-input-notice" role="status">{inputNotice}</p>}
       {state.paused && <BreakMenu round={round} resume={pause} leave={leave} discard={discard}/>}
@@ -128,6 +128,9 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
 
 function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: LessonProps & { saved: Checkpoint | null }) {
   const store = checkpointStore(userId, edition, index)
+  const [retries, setRetries] = useState(saved?.retries ?? { count: 0, seconds: 0, mistakes: {} })
+  const [warmup, setWarmup] = useState(false)
+  const [rehearsed, setRehearsed] = useState(false)
   const [ready, setReady] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const lesson = lessons[index]
@@ -141,14 +144,24 @@ function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serve
   const [completedRounds, setCompletedRounds] = useState<LessonResultData[]>(saved?.passed ?? [])
   const [finalResult, setFinalResult] = useState<LessonResultData | null>(null)
   function completeRound(result: LessonResultData) {
+    if (warmup) {
+      setRehearsed(true)
+      return
+    }
+    if (!result.passed) {
+      const updated = recordRetry(retries, result)
+      setRetries(updated)
+      setSaveError(!store.save({ rounds, passed: completedRounds, retries: updated }))
+      return
+    }
     const next = [...completedRounds, result]
     if (next.length === ROUNDS_PER_LEVEL) {
       const final = aggregateRounds(next)
       store.clear()
       setFinalResult(final)
-      onFinish(index, final.seconds, final.wpm, final.accuracy)
+      onFinish(index, final.seconds + retries.seconds, final.wpm, final.accuracy)
     } else {
-      setSaveError(!store.save({ rounds, passed: next }))
+      setSaveError(!store.save({ rounds, passed: next, retries }))
       setReady(true)
       setCompletedRounds(next)
       setRound(round + 1)
@@ -156,7 +169,7 @@ function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serve
     }
   }
   function leave() {
-    if (!store.save({ rounds, passed: completedRounds })) return false
+    if (!store.save({ rounds, passed: completedRounds, retries })) return false
     onClose()
     return true
   }
@@ -165,34 +178,45 @@ function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serve
     onClose()
     return true
   }
-  function retryRound() {
-    const candidates = createRounds(lesson)
-    setRounds(old => {
-      const replacement = candidates.find(text => !old.includes(text)) || candidates.find(text => text !== old[round]) || old[round]
-      return old.map((text, i) => i === round ? replacement : text)
-    })
+  function retryRound(untimed = false) {
+    setWarmup(untimed)
+    setRehearsed(false)
     setAttempt(value => value + 1)
     window.scrollTo(0, 0)
   }
   function retryLevel() {
+    setRetries({ count: 0, seconds: 0, mistakes: {} })
+    setSaveError(false)
     setBestBefore(bestWpm); setXpReward(0); setRounds(createRounds(lesson)); setCompletedRounds([]); setRound(0); setAttempt(0); setFinalResult(null); window.scrollTo(0, 0)
   }
+  if (rehearsed) return <main className="round-break">
+    <section className="run-card">
+      <small>Rehearsal complete</small>
+      <h1>Ready for round {round + 1}?</h1>
+      <p>Same line, this time at {meta.minWpm} WPM. Your {round} passed rounds stay with you.</p>
+      <button className="run-primary" autoFocus onClick={() => retryRound()}>Retry round</button>
+      <button onClick={() => retryRound(true)}>Practice again</button>
+      <button onClick={onClose}>Leave lesson</button>
+    </section>
+  </main>
   if (ready) return <RoundReady passed={completedRounds} saved={!saveError} start={() => setReady(false)} close={onClose}/>
-  if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
+  if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} retries={retries} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
   return <>
     {saveError && <p role="alert" className="storage-notice">Couldn’t save this round on this device. Keep the lesson open.</p>}
-    <RoundAttempt leave={leave} discard={discard} key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={retryRound} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues} keyboardLayout={keyboardLayout}/>
+    <RoundAttempt leave={leave} discard={discard} key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={() => retryRound()} rehearse={() => retryRound(true)} warmup={warmup} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues} keyboardLayout={keyboardLayout}/>
   </>
 }
 
 export function Lesson(props: LessonProps) {
   const [saved] = useState(() => checkpointStore(props.userId, props.edition, props.index).read())
+  const meta = lessonMeta(props.index, props.serverLesson)
+  const preview = <p className="round-preview">{ROUNDS_PER_LEVEL} rounds · {meta.minWpm} WPM · Up to {meta.maxMistakes} mistakes per round<br/>Passed rounds save on this device.</p>
   const [showIntro, setShowIntro] = useState(Boolean(props.showIntro && !saved))
   return <AnimatePresence mode="wait" initial={false}>
     {showIntro
       ? props.index === 0
-        ? <HomeRowIntro key="intro" onStart={() => setShowIntro(false)} onClose={props.onClose}/>
-        : <ChapterIntro key="intro" lessonIndex={props.index} onStart={() => setShowIntro(false)} onClose={props.onClose}/>
+        ? <HomeRowIntro key="intro" preview={preview} onStart={() => setShowIntro(false)} onClose={props.onClose}/>
+        : <ChapterIntro key="intro" preview={preview} lessonIndex={props.index} onStart={() => setShowIntro(false)} onClose={props.onClose}/>
       : <LessonRun saved={saved} key="run" {...props}/>}
   </AnimatePresence>
 }

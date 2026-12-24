@@ -115,3 +115,12 @@
   .result-screen .result-actions button { letter-spacing:0; padding:0 9px; min-width:0; }
   .result-content .result-stat > div { padding:8px 2px; }
 }
+.retry-status { display:block; margin:12px auto; color:var(--deep-iris); font-weight:900; }
+.retry-note { text-align:center; color:var(--muted); font-size:14px; font-weight:700; }
+.result-continue small { display:block; font:700 13px Nunito,sans-serif; text-transform:none; letter-spacing:normal; }
+.result-celebration h1:focus { outline:none; }
+@media(max-width:760px) {
+  .result-screen .result-actions { gap:8px; flex-wrap:wrap; padding:12px; }
+  .result-screen .result-actions button { flex:1; padding:4px; font-size:13px; min-width:0; letter-spacing:0; }
+  .result-screen .result-actions .result-continue { min-width:100%; order:-1; }
+}
