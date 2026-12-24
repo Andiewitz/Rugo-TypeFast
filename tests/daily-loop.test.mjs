@@ -81,3 +81,11 @@ test('midnight clears an old rank while the new standings are loading', () => {
   assert.equal(summary.leagueRank, null)
   assert.equal(summary.movement, '')
 })
+
+test('unconfirmed results never promise a safe streak or rank', () => {
+  for (const state of ['saving','pending','rejected','unauthorized']) {
+    const result = dailyLoopSummary(progress(), { rank:1, optedIn:true, lessons:1 }, new Date(), state)
+    assert.equal(result.leagueRank, null)
+    assert.match(result.streakMessage, /awaiting confirmation/)
+  }
+})

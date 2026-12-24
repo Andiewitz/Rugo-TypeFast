@@ -11,7 +11,7 @@ import { dayBoundarySummary, addDays, dayKeyToDate } from '../dayBoundary.ts'
 import { NextAchievementCard } from './Achievements'
 import './ProgressPanel.css'
 
-export function ProgressPanel({progress, navigate, goal, start}: {start: () => void; goal:OnboardingGoal; progress:Progress; navigate:(page:Page)=>void}) {
+export function ProgressPanel({progress, navigate, goal, start, pending}: {pending: boolean; start: () => void; goal:OnboardingGoal; progress:Progress; navigate:(page:Page)=>void}) {
   const streakState = streakSummary(progress.dates)
   const boundaries = dayBoundarySummary()
   const count = streakState.current
@@ -51,7 +51,7 @@ export function ProgressPanel({progress, navigate, goal, start}: {start: () => v
       </div>
     })}</div>
       <div className={`streak-status ${streakState.atRisk ? 'is-risk' : streakState.todayDone ? 'is-safe' : ''}`} role="status">
-        <p>{streakState.message}</p>
+        <p>{pending ? 'Streak awaiting confirmation.' : streakState.message}</p>
         {!streakState.todayDone && <button type="button" className="streak-status-button" onClick={start}>{streakState.atRisk ? 'Practice now' : 'Start a lesson'}</button>}
       </div>
     </section>

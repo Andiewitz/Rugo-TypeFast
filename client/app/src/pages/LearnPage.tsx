@@ -23,7 +23,7 @@ import { nextUtcMidnight, utcDayKey } from '../dayBoundary.ts'
 import { resetDailyTotals } from '../dailyProgress'
 import { usePageHistory } from './usePageHistory'
 import { isFirstClear, continueAt } from '../courseProgress'
-import { levelIndex, levelKey } from '../progressMerge'
+import { levelKey } from '../progressMerge'
 import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
 import { fetchDailyLeague } from '../leagueApi'
 import { dailyLoopSummary, type LeagueSnapshot, type SyncState } from '../dailyLoop.ts'
@@ -74,6 +74,8 @@ export function LearnPage() {
   const progressRef = useRef(progress)
   const previousUserRef = useRef('')
   const syncRequest = useRef(0)
+  const [rejected, setRejected] = useState(0)
+  const lastCompletion = useRef('')
   const [syncState, setSyncState] = useState<SyncState>('confirmed')
 
   useEffect(() => { progressRef.current = progress }, [progress])
@@ -85,7 +87,7 @@ export function LearnPage() {
     if (!writeProgressCache(userId, progress)) setStorageUnavailable(true)
   }, [progress, userId])
 
-  const refreshProgress = useCallback(async (forUserId: string, token: string) => {
+  const refreshProgress = useCallback(async (forUserId: string, token: string, manual = false) => {
     const request = ++syncRequest.current
     const current = () => request === syncRequest.current && previousUserRef.current === forUserId
     // One-time device import: an old browser blob joins this account once.
@@ -93,21 +95,27 @@ export function LearnPage() {
     // retries on the next load and a landed batch changes nothing twice.
     await importLegacyProgress(token, importServerProgress)
     if (!current()) return
-    const flushed = await flushPendingCompletions(forUserId, token, sendCompletion)
+    let needsLogin = false
+    await flushPendingCompletions(forUserId, token, async (access, entry) => {
+      const outcome = await sendCompletion(access, entry)
+      if (outcome === 'unauthorized') needsLogin = true
+      return outcome
+    }, undefined, manual)
     if (!current()) return
-    setSyncState(flushed ? 'confirmed' : 'pending')
+    const queue = readPending(forUserId)
+    const invalid = queue.filter(entry => entry.rejected)
+    setRejected(invalid.length)
+    const currentRejected = invalid.some(item => item.completion_id === lastCompletion.current)
+    setSyncState(needsLogin ? 'unauthorized' : currentRejected ? 'rejected'
+      : queue.some(item => !item.rejected) ? 'pending' : 'confirmed')
     const server = await fetchServerProgress(token)
     if (!current()) return
     const derived = server ? progressFromSnapshot(server) : null
     if (server?.edition_id) editionRef.current = server.edition_id
     if (derived) {
-      let next = derived
-      // Completions still queued were not in that snapshot. Show them now;
-      // the next good snapshot replaces this view with server truth.
-      for (const pending of readPending(forUserId)) {
-        const index = levelIndex(pending.level_key)
-        if (index >= 0) next = applyCompletion(next, index, pending.stars, pending.wpm, pending.seconds)
-      }
+      // A lost response can leave an already-counted ID in our queue.
+      // Keep pending work separate until we know the server accepted it.
+      const next = derived
       progressRef.current = next
       setProgress(next)
       setResultProgress(old => old ? next : null)
@@ -127,6 +135,8 @@ export function LearnPage() {
       setResultLeague(null)
       setLesson(null)
       setLoadingLesson(null)
+      lastCompletion.current = ''
+      setRejected(0)
       setSyncState('confirmed')
       editionRef.current = 'typing-v4'
       setProgress(userId ? readProgressCache(userId) ?? initialProgress() : initialProgress())
@@ -245,6 +255,7 @@ export function LearnPage() {
       const completion = { level_key: key, stars: earnedStars, wpm: Math.round(wpm), seconds: Math.round(seconds), completion_id: crypto.randomUUID() }
       // Persist the id before the first send. A retry is then the same
       // completion, so the server still counts it only once.
+      lastCompletion.current = completion.completion_id
       if (!enqueuePending(userId, completion)) setStorageUnavailable(true)
       setSyncState('saving')
       void refreshProgress(userId, accessToken)
@@ -339,11 +350,17 @@ export function LearnPage() {
       </motion.div>
     </AnimatePresence>
     {(authStatus !== 'signed-out' || !['Quests', 'Leagues', 'Profile'].includes(page)) &&
-      <ProgressPanel start={() => startLesson(nextLessonIndex)} goal={preferences.goal} progress={progress} navigate={navigate}/>}
-    {userId && (storageUnavailable || syncState === 'pending') && <p className="storage-notice" role="status">
-      {syncState === 'pending'
-        ? storageUnavailable ? 'Lesson unsaved. Keep this tab open and reconnect to retry.' : 'Lesson queued. Your rank will update when you reconnect.'
-        : 'Device storage unavailable. Stay online to save lessons.'}
-    </p>}
+      <ProgressPanel pending={syncState !== 'confirmed'} start={() => startLesson(nextLessonIndex)} goal={preferences.goal} progress={progress} navigate={navigate}/>}
+    {userId && (storageUnavailable || rejected > 0 || syncState !== 'confirmed') &&
+      <div className="storage-notice" role="status">
+        {syncState === 'saving' ? 'Saving your lesson…'
+          : syncState === 'unauthorized' ? 'Sign in again to send your saved lessons.'
+          : syncState === 'pending' ? (storageUnavailable ? 'Keep this tab open and reconnect to save.' : 'Lesson queued. Reconnect to confirm rewards.')
+          : rejected > 0 ? `Server declined ${rejected} ${rejected === 1 ? 'lesson' : 'lessons'}. Other lessons can still sync.`
+          : 'Device storage unavailable. Stay online to save lessons.'}
+        {syncState === 'unauthorized' ? <button onClick={() => openAuthPrompt('signin')}>Log in</button>
+          : accessToken && syncState !== 'saving' && (rejected > 0 || syncState === 'pending') &&
+          <button onClick={() => { setSyncState('saving'); void refreshProgress(userId, accessToken, true) }}>Retry save</button>}
+      </div>}
   </div>
 }

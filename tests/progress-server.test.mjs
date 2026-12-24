@@ -236,3 +236,30 @@ test('a browser that silently ignores storage writes still sends the completion'
   assert.equal(await flushPendingCompletions('silent', 'token', send, storage), true)
   assert.deepEqual(sent, [completion])
 })
+
+test('validation failures remain recoverable without blocking later lessons', async () => {
+  const { storage } = memoryStorage()
+  const user = 'validation'
+  const sent = []
+  for (const id of ['one','two']) enqueuePending(user, {level_key:'c1l1', completion_id:id}, storage)
+  const send = async (_, entry) => {
+    sent.push(entry.completion_id)
+    return entry.completion_id === 'one' ? 'rejected' : true
+  }
+  assert.equal(await flushPendingCompletions(user, 't', send, storage), false)
+  assert.deepEqual(sent, ['one','two'])
+  assert.equal(readPending(user, storage)[0].rejected, true)
+  await flushPendingCompletions(user, 't', send, storage)
+  assert.deepEqual(sent, ['one','two'])
+  const retried = []
+  await flushPendingCompletions(user, 't', async (_, entry) => { retried.push(entry); return true }, storage, true)
+  assert.deepEqual(retried, [{level_key:'c1l1',completion_id:'one'}])
+  assert.deepEqual(readPending(user, storage), [])
+})
+
+test('authentication failures preserve every pending id', async () => {
+  const { storage } = memoryStorage()
+  enqueuePending('expired', {level_key:'c1l1',completion_id:'one'}, storage)
+  assert.equal(await flushPendingCompletions('expired','t',async () => 'unauthorized', storage), false)
+  assert.equal(readPending('expired', storage)[0].completion_id, 'one')
+})

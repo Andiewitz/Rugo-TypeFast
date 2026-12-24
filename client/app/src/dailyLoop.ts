@@ -30,7 +30,7 @@ export type DailyLoopSummary = {
   sync: SyncState
 }
 
-export type SyncState = 'saving' | 'pending' | 'confirmed'
+export type SyncState = 'saving' | 'pending' | 'confirmed' | 'rejected' | 'unauthorized'
 
 /** The daily loop after a lesson: streak, quests, and league status. */
 export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | null = null, now: Date = new Date(), sync: SyncState = 'confirmed', before?: Progress | null): DailyLoopSummary {
@@ -41,7 +41,9 @@ export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | nu
   if (sync !== 'confirmed' || (league?.day && league.day !== progress.today)) league = null
   const optedIn = league?.optedIn ?? false
   const rank = league && Number.isFinite(league.rank) ? Math.max(0, Math.floor(league.rank)) : 0
-  const leagueMessage = sync === 'pending'
+  const leagueMessage = sync === 'rejected' ? 'Save declined. Return to the path to retry.'
+    : sync === 'unauthorized' ? 'Log in again to confirm this lesson.'
+    : sync === 'pending'
     ? 'Waiting to sync. Keep this tab open and reconnect to update your rank.'
     : sync === 'saving'
     ? 'Saving your lesson…'
@@ -66,7 +68,7 @@ export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | nu
   return {
     streak: streak.current,
     streakAtRisk: streak.atRisk,
-    streakMessage: streak.message,
+    streakMessage: sync === 'confirmed' ? streak.message : 'Streak awaiting confirmation.',
     todayLessons: progress.todayLessons,
     todayBest: progress.todayBest,
     questsDone: summary.done,
