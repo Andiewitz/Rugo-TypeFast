@@ -97,7 +97,7 @@ After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, dail
 
 ## Practice modes
 
-`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, stops at zero, and keeps a local best per account. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
+`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, continues across passages separated by spaces until zero and keeps a local best per account. Changing passages mid-sprint asks for confirmation. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. An expected Tab inserts indentation and Shift+Tab still moves focus. A fully correct custom attempt finishes automatically. Otherwise the learner can edit or submit at the end. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
 
 ## Profile
 

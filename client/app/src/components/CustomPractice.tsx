@@ -53,7 +53,7 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
       setNow(start)
     }
     setInput(next)
-    if (next.length >= text.length) {
+    if (next === text) {
       const elapsed = start === null ? 0 : performance.now() - start
       setResult(customPracticeStats(text, next, elapsed))
       setMode('done')
@@ -108,8 +108,23 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
           const className = typed ? (correct ? 'typed-correct' : 'typed-error') : index === input.length ? 'typing-cursor' : ''
           return <span key={index} className={className}>{char === '\n' ? '↵\n' : char === '\t' ? '⇥' : char}</span>
         })}</div>
-        <label className="custom-practice-label" htmlFor="custom-practice-input">Type the text above</label>
-        <textarea ref={inputRef} id="custom-practice-input" className="custom-practice-input" value={input} onChange={event => change(event.target.value)} onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…"/>
+        <label className="custom-practice-label" htmlFor="custom-practice-input">Type the text above. Fix any errors or submit your attempt when you reach the end.</label>
+        <textarea ref={inputRef} id="custom-practice-input" maxLength={text.length}
+          onKeyDown={event => {
+            if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
+            const { selectionStart, selectionEnd } = event.currentTarget
+            if (text[selectionStart] !== '\t' || selectionStart !== selectionEnd || input.length >= text.length) return
+            event.preventDefault()
+            change(input.slice(0, selectionStart) + '\t' + input.slice(selectionStart))
+            requestAnimationFrame(() => inputRef.current?.setSelectionRange(selectionStart+1, selectionStart+1))
+          }} className="custom-practice-input" value={input} onChange={event => change(event.target.value)} onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…"/>
+        {input.length === text.length && <div className="custom-practice-actions">
+          <p role="status">You can still correct the highlighted keys.</p>
+          <button type="button" className="custom-practice-primary" onClick={() => {
+            setResult(customPracticeStats(text, input, startedAt === null ? 0 : performance.now() - startedAt))
+            setMode('done')
+          }}>Submit attempt</button>
+        </div>}
         <TypingKeyboard nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])} layout={keyboardLayout}/>
         <div className="custom-practice-actions">
           <button type="button" className="custom-practice-secondary" onClick={() => { setMode('setup'); setInput(''); setStartedAt(null); setResult(null) }}>Edit text</button>
@@ -119,7 +134,9 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
       {mode === 'done' && result && <motion.div className="custom-practice-result" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft }}>
         <span className="custom-practice-result-icon" aria-hidden="true"><Icon name="check" size={28}/></span>
         <h2>Custom practice complete</h2>
-        <p>Nice work. Try the same text again to improve your rhythm.</p>
+        <p>{result.accuracy === 100 ? 'Every character matches. Try again to improve your rhythm.' :
+          result.accuracy < 60 ? 'Try a shorter passage. Focus on one word at a time before building speed.' :
+          'Try the same text again slowly. Check the highlighted characters before submitting.'}</p>
         <div className="custom-practice-result-grid">
           <div><strong>{result.wpm}</strong><span>WPM</span></div>
           <div><strong>{result.accuracy}%</strong><span>Accuracy</span></div>
