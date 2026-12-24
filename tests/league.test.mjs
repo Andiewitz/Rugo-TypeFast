@@ -93,3 +93,12 @@ test('leagueDayLabel formats the UTC day and keeps invalid input', () => {
   assert.equal(leagueDayLabel('2026-13-01'), '2026-13-01')
   assert.equal(leagueDayLabel('today'), 'today')
 })
+
+test('targets require beating the score even for a tie and use the cutoff for deep ranks', async () => {
+  const { leagueGoal } = await import('../client/app/src/league.ts')
+  const me = { rank: 4, lessons: 8, opted_in: true }
+  const entries = [{ rank: 3, lessons: 8 }, { rank: 20, lessons: 4 }]
+  assert.match(leagueGoal({ entries, me }), /1 more lesson to beat the score at #3/)
+  assert.match(leagueGoal({ entries, me: { ...me, lessons: 1, rank: 42 } }), /4 more lessons.*#20/)
+  assert.match(leagueGoal({ entries: [], me: { ...me, lessons: 0, opted_in: false } }), /public profile/)
+})

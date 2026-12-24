@@ -126,3 +126,16 @@ export function leagueDayLabel(day: string): string {
   if (month < 1 || month > 12) return day
   return `${MONTHS[month - 1]} ${date}`
 }
+
+/** A target that beats the displayed score even if both tie-breakers go against us. */
+export function leagueGoal({ me, entries }: DailyLeague): string {
+  if (!me.opted_in) return 'Your scores stay off the board. Join with a public profile and league visibility on.'
+  if (!me.lessons) return entries.length ? 'Finish a lesson to join today’s race.' : 'Be the first to finish a lesson today!'
+  if (!me.rank) return 'Your score is saved. Check back for your rank.'
+  if (me.rank === 1) return 'You’re leading the league. Keep that top spot!'
+  const target = entries.find(entry => entry.rank === Math.min(me.rank - 1, 20))
+  if (!target) return 'Keep typing to climb the standings.'
+  const gap = target.lessons - me.lessons + 1
+  if (gap < 1) return 'Standings are changing. Keep typing!'
+  return `${gap} more lesson${gap === 1 ? '' : 's'} to beat the score at #${target.rank}.`
+}

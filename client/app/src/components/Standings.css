@@ -1,0 +1,108 @@
+.standings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px 10px;
+}
+.standings li {
+  grid-column: 1 / -1;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32px 40px minmax(0,1fr) auto;
+  grid-template-areas: "rank avatar person score" "rank avatar person extra";
+  gap: 1px 12px;
+  padding: 10px 14px;
+  min-height: 66px;
+  border-radius: 15px;
+  border: 1px solid var(--hairline);
+  background: white;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.standing-position, .standing-avatar {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font: 600 18px var(--display);
+}
+.standing-position { grid-area: rank; width: 32px; height: 32px; color: var(--muted); }
+.standing-avatar {
+  grid-area: avatar;
+  width: 40px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #ede9ff;
+  color: var(--deep-iris);
+}
+.standing-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.standing-person { grid-area: person; min-width: 0; }
+.standing-person > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.standing-person strong { font: 550 17px var(--display); }
+.standing-person span, .standing-extra, .standing-score { font-size: 12px; font-weight: 750; color: var(--muted); }
+.standing-extra { grid-area: extra; text-align: right; }
+.standing-score { grid-area: score; text-align: right; }
+.standing-score b { font: 600 20px var(--display); color: var(--ink); }
+.standings [data-rank="1"] { --medal: #ffcb38; --tint: #fff7da; --tone: #784000; }
+.standings [data-rank="2"] { --medal: #ccd8eb; --tint: #f2f6fc; --tone: #3b4e69; }
+.standings [data-rank="3"] { --medal: #ffbc8d; --tint: #fff2e7; --tone: #813a14; }
+.standings li:nth-child(-n+3) { background: var(--tint); border-color: var(--medal); }
+.standings li:nth-child(-n+3) .standing-position {
+  background: var(--medal);
+  color: var(--tone);
+  box-shadow: inset 0 -3px #4b210921, 0 0 0 2px white;
+}
+.standings li.standing-own { box-shadow: inset 0 0 0 2px var(--iris); }
+.standings .standing-own .standing-person span { color: var(--deep-iris); font-weight: 900; }
+.standings .standing-own:nth-child(n+4) { background: var(--mist); }
+.standings-empty { padding: 32px 16px; text-align: center; }
+.standings-empty p { color: var(--muted); margin-top: 6px; }
+@container league (min-width: 470px) {
+  .standings[data-podium="true"] li:nth-child(-n+3) {
+    grid-row: 1;
+    grid-column: 2;
+    grid-template-areas: "avatar" "person" "score" "extra";
+    grid-template-columns: minmax(0,1fr);
+    position: relative;
+    text-align: center;
+    padding: 19px 9px 15px;
+    border-width: 2px;
+    border-bottom-width: 5px;
+    align-self: end;
+    margin-bottom: 10px;
+  }
+  .standings[data-podium="true"] li:nth-child(2) { grid-column: 1; }
+  .standings[data-podium="true"] li:nth-child(3) { grid-column: 3; }
+  .standings[data-podium="true"] li:first-child { padding-bottom: 34px; }
+  .standings[data-podium="true"] li:nth-child(-n+3) .standing-avatar {
+    width: 54px;
+    margin: 0 auto 8px;
+    background: white;
+    color: var(--tone);
+    font-size: 25px;
+    box-shadow: 0 0 0 3px var(--medal);
+  }
+  .standings[data-podium="true"] li:nth-child(-n+3) .standing-position {
+    position: absolute;
+    grid-area: auto;
+    top: 48px;
+    left: calc(50% + 10px);
+    width: 26px;
+    height: 26px;
+    font-size: 15px;
+  }
+  .standings[data-podium="true"] li:nth-child(-n+3) .standing-score { margin-top: 8px; }
+  .standings[data-podium="true"] li:nth-child(-n+3) :is(.standing-score,.standing-extra) { text-align: center; }
+}
+@container league (max-width: 410px) {
+  .standings li { padding: 9px 8px; gap: 1px 7px; grid-template-columns: 26px 32px minmax(0,1fr) auto; }
+  .standing-position { width: 26px; height: 26px; font-size: 15px; }
+  .standing-avatar { width: 32px; }
+  .standing-person strong { font-size: 15px; }
+  .standing-person span, .standing-extra { font-size: 11px; }
+}
+@container league (max-width: 315px) {
+  .standings li { grid-template-columns: 26px minmax(0,1fr) auto; grid-template-areas: "rank person score" "rank person extra"; }
+  .standing-avatar { display: none; }
+}
