@@ -1,3 +1,4 @@
+import { observeStanding } from '../leagueMovement.ts'
 import { accountStorage } from '../accountStorage.ts'
 import { Mascot } from '../components/Mascot'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -52,6 +53,7 @@ export function LearnPage() {
   const [progress, setProgress] = useState<Progress>(initialProgress)
   const firstVisit = shouldShowOnboarding(progress, preferences)
   const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
+  const [beforeLesson, setBeforeLesson] = useState<Progress | null>(null)
   const [resultProgress, setResultProgress] = useState<Progress | null>(null)
   const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
@@ -110,6 +112,7 @@ export function LearnPage() {
     if (previousUserId !== userId) {
       lessonRequestRef.current++
       resultRequestRef.current++
+      setBeforeLesson(null)
       setResultProgress(null)
       setResultLeague(null)
       setLesson(null)
@@ -182,6 +185,7 @@ export function LearnPage() {
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
     const earnedStars = starsFor(true, accuracy)
     setJustCleared(index)
+    setBeforeLesson(progressRef.current)
     const nextProgress = applyCompletion(progressRef.current, index, earnedStars, wpm, seconds)
     progressRef.current = nextProgress
     setProgress(nextProgress)
@@ -198,23 +202,24 @@ export function LearnPage() {
     }
   }
 
+  const hasResult = resultProgress !== null
   // A failed send must never present yesterday's or a previous lesson's
   // standing as the result of this attempt. Reconnect also takes this path.
   useEffect(() => {
-    if (!resultProgress || !accessToken || syncState !== 'confirmed') return
+    if (!hasResult || !accessToken || syncState !== 'confirmed') return
     const request = ++resultRequestRef.current
     const controller = new AbortController()
     void fetchDailyLeague(accessToken, controller.signal).then(result => {
       if (controller.signal.aborted || resultRequestRef.current !== request || !('league' in result)) return
       const { me } = result.league
       if (me.opted_in && me.handle) writeCachedHandle(me.handle, accountStorage(userId))
-      setResultLeague({ rank: me.rank, optedIn: me.opted_in, lessons: me.lessons })
+      setResultLeague({ movement: observeStanding(userId, result.league).label, rank: me.rank, optedIn: me.opted_in, lessons: me.lessons })
     })
     return () => controller.abort()
-  }, [resultProgress, accessToken, syncState, userId])
+  }, [hasResult, accessToken, syncState, userId, beforeLesson])
 
   const nextLessonIndex = Math.min(progress.completed || preferences.recommendedIndex, lessons.length - 1)
-  const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, new Date(), syncState) : null
+  const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, undefined, syncState, beforeLesson) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
 
@@ -275,7 +280,7 @@ export function LearnPage() {
             : page === 'Leagues'
               ? <LeaguesPage userId={userId} syncVersion={accountSyncVersion} key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile', true)}/>
             : page === 'Quests'
-              ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
+              ? <QuestsPage syncState={syncState} progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
               ? <ProfilePage key={userId} userId={userId} showSettings={profileSettings} accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
               : <SettingsPage goal={preferences.goal} onGoalChange={goal => savePreferences({...preferences, goal})} onLayoutChange={setKeyboardLayout}/>}

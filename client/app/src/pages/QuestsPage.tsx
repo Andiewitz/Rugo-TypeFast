@@ -1,8 +1,9 @@
 import { motion } from 'motion/react'
+import { Mascot } from '../components/Mascot'
 import { Icon } from '../components/Icon'
 import { EASE, SPRING } from '../motion/tokens'
 import type { Progress } from '../progress'
-import { dailyQuests, nextQuest, questSummary, type QuestId } from '../quests.ts'
+import { dailyQuests, questHint, nextQuest, questSummary, type QuestId } from '../quests.ts'
 import './QuestsPage.css'
 
 const QUEST_ICONS: Record<QuestId, 'star' | 'bolt' | 'fire' | 'target'> = {
@@ -12,7 +13,8 @@ const QUEST_ICONS: Record<QuestId, 'star' | 'bolt' | 'fire' | 'target'> = {
   focus: 'target',
 }
 
-export function QuestsPage({ progress, signedIn, signIn, startLesson, openLeagues }: {
+export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson, openLeagues }: {
+  syncState: 'saving' | 'pending' | 'confirmed'
   progress: Progress
   signedIn: boolean
   signIn: () => void
@@ -26,30 +28,27 @@ export function QuestsPage({ progress, signedIn, signIn, startLesson, openLeague
   return <main className="activity quests-page">
     <motion.section className="activity-card quests-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
       <header className="quests-head">
-        <div>
-          <span className="quests-eyebrow">Daily quests · Resets at midnight UTC</span>
-          <h1>Today&apos;s quests</h1>
-          <p>Small wins that reset every day. Lessons you finish today count toward your quests.</p>
-        </div>
-        <div className={`quests-summary ${summary.allDone ? 'is-done' : ''}`} aria-label={`${summary.done} of ${summary.total} quests complete`}>
-          <strong>{summary.done} / {summary.total}</strong>
-          <span>{summary.allDone ? 'All done!' : 'Complete'}</span>
-        </div>
+        <span className="league-eyebrow"><Icon name="target" size={16}/> Resets at midnight UTC</span>
+        <h1>Today’s quests</h1>
       </header>
-
-      {summary.allDone && <div className="quests-celebration" role="status">
-        <Icon name="star" size={22}/>
-        <span>All daily quests complete. Come back after midnight UTC for a fresh set.</span>
-      </div>}
-
-      {!signedIn && <div className="quests-signin" role="note">
-        <p>Sign in to keep your daily quests and progress across devices.</p>
-        <button className="quests-secondary-button" type="button" onClick={signIn}>Log in or sign up</button>
-      </div>}
+      <section className="quest-focus" aria-labelledby="quest-current">
+        <div>
+          <span className="quest-counter">{summary.done} of {summary.total} complete</span>
+          <h2 id="quest-current">{next ? next.title : 'You did it!'}</h2>
+          <p>{next ? questHint(next, progress) : 'All four quests finished. A fresh set arrives at midnight UTC.'}</p>
+          <button className="primary-button" type="button" onClick={signedIn ? startLesson : signIn}>
+            {!signedIn ? 'Log in or sign up' : next ? 'Start a lesson' : 'Practice more'}
+          </button>
+        </div>
+        <Mascot mood={next ? 'encourage' : 'celebrate'}/>
+      </section>
+      {syncState !== 'confirmed' && <p className="quest-saving" role="status">
+        {syncState === 'saving' ? 'Saving your progress…' : 'Progress is pending until you reconnect.'}
+      </p>}
 
       <div className="quests-list">
-        {quests.map((quest, index) => <motion.article
-          className={`quest-card ${quest.done ? 'is-done' : ''}`}
+        {[...quests].sort((a, b) => Number(a.done) - Number(b.done)).map((quest, index) => <motion.article
+          aria-current={quest === next ? "step" : undefined} className={`quest-card ${quest.done ? 'is-done' : ''}`}
           key={quest.id}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -72,10 +71,7 @@ export function QuestsPage({ progress, signedIn, signIn, startLesson, openLeague
         </motion.article>)}
       </div>
 
-      {next && <p className="quests-next">Next up: <strong>{next.title}</strong> — {next.detail}.</p>}
-
       <footer className="quests-actions">
-        <button className="primary-button" type="button" onClick={startLesson}>{summary.allDone ? 'Practice more' : 'Start next lesson'}</button>
         <button className="quests-secondary-button" type="button" onClick={openLeagues}>View daily league</button>
       </footer>
     </motion.section>

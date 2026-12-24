@@ -1,24 +1,35 @@
-.daily-loop-card { padding: 18px; border: 2px solid #e3dffb; border-bottom-width: 4px; border-radius: 20px; background: #fff; }
-.daily-loop-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.daily-loop-eyebrow { display: block; font-size: 10px; font-weight: 800; letter-spacing: .1em; color: #7a6fa8; text-transform: uppercase; }
-.daily-loop-head h2 { margin: 3px 0 0; font: 600 19px Fredoka, sans-serif; color: #1f1a3d; }
-.daily-loop-streak { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border: 2px solid #e3dffb; border-radius: 999px; background: #f4f2ff; color: #4a2fd1; font-size: 12px; font-weight: 800; white-space: nowrap; }
-.daily-loop-streak.is-safe { border-color: #b9ecd2; background: #eefaf4; color: #0b7a4f; }
-.daily-loop-streak.is-risk { border-color: #ffd36e; background: #fff8ec; color: #7a4a12; }
-.daily-loop-grid { display: grid; gap: 10px; margin-top: 14px; }
-.daily-loop-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 2px solid #eeeaff; border-radius: 13px; background: #fbfaff; }
-.daily-loop-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #f4f2ff; color: #6c4dff; }
-.daily-loop-item strong { display: block; font-size: 13px; color: #1f1a3d; }
-.daily-loop-item p { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: #5e5a80; }
-.daily-loop-track { height: 8px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: #e9e4ff; }
-.daily-loop-fill { width: 100%; height: 100%; border-radius: inherit; background: #6c4dff; }
-.daily-loop-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.daily-loop-secondary { min-height: 38px; padding: 0 14px; border: 2px solid #dcd8f2; border-bottom-width: 3px; border-radius: 11px; background: #fff; color: #4a2fd1; font-size: 12px; font-weight: 800; }
-.daily-loop-secondary:hover { background: #ede9ff; }
-@media (max-width: 480px) {
-  .daily-loop-card { padding: 14px; }
-  .daily-loop-actions button { flex: 1 1 auto; }
+.daily-loop-card {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .daily-loop-secondary { transition: none; }
+.daily-loop-card button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #ded8fc;
+  border-radius: 16px;
+  text-align: left;
+  background: var(--mist);
+  color: var(--muted);
+  font: 750 13px/1.4 Nunito,sans-serif;
+}
+.daily-loop-card button:hover { border-color: var(--iris); }
+.daily-loop-card strong, .daily-loop-card > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--deep-iris);
+  font: 550 16px var(--display);
+}
+.daily-loop-card svg { flex: none; }
+.daily-loop-card > div { grid-column: 1/-1; justify-content: center; color: var(--muted); font: 750 13px Nunito,sans-serif; }
+.daily-loop-card > div svg { color: #ce5300; }
+.daily-loop-track, .daily-loop-fill { display: block; width: 100%; height: 7px; border-radius: 8px; }
+.daily-loop-track { background: #ddd5ff; margin-top: auto; }
+.daily-loop-fill { background: var(--iris); transform-origin: left; }
+@media (max-width: 400px) {
+  .daily-loop-card { grid-template-columns: 1fr; }
 }

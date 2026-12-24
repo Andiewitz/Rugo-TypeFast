@@ -61,10 +61,11 @@ export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore
             <span>Accuracy</span><div><strong><AnimatedNumber value={result.accuracy}/>%</strong><small>{result.mistakeCount === 1 ? "1 mistake" : `${result.mistakeCount} mistakes`}</small></div>
           </motion.div>
           <motion.div className="result-stat result-stat-xp" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .46 }}>
-            <span>XP earned</span><div><strong>+<AnimatedNumber value={result.passed ? xpReward : 0}/></strong><small>XP</small></div>
+            <span>{daily && daily.sync !== "confirmed" ? "XP pending" : "XP earned"}</span><div><strong>+<AnimatedNumber value={result.passed ? xpReward : 0}/></strong><small>XP</small></div>
             {result.passed && xpReward > 0 && <motion.span className="result-xp-float" aria-hidden="true" initial={{ opacity: 0, y: 6 }} animate={{ opacity: [0, 1, 1, 0], y: -26 }} transition={{ duration: 1.4, delay: .9, ease: 'easeOut' }}>+{xpReward} XP</motion.span>}
           </motion.div>
         </div>
+        {daily && <DailyLoopCard daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>}
         <details className="result-more">
           <summary>Lesson details &amp; sharing</summary>
           <motion.section className="result-chart-card" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .5 }}>
@@ -72,11 +73,6 @@ export function LessonResult({ index, maxMistakes, goalWpm, xpReward, bestBefore
             <SpeedChart samples={result.samples} goal={goalWpm}/>
           </motion.section>
           <motion.div className="result-tip" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .56 }}><Icon name="star" size={25}/><span>{tip}</span></motion.div>
-          {daily
-            ? <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}>
-                <DailyLoopCard daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
-              </motion.div>
-            : <motion.div className="result-league" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .62 }}><Icon name="shield" className="shield" size={38}/><div><strong>Leagues</strong><span>Today's lessons count toward the daily league.</span></div></motion.div>}
           {result.passed && <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .68 }}>
             <ShareResultCard lessonName={lessons[index].name} wpm={result.wpm} accuracy={result.accuracy} stars={stars} streak={streak ?? daily?.streak} todayLessons={todayLessons ?? daily?.todayLessons} leagueRank={leagueRank ?? daily?.leagueRank}/>
           </motion.div>}

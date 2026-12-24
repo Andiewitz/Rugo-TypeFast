@@ -62,3 +62,15 @@ test('an unconfirmed result cannot show an older rank', () => {
     assert.match(summary.leagueMessage, /Saving|sync/)
   }
 })
+
+test('results only celebrate new quests after sync, including across the daily reset', () => {
+  const before = progress({ todayLessons: 2 })
+  const after = progress({ todayLessons: 3, todaySeconds: 600 })
+  const league = { optedIn: true, lessons: 3, rank: 4, movement: 'Up 2 places' }
+  const summary = dailyLoopSummary(after, league, new Date(), 'confirmed', before)
+  assert.deepEqual(summary.newQuests, ['Daily hat trick', 'Focus time'])
+  assert.equal(summary.movement, 'Up 2 places')
+  assert.deepEqual(dailyLoopSummary(after, league, new Date(), 'saving', before).newQuests, [])
+  assert.deepEqual(dailyLoopSummary(after, league, new Date(), 'confirmed', after).newQuests, [])
+  assert.equal(dailyLoopSummary(after, league, new Date(), 'confirmed', { ...before, today: '2026-12-16' }).newQuests.length, 4)
+})

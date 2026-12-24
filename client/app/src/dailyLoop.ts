@@ -3,6 +3,7 @@ import { dailyQuests, nextQuest, questSummary } from './quests.ts'
 import { streakSummary } from './streak.ts'
 
 export type LeagueSnapshot = {
+  movement?: string
   rank: number
   optedIn: boolean
   lessons: number
@@ -23,10 +24,15 @@ export type DailyLoopSummary = {
   leagueOptedIn: boolean
   leagueMessage: string
   headline: string
+  newQuests: string[]
+  movement: string
+  sync: SyncState
 }
 
+export type SyncState = 'saving' | 'pending' | 'confirmed'
+
 /** The daily loop after a lesson: streak, quests, and league status. */
-export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | null = null, now: Date = new Date(), sync: 'saving' | 'pending' | 'confirmed' = 'confirmed'): DailyLoopSummary {
+export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | null = null, now: Date = new Date(), sync: SyncState = 'confirmed', before?: Progress | null): DailyLoopSummary {
   const streak = streakSummary(progress.dates, now)
   const quests = dailyQuests(progress)
   const summary = questSummary(quests)
@@ -47,6 +53,10 @@ export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | nu
           : progress.todayLessons > 0 || (league?.lessons ?? 0) > 0
             ? 'Your profile is ready. Your rank will appear when you enter the standings.'
             : 'Finish a lesson today to enter the standings.'
+  const prior = before && before.today === progress.today ? dailyQuests(before) : []
+  const newQuests = before && sync === 'confirmed'
+    ? quests.filter(quest => quest.done && !prior.some(old => old.id === quest.id && old.done)).map(quest => quest.title)
+    : []
   const headline = summary.allDone
     ? 'All daily quests done.'
     : next
@@ -67,5 +77,8 @@ export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | nu
     leagueOptedIn: optedIn,
     leagueMessage,
     headline,
+    newQuests,
+    movement: league?.movement || '',
+    sync,
   }
 }

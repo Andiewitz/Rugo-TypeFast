@@ -42,3 +42,10 @@ test('dailyQuests treats invalid or negative totals as zero', () => {
   assert.ok(quests.every(quest => !quest.done && quest.percent === 0))
   assert.deepEqual(quests.map(quest => quest.valueLabel), ['0 / 1 lesson', '0 / 3 lessons', '0 / 40 WPM', '0 / 10 min'])
 })
+
+test('quest hint gives the remaining effort without rounding away seconds', async () => {
+  const { questHint } = await import('../client/app/src/quests.ts')
+  assert.match(questHint({ id: 'focus' }, { todaySeconds: 412 }), /3 min 8 sec/)
+  assert.match(questHint({ id: 'focus' }, { todaySeconds: 599 }), /1 sec/)
+  assert.match(questHint({ id: 'three-lessons' }, { todayLessons: 2 }), /1 more lesson\./)
+})
