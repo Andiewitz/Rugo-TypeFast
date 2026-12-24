@@ -35,3 +35,9 @@
 .run-card button:hover { filter: brightness(.95); }
 .run-card button:active { transform: translateY(2px); }
 @media(max-height: 540px) { .run-card .mascot { display: none; } }
+.round-break { display:grid; min-height:100dvh; padding:20px 0; background: #f7f5ff; }
+.round-break .run-card { width:min(460px,92vw); max-height:none; }
+.round-track { display:flex; gap:4px; margin:14px 0 22px; }
+.round-track i { height:9px; flex:1; border-radius:10px; background:#ece9fb; }
+.round-track .passed { background:#29c691; }
+.run-card kbd { font:700 12px Nunito,sans-serif; margin-left:8px; border:1px solid #ffffffaa; padding:1px 5px; border-radius:5px; }

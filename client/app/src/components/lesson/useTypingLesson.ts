@@ -75,9 +75,18 @@ export function useTypingLesson(text: string, minWpm: number, maxMistakes: numbe
     setInput(next)
     if (next === text || mistakeCount + newMistakes > maxMistakes) { bankedMs.current = currentTime(); runningSince.current = null; setElapsedMs(bankedMs.current) }
   }
+  function setClockFocus(focused: boolean) {
+    if (!started || paused || done || tooManyMistakes || result) return
+    if (focused && runningSince.current === null) runningSince.current = performance.now()
+    if (!focused && runningSince.current !== null) {
+      bankedMs.current = currentTime()
+      runningSince.current = null
+      setElapsedMs(bankedMs.current)
+    }
+  }
   function togglePause() {
     if (done || tooManyMistakes || result) return
-    if (paused) { if (started) runningSince.current = performance.now(); setPaused(false) }
+    if (paused) setPaused(false)
     else { bankedMs.current = currentTime(); runningSince.current = null; setElapsedMs(bankedMs.current); setPaused(true) }
   }
   const correctChars = [...input].reduce((n, char, i) => n + Number(char === text[i]), 0)
@@ -98,7 +107,7 @@ export function useTypingLesson(text: string, minWpm: number, maxMistakes: numbe
     setResult(roundResult)
     if (passed) onComplete(roundResult)
   }, [done, paused, result, elapsedMs, wpm, accuracy, minWpm, maxMistakes, mistakeCount, correctChars, attempts, isFinalRound, play, onComplete])
-  return { input, change, paused, togglePause, elapsedMs, wpm, accuracy, hasTyped: attempts.total > 0, combo: attempts.combo, milestone, dismissMilestone, mistakeCount, done, result }
+  return { input, change, setClockFocus, paused, togglePause, elapsedMs, wpm, accuracy, hasTyped: attempts.total > 0, combo: attempts.combo, milestone, dismissMilestone, mistakeCount, done, result }
 }
 
 

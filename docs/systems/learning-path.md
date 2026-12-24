@@ -9,7 +9,7 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 - Each new lesson opens with an introduction, a practice preview, and chapter-specific tips. Replays go straight to practice.
 - Every level has 10 randomized rounds drawn from at least ten distinct, authored examples for that level. Hand drills add fresh key or word practice, and short complete examples may be paired into longer rounds without scrambling their words.
 - The WPM goal and mistake allowance come from the chapter's difficulty and apply to each round independently.
-- Finishing a round starts the next one. A failed round can be retried without losing the rounds already cleared.
+- After rounds 1–9 the learner sees speed and accuracy and explicitly starts the next line with Enter or a button. A failed round can be retried without losing the rounds already cleared.
 - Clearing all ten rounds unlocks the next level and awards 20 XP on the first clear. Replays can improve the saved best stars but do not repeat the XP reward.
 - The full-screen welcome includes an F/J warm-up, optional placement and a daily goal. Starting a recommended chapter uses the normal signed-in lesson flow, so skipped levels stay unearned. Learners can explore the path before signing up.
 
@@ -19,7 +19,7 @@ The course is a single ordered path of 13 chapters, five levels each: left-hand 
 - In whitespace exercises Enter is displayed as `↵` and Tab as `⇥`. When Tab is the next expected character, the Tab key inserts it; Shift+Tab still moves backward. Keyboards without a Tab key can use the Insert Tab button.
 - Mistakes must be corrected before advancing. Exceeding the round's allowance ends it, and finishing below the WPM goal also fails. Results explain the failure, highlight the most missed key and focus Retry round. Press Enter to retry. Successful results group the chart, quests and sharing under Lesson details.
 - The final result aggregates the completed rounds from their total active time and character attempts; failed attempts that were retried are not included. The arrow at the top left returns to the learning path.
-- WPM counts correct characters as five-character words over active typing time, so pausing does not lower it.
+- WPM counts correct characters as five-character words over active typing time, excluding time when the input loses focus. Switching away pauses the lesson. The exercise accepts end-only edits and shows the pressed and expected keys on a mistake. Records are announced only for a finished lesson.
 
 ## Interruptions
 

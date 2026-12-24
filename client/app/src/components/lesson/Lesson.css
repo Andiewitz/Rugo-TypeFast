@@ -152,8 +152,14 @@
 .lesson-screen .keyboard-key, .lesson-screen .keyboard-space { height:clamp(29px,5vh,48px); }
 @media(max-width:740px) {
   .lesson-topbar { gap:8px; }
-  .lesson-topbar .lesson-combo, .lesson-dashboard .lesson-stats { display:none; }
+  .lesson-topbar .lesson-combo { display:none; }
+  .lesson-dashboard .lesson-stats { display:flex; justify-content:space-between; }
+  .lesson-stats .lesson-stat { flex-direction:row; align-items:baseline; gap:5px; padding:0; flex:initial; }
+  .lesson-stat strong { font-size:18px; }
+  .lesson-stat > span { font-size:10px; }
   .lesson-coach p { font-size:14px; padding:10px; }
   .lesson-dashboard .lesson-coach { gap:8px; }
   .lesson-screen .lesson-exercise-heading { flex-wrap:wrap; }
 }
+.key-repair { margin:16px auto 0; font-weight:800; text-align:center; color:#992638; }
+.key-repair kbd { background:#fee5ec; padding:1px 6px; border-radius:4px; }

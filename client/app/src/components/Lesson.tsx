@@ -5,6 +5,9 @@ import { LessonResult } from './lesson/LessonResult'
 import { LessonHeader } from './lesson/LessonHeader'
 import { HomeRowIntro } from './lesson/HomeRowIntro'
 import { ChapterIntro } from './lesson/ChapterIntro'
+import { alignCaret } from './lesson/edits'
+import { RoundReady } from './lesson/RoundReady'
+import { describeKey } from './lesson/mistakes'
 import { displayLessonCharacter } from './lesson/characters'
 import { TypingKeyboard } from './lesson/TypingKeyboard'
 import { useTypingLesson, type LessonResultData } from './lesson/useTypingLesson'
@@ -46,7 +49,8 @@ function LessonText({ text, input }: { text: string; input: string }) {
 
 function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, discard, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; leave: () => boolean; discard: () => boolean; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {
   const state = useTypingLesson(text, meta.minWpm, meta.maxMistakes, meta.caseSensitive, round === ROUNDS_PER_LEVEL - 1, onRoundComplete)
-  const hasError = [...state.input].some((char, i) => char !== text[i])
+  const mismatch = [...state.input].findIndex((char, i) => char !== text[i])
+  const hasError = mismatch >= 0
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [inputNotice, setInputNotice] = useState('')
   const [focused, setFocused] = useState(true)
@@ -59,8 +63,18 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
         state.togglePause()
       }
     }
+    function interrupt() {
+      if (state.hasTyped && !state.paused && !state.result) state.togglePause()
+    }
+    function visibility() { if (document.hidden) interrupt() }
     window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
+    window.addEventListener('blur', interrupt)
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      window.removeEventListener('keydown', escape)
+      window.removeEventListener('blur', interrupt)
+      document.removeEventListener('visibilitychange', visibility)
+    }
   }, [state])
   if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} retryRound daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
 
@@ -84,12 +98,29 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
       <div className="lesson-exercise-heading"><h1 id="exercise-title">{`Chapter ${meta.chapterIndex + 1} · Level ${meta.levelIndex + 1} · ${meta.name}`}</h1><div className="lesson-goals"><span aria-live="polite">Round {round + 1} / {ROUNDS_PER_LEVEL}</span><span>Goal: {meta.minWpm} WPM</span><span className={state.mistakeCount >= meta.maxMistakes - 1 ? 'mistakes-warning' : ''} role="status">Mistakes this round: {state.mistakeCount} / {meta.maxMistakes}</span></div></div>
       <label className="lesson-input-label" htmlFor="lesson-typing">Type the exercise below</label>
       <LessonText text={text} input={state.input} />
-      <textarea ref={inputRef} id="lesson-typing" className="lesson-typing-input" value={state.input} onChange={e => { setInputNotice(''); state.change(e.target.value) }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={e => { if (!hasError && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.currentTarget.selectionStart === state.input.length && text[state.input.length] === '\t') { e.preventDefault(); state.change(state.input + '\t') } }} onPaste={e => { e.preventDefault(); setInputNotice('Please type the exercise instead of pasting it.') }} onDrop={e => { e.preventDefault(); setInputNotice('Please type the exercise instead of dropping text.') }} disabled={state.paused || state.done} spellCheck={false} autoCapitalize="off" autoComplete="off" aria-describedby="lesson-instructions" />
+      <textarea ref={inputRef} id="lesson-typing" className="lesson-typing-input" value={state.input} onChange={e => { setInputNotice(''); state.change(e.target.value) }} onFocus={e => {
+        alignCaret(e.currentTarget)
+        setFocused(true)
+        state.setClockFocus(true)
+      }} onBlur={() => {
+        setFocused(false)
+        state.setClockFocus(false)
+      }} onSelect={e => alignCaret(e.currentTarget)}
+      onKeyDown={e => {
+        if (['Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault()
+          return
+        }
+        alignCaret(e.currentTarget)
+        if (!hasError && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.currentTarget.selectionStart === state.input.length && text[state.input.length] === '\t') { e.preventDefault(); state.change(state.input + '\t') } }} onPaste={e => { e.preventDefault(); setInputNotice('Please type the exercise instead of pasting it.') }} onDrop={e => { e.preventDefault(); setInputNotice('Please type the exercise instead of dropping text.') }} disabled={state.paused || state.done} spellCheck={false} autoCapitalize="off" autoComplete="off" aria-describedby="lesson-instructions" />
       <p id="lesson-instructions" className="screen-reader-only">Round {round + 1} of {ROUNDS_PER_LEVEL}. Type: {text.replaceAll('\n', ' [Enter] ').replaceAll('\t', ' [Tab] ')}. Correct mistakes to finish. You may make up to {meta.maxMistakes} mistakes in this round. {state.paused ? 'Lesson paused.' : ''}</p>
-      <AnimatePresence>{!focused && !state.paused && !state.done && <motion.p className="lesson-focus-hint" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick }}>Click the exercise to keep typing</motion.p>}</AnimatePresence>
+      <AnimatePresence>{!focused && !state.paused && !state.done && <motion.p className="lesson-focus-hint" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick }}>Timer paused · Click here to continue</motion.p>}</AnimatePresence>
       {inputNotice && <p className="lesson-input-notice" role="status">{inputNotice}</p>}
       {state.paused && <BreakMenu round={round} resume={pause} leave={leave} discard={discard}/>}
     </motion.section>
+    {hasError && !state.paused && <p className="key-repair" role="status">
+      You pressed <kbd>{describeKey(state.input[mismatch])}</kbd>. Press Backspace, then <kbd>{describeKey(text[mismatch])}</kbd>.
+    </p>}
     {text[state.input.length] === '\t' && !hasError && !state.paused && <button type="button" className="lesson-insert-tab" onMouseDown={e => e.preventDefault()} onClick={() => { state.change(state.input + '\t'); requestAnimationFrame(() => inputRef.current?.focus()) }}>Insert Tab</button>}
     <motion.div {...step(.16)}><TypingKeyboard hasError={hasError} nextKey={state.done ? undefined : text[state.input.length]} layout={keyboardLayout}/></motion.div>
   </div></motion.main>
@@ -97,6 +128,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, leave, disc
 
 function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: LessonProps & { saved: Checkpoint | null }) {
   const store = checkpointStore(userId, edition, index)
+  const [ready, setReady] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const lesson = lessons[index]
   const meta = lessonMeta(index, serverLesson)
@@ -117,6 +149,7 @@ function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serve
       onFinish(index, final.seconds, final.wpm, final.accuracy)
     } else {
       setSaveError(!store.save({ rounds, passed: next }))
+      setReady(true)
       setCompletedRounds(next)
       setRound(round + 1)
       setAttempt(0)
@@ -144,12 +177,12 @@ function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serve
   function retryLevel() {
     setBestBefore(bestWpm); setXpReward(0); setRounds(createRounds(lesson)); setCompletedRounds([]); setRound(0); setAttempt(0); setFinalResult(null); window.scrollTo(0, 0)
   }
+  if (ready) return <RoundReady passed={completedRounds} saved={!saveError} start={() => setReady(false)} close={onClose}/>
   if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
   return <>
     {saveError && <p role="alert" className="storage-notice">Couldn’t save this round on this device. Keep the lesson open.</p>}
-    <AnimatePresence mode="wait" initial={false}>
     <RoundAttempt leave={leave} discard={discard} key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={retryRound} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues} keyboardLayout={keyboardLayout}/>
-  </AnimatePresence></>
+  </>
 }
 
 export function Lesson(props: LessonProps) {
