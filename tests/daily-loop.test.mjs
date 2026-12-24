@@ -53,3 +53,12 @@ test('dailyLoopSummary celebrates all quests and handles a fresh day', () => {
   assert.equal(fresh.streak, 0)
   assert.equal(fresh.questsDone, 0)
 })
+
+test('an unconfirmed result cannot show an older rank', () => {
+  for (const state of ['saving', 'pending']) {
+    const summary = dailyLoopSummary({ dates: [], todayLessons: 1, todayBest: 12, todaySeconds: 10 },
+      { rank: 3, optedIn: true, lessons: 1 }, new Date(), state)
+    assert.equal(summary.leagueRank, null)
+    assert.match(summary.leagueMessage, /Saving|sync/)
+  }
+})

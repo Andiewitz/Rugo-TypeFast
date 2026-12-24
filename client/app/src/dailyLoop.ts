@@ -26,14 +26,19 @@ export type DailyLoopSummary = {
 }
 
 /** The daily loop after a lesson: streak, quests, and league status. */
-export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | null = null, now: Date = new Date()): DailyLoopSummary {
+export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | null = null, now: Date = new Date(), sync: 'saving' | 'pending' | 'confirmed' = 'confirmed'): DailyLoopSummary {
   const streak = streakSummary(progress.dates, now)
   const quests = dailyQuests(progress)
   const summary = questSummary(quests)
   const next = nextQuest(quests)
+  if (sync !== 'confirmed') league = null
   const optedIn = league?.optedIn ?? false
   const rank = league && Number.isFinite(league.rank) ? Math.max(0, Math.floor(league.rank)) : 0
-  const leagueMessage = !league
+  const leagueMessage = sync === 'pending'
+    ? 'Waiting to sync. Keep this tab open and reconnect to update your rank.'
+    : sync === 'saving'
+    ? 'Saving your lesson…'
+    : !league
     ? 'Open the league to see where you stand today.'
     : !optedIn
       ? 'Your profile is private or leaderboard visibility is off. Turn both on in Profile settings to join.'

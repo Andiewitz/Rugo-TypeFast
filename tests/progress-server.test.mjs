@@ -187,3 +187,39 @@ test('no legacy blob means no import and no clear', async () => {
   assert.equal(await importLegacyProgress('token', send, storage), true)
   assert.equal(calls, 0)
 })
+
+test('storage refusal retains the lesson and retries the same id from memory', async () => {
+  const storage = { getItem() { throw Error('blocked') }, setItem() { throw Error('blocked') } }
+  const lesson = { level_key: 'c1l3', stars: 3, wpm: 40, seconds: 10, completion_id: 'id-memory' }
+  assert.equal(enqueuePending('offline', lesson, storage), false)
+  const sent = []
+  const send = async (_, entry) => { sent.push(entry); return sent.length === 2 }
+  assert.equal(await flushPendingCompletions('offline', 'token', send, storage), false)
+  assert.deepEqual(readPending('other', storage), [])
+  assert.equal(await flushPendingCompletions('offline', 'token', send, storage), true)
+  assert.deepEqual(sent, [lesson, lesson])
+  assert.deepEqual(readPending('offline', storage), [])
+})
+
+test('a failed removal cannot cause an endless loop on stale persisted ids', async () => {
+  const { storage } = memoryStorage()
+  enqueuePending('full', { level_key: 'c1l1', completion_id: 'once' }, storage)
+  storage.setItem = () => { throw Error('quota') }
+  let sends = 0
+  assert.equal(await flushPendingCompletions('full', 'token', async () => ++sends === 1, storage), true)
+  assert.equal(sends, 1)
+})
+
+test('quests keep server totals across local midnight in Manila', t => {
+  const tz = process.env.TZ
+  process.env.TZ = 'Asia/Manila'
+  t.after(() => { if (tz) process.env.TZ = tz; else delete process.env.TZ })
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-17T20:00:00Z') })
+  const progress = progressFromSnapshot({ levels: [], today: { day: '2026-12-17', lessons: 3 } })
+  assert.equal(progress.todayLessons, 3)
+  const next = applyCompletion(progress, 0, 3, 55, 34)
+  assert.equal(next.todayLessons, 4)
+  assert.deepEqual(next.dates, ['2026-12-18'])
+  t.mock.timers.tick(4 * 3600000)
+  assert.equal(applyCompletion(next, 1, 3, 41, 34).todayLessons, 1)
+})

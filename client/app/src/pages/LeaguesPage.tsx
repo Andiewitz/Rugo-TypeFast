@@ -93,7 +93,8 @@ function LoadingCard() {
   </main>
 }
 
-export function LeaguesPage({ accessToken, signedIn, signIn, startLesson, openProfile }: {
+export function LeaguesPage({ syncVersion, accessToken, signedIn, signIn, startLesson, openProfile }: {
+  syncVersion: number
   accessToken: string | null
   signedIn: boolean
   signIn: () => void
@@ -110,7 +111,6 @@ export function LeaguesPage({ accessToken, signedIn, signIn, startLesson, openPr
   const load = useCallback(async () => {
     if (!accessToken) return
     const request = ++requestRef.current
-    setLeague(null)
     setStatus('loading')
     const result = await fetchDailyLeague(accessToken)
     if (requestRef.current !== request) return
@@ -131,7 +131,7 @@ export function LeaguesPage({ accessToken, signedIn, signIn, startLesson, openPr
     }
     const start = window.setTimeout(() => { void load() }, 0)
     return () => { requestRef.current += 1; window.clearTimeout(start) }
-  }, [signedIn, accessToken, load])
+  }, [signedIn, accessToken, load, syncVersion])
 
   useEffect(() => {
     if (status !== 'ready' || !league) return
