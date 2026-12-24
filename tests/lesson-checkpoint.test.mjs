@@ -52,3 +52,8 @@ test('placement survives optional early practice and yields to later clears', ()
   assert.equal(continueAt(26, 25, 65), 26)
   assert.equal(continueAt(65, 0, 65), 64)
 })
+
+test('silently ignored writes never report a saved checkpoint', () => {
+  const store = checkpointStore('a', 'v4', 0, { ...device(), setItem() {} })
+  assert.equal(store.save(run), false)
+})

@@ -8,6 +8,7 @@ import { useSound } from '../sound/SoundProvider'
 import './LearningPath.css'
 
 type PathProps = {
+  resume: (index: number) => number | undefined
   active: number
   completed: number
   stars: number[]
@@ -17,7 +18,7 @@ type PathProps = {
   hasLegacy: boolean
 }
 
-export function LearningPath({ active, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
+export function LearningPath({ resume, active, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
   const { play } = useSound()
   const [pose, setPose] = useState(0)
   const currentChapter = Math.floor(active / LEVELS_PER_CHAPTER)
@@ -68,7 +69,7 @@ export function LearningPath({ active, completed, stars, unearnedLevels, justCle
           {chapter.drills.map((drill, i) => {
             const index = first+i
             return <LevelNode key={drill.name} index={index} stars={stars[index] || 0} start={start}
-              current={index === active && completed < lessons.length}
+              resume={resume(index)} current={index === active && completed < lessons.length}
               done={index < completed && !unearnedLevels.includes(index)}
               available={index <= completed || index === active} justCleared={justCleared === index}/>
           })}

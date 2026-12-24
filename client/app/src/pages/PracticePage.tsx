@@ -6,7 +6,7 @@ import { CustomPractice } from '../components/CustomPractice'
 import type { KeyboardLayoutId } from '../keyboardLayouts.ts'
 import './PracticePage.css'
 
-export function PracticePage({ active, progress, start, openSprint, keyboardLayout }: { active: number; progress: Progress; start: (index: number) => void; openSprint?: () => void; keyboardLayout?: KeyboardLayoutId }) {
+export function PracticePage({ resume, active, progress, start, openSprint, keyboardLayout }: { resume: (index: number) => number | undefined; active: number; progress: Progress; start: (index: number) => void; openSprint?: () => void; keyboardLayout?: KeyboardLayoutId }) {
   const [custom, setCustom] = useState(false)
   const available = lessons.map((_, i) => i).filter(i => i <= progress.completed && i !== active)
   available.unshift(active)
@@ -28,6 +28,7 @@ export function PracticePage({ active, progress, start, openSprint, keyboardLayo
     <p>These lessons count toward your daily goal.</p>
     <div className="practice-list">{available.map((index, order) => {
       const lesson = lessons[index]
+      const round = resume(index)
       return <motion.button data-practice={index}
       type="button"
       key={`${lesson.chapterIndex}-${lesson.levelIndex}`}
@@ -38,7 +39,7 @@ export function PracticePage({ active, progress, start, openSprint, keyboardLayo
       whileHover={{ y: -2 }}
       whileTap={{ scale: .99 }}
     >
-      <span><strong>{lesson.name}</strong><small>Chapter {lesson.chapterIndex + 1} · {chapters[lesson.chapterIndex].title} · {index < progress.completed && !progress.unearnedLevels.includes(index) ? 'Practice again' : index === active ? 'Continue learning' : 'Earlier lesson'}</small></span>
+      <span><strong>{lesson.name}</strong><small>Chapter {lesson.chapterIndex + 1} · {chapters[lesson.chapterIndex].title} · {round ? `Resume round ${round}` : index < progress.completed && !progress.unearnedLevels.includes(index) ? 'Practice again' : index === active ? 'Continue learning' : 'Earlier lesson'}</small></span>
       <span aria-hidden="true">→</span>
     </motion.button>})}</div>
   </motion.section></main>

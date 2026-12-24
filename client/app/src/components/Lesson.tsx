@@ -78,8 +78,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
   }, [state])
   if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} round={round} onRehearse={rehearse} retryRound daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
 
-  // The first round assembles itself piece by piece. Later rounds swap in as a
-  // single unit so the rhythm of typing is not interrupted by choreography.
+  // Only animate the welcome. Starting a later round should accept input immediately.
   const step = (delay: number) => entrance
     ? { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: DUR.base, ease: EASE, delay } }
     : { initial: false as const }
@@ -107,6 +106,10 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
         state.setClockFocus(false)
       }} onSelect={e => alignCaret(e.currentTarget)}
       onKeyDown={e => {
+        if (e.repeat && state.input.length === 0 && e.key.length === 1) {
+          e.preventDefault()
+          return
+        }
         if (['Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
           e.preventDefault()
           return
@@ -190,7 +193,7 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
     setSaveError(false)
     setBestBefore(bestWpm); setXpReward(0); setRounds(createRounds(lesson)); setCompletedRounds([]); setRound(0); setAttempt(0); setFinalResult(null); window.scrollTo(0, 0)
   }
-  if (rehearsed) return <main className="round-break">
+  if (rehearsed) return <main className="rehearsal-break">
     <section className="run-card">
       <small>Rehearsal complete</small>
       <h1>Ready for round {round + 1}?</h1>
@@ -200,7 +203,7 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
       <button onClick={onClose}>Leave lesson</button>
     </section>
   </main>
-  if (ready) return <RoundReady passed={completedRounds} saved={!saveError} start={() => setReady(false)} close={onClose}/>
+  if (ready) return <RoundReady name={meta.name} preview={rounds[round]} passed={completedRounds} saved={!saveError} start={() => setReady(false)} close={onClose}/>
   if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} retries={retries} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
   return <>
     {saveError && <p role="alert" className="storage-notice">Couldn’t save this round on this device. Keep the lesson open.</p>}

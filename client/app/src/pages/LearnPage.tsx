@@ -1,11 +1,12 @@
 import { observeStanding } from '../leagueMovement.ts'
 import { accountStorage } from '../accountStorage.ts'
 import { Mascot } from '../components/Mascot'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Sidebar } from '../components/Sidebar'
 import { LearningPath } from '../components/LearningPath'
 import { ProgressPanel } from '../components/ProgressPanel'
+import { checkpointStore } from '../components/lesson/checkpoint'
 import { Lesson } from '../components/Lesson'
 import { defaultOnboardingState, readOnboarding, shouldShowOnboarding, writeOnboarding, type OnboardingState } from '../onboarding'
 import { Onboarding } from '../components/Onboarding'
@@ -66,7 +67,7 @@ export function LearnPage() {
   const [resultProgress, setResultProgress] = useState<Progress | null>(null)
   const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
-  const editionRef = useRef('typing-v4')
+  const [edition, setEdition] = useState('typing-v4')
   const [lessonEdition, setLessonEdition] = useState("typing-v4")
   const lessonRequestRef = useRef(0)
   const resultRequestRef = useRef(0)
@@ -111,7 +112,7 @@ export function LearnPage() {
     const server = await fetchServerProgress(token)
     if (!current()) return
     const derived = server ? progressFromSnapshot(server) : null
-    if (server?.edition_id) editionRef.current = server.edition_id
+    if (server?.edition_id) setEdition(server.edition_id)
     if (derived) {
       // A lost response can leave an already-counted ID in our queue.
       // Keep pending work separate until we know the server accepted it.
@@ -138,7 +139,7 @@ export function LearnPage() {
       lastCompletion.current = ''
       setRejected(0)
       setSyncState('confirmed')
-      editionRef.current = 'typing-v4'
+      setEdition('typing-v4')
       setProgress(userId ? readProgressCache(userId) ?? initialProgress() : initialProgress())
     }
     if (authStatus !== 'signed-in' || !accessToken || !userId) {
@@ -226,7 +227,6 @@ export function LearnPage() {
     const delay = window.setTimeout(() => {
       if (lessonRequestRef.current === request) setLoadingLesson(index)
     }, 220)
-    const edition = editionRef.current
     const pending = key ? fetchLesson(edition, key) : Promise.resolve(null)
     void pending.then(found => {
       window.clearTimeout(delay)
@@ -279,6 +279,16 @@ export function LearnPage() {
   }, [resultDay, accessToken, syncState, userId, beforeLesson])
 
   const nextLessonIndex = continueAt(progress.completed, preferences.recommendedIndex, lessons.length)
+  const savedRounds = useMemo(() => {
+    const rounds = new Map<number, number>()
+    if (lesson !== null || !userId) return rounds
+    for (let i = 0; i < lessons.length; i++) {
+      if (i > progress.completed && i !== nextLessonIndex) continue
+      const checkpoint = checkpointStore(userId, edition, i).read()
+      if (checkpoint) rounds.set(i, checkpoint.passed.length + 1)
+    }
+    return rounds
+  }, [userId, edition, lesson, progress.completed, nextLessonIndex])
   const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, undefined, syncState, beforeLesson) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
@@ -335,9 +345,9 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
+          ? <LearningPath resume={index => savedRounds.get(index)} active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
-            ? <PracticePage active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
+            ? <PracticePage resume={index => savedRounds.get(index)} active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
             : page === 'Sprint'
               ? <SprintPage userId={userId} keyboardLayout={keyboardLayout} onBack={() => navigate('Practice')}/>
             : page === 'Leagues'

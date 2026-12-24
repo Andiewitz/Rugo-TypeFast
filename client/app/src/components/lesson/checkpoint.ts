@@ -47,8 +47,9 @@ export function checkpointStore(userId: string, edition: string, level: number, 
     },
     save(data: Checkpoint) {
       try {
-        storage.setItem(key, JSON.stringify(data))
-        return true
+        const serialized = JSON.stringify(data)
+        storage.setItem(key, serialized)
+        return storage.getItem(key) === serialized
       } catch {
         return false
       }
