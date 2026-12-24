@@ -69,7 +69,7 @@ export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; 
         <summary>More goals &amp; reset times</summary>
         <div className="goal"><div><span>Hit 40 WPM once</span><span>{progress.todayBest >= 40 ? 'Done' : '0 / 1'}</span></div></div>
         <div className="goal"><div><span>Finish 3 lessons</span><span>{Math.min(3,progress.todayLessons)} / 3</span></div></div>
-        <p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests reset in {boundaries.utcResetIn}.</p>
+        <p className="goals-boundary">Streak day · {boundaries.localLabel} · {boundaries.localResetIn} left locally. Goals, leagues and quests reset in {boundaries.utcResetIn} at midnight UTC.</p>
       </details>
     </section>
     <NextAchievementCard input={{ lessons: progress.lessons, completed: progress.completed, bestWpm: progress.bestWpm, xp: progress.xp, streak: count }}/>

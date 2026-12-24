@@ -1,3 +1,4 @@
+import type { SyncState } from '../dailyLoop.ts'
 import { motion } from 'motion/react'
 import { Mascot } from '../components/Mascot'
 import { Icon } from '../components/Icon'
@@ -14,7 +15,7 @@ const QUEST_ICONS: Record<QuestId, 'star' | 'bolt' | 'fire' | 'target'> = {
 }
 
 export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson, openLeagues }: {
-  syncState: 'saving' | 'pending' | 'confirmed'
+  syncState: SyncState
   progress: Progress
   signedIn: boolean
   signIn: () => void

@@ -205,7 +205,12 @@ export function readPending(userId: string, storage: CacheStorage | undefined = 
 function writePending(userId: string, queue: PendingCompletion[], storage: CacheStorage | undefined): boolean {
   if (storage) {
     try {
-      storage.setItem(pendingKey(userId), JSON.stringify(queue))
+      const serialized = JSON.stringify(queue)
+      storage.setItem(pendingKey(userId), serialized)
+      if (storage.getItem(pendingKey(userId)) !== serialized) {
+        volatileQueues.set(userId, queue)
+        return false
+      }
       volatileQueues.delete(userId)
       return true
     } catch {

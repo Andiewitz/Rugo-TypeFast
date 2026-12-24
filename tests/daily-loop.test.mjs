@@ -74,3 +74,10 @@ test('results only celebrate new quests after sync, including across the daily r
   assert.deepEqual(dailyLoopSummary(after, league, new Date(), 'confirmed', after).newQuests, [])
   assert.equal(dailyLoopSummary(after, league, new Date(), 'confirmed', { ...before, today: '2026-12-16' }).newQuests.length, 4)
 })
+
+test('midnight clears an old rank while the new standings are loading', () => {
+  const yesterday = { day: '2026-12-17', rank: 1, optedIn: true, lessons: 4, movement: 'In the lead' }
+  const summary = dailyLoopSummary(progress({ today: '2026-12-18', todayLessons: 0 }), yesterday)
+  assert.equal(summary.leagueRank, null)
+  assert.equal(summary.movement, '')
+})

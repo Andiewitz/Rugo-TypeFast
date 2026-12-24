@@ -53,7 +53,7 @@ On sign-in, `LearnPage` loads progress only from the server: it fetches `GET /v1
 
 The server (CockroachDB) is the source of truth for progress. The browser keeps only a per-account cache of the last server snapshot (`rugo-progress-cache-<user_id>`, replaced wholesale on every fetch and deleted on sign-out) and a per-account pending-completion queue (`rugo-pending-<user_id>`). A cache never wins a disagreement; it exists so the path renders instantly and a lesson can finish offline. Daily totals come from the snapshot's own day slice.
 
-`finish` queues the completion with its `completion_id` saved before its first send, then sends it (`progressSync.ts`). A retry after a dropped response is the same completion, and the server counts it once. Pending entries retry on sign-in load, on `online`, and when the tab becomes visible again. A failed cache write surfaces the storage-unavailable notice.
+`finish` queues the completion with its `completion_id` saved before its first send, then sends it (`progressSync.ts`). A retry after a dropped response is the same completion, and the server counts it once. Pending entries retry on sign-in load, on `online`, and when the tab becomes visible again. A failed cache write surfaces the storage-unavailable notice. When queue persistence fails, an in-memory queue preserves the same IDs for this tab. Closing the tab before a successful send can lose these unsaved attempts. Pending results show a sync message and withhold rank. Acknowledged attempts trigger a league refresh. The latest progress request for the active account owns the display.
 
 One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServer.ts` parses it (migrations and sanitizers run only inside that one-time reader), uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress`, and clears the blob only after the server accepts it. The server never fabricates a daily rollup from imported dates. After cutover the PostgreSQL progress tables are read-only history; progress is written only in CockroachDB.
 
@@ -63,9 +63,9 @@ These values stay on this device and tolerate blocked or broken storage:
 
 - `rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, and completion time.
 - `rugo-sprint-best-<user_id|guest>`: best 60-second sprint WPM per account or guest.
-- `rugo-friends-v1`: up to 8 friend handles for the league watch list.
+- `rugo-friends-v1:<user_id>`: up to 8 friend handles for the league watch list.
 - `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
-- `rugo-profile-handle-v1`: last valid public handle, used for invite links.
+- `rugo-profile-handle-v1:<user_id>`: last valid public handle, used for invite links.
 
 New visitors see a full-screen introduction before the course. Returning learners
 can sign in directly. The four-key warm-up works with a keyboard or by tapping
@@ -77,11 +77,13 @@ the map. Only account lessons earn XP and advance course progress.
 
 ## Daily league and quests
 
-`LeaguesPage` fetches `GET /v1/leagues/daily` through `leagueApi.ts` and parses the payload with `parseDailyLeague` in `league.ts`. It shows the top three podium, ranks 4–20, the signed-in learner's own card, and a live countdown from the server `resets_at` timestamp. When the countdown reaches zero the page fetches once for the new UTC day; the reset key prevents a loop if the clocks disagree. The page has distinct signed-out, loading, expired-session, unavailable-with-retry, empty-board, ready, opted-in, and opted-out states. Choosing **Profile settings** on an opt-out notice navigates to Profile. Only lessons, best WPM, and XP for today are shown; seconds and email never reach the client.
+The authenticated daily board comes from `GET /v1/leagues/daily`. `LeaguesPage` shows the learner’s rank, UTC totals and next action above the standings. The target beats the next visible score by one lesson, using rank 20 for learners farther down the board. Replays count. Best WPM and XP break ties. The private state links directly to expanded Profile settings. Public names link to their existing `/u/<handle>` pages.
 
-Quests are derived on the client by `dailyQuests` in `quests.ts` from the existing `todayLessons`, `todaySeconds`, and `todayBest` totals: finish one lesson, finish three lessons, reach 40 WPM, and type for ten minutes. `QuestsPage` shows a done count, per-quest progress, a next-quest hint, a start-next-lesson action, a link to the league, and a sign-in note. Quests add no rewards or server writes; they reset with the same UTC-day totals. `npm run test:lesson` covers the countdown, day label, payload parser, and quest rules.
+The countdown uses the server’s `resets_at`. The board refreshes at rollover, on return to the tab and after progress sync. Movement compares the most recent observed rank for this user and UTC day in this tab. Reloading clears the comparison. Rugo reacts to the new position. Reduced motion disables reordering animations and mascot motion.
 
-Leagues also shows `FriendLeague`, a local watch list of up to 8 handles. A friend on the top-20 board gets a **Friend** chip and a highlighted row; the page explains that the daily API returns only the top 20, so a friend outside it is not shown. The list is stored on this device and is never sent to the server.
+**Watching** saves up to eight handles for the current account on this device. Only matches in the public top 20 have scores. The app never sends the watchlist to the server. Older unscoped `rugo-friends-v1` data stays separate until explicit import. Import deduplicates handles and clears the old list after the scoped write succeeds. An over-capacity merge leaves both lists alone.
+
+Quests use the same UTC day as the server. The first unfinished objective shows the exact effort left. Completing one lesson, completing three lessons, reaching 40 WPM and accumulating ten minutes of finished lessons are independent goals. The personal practice preference does not change these thresholds. Newly finished quests appear on the lesson result after synchronization. Quests generate no additional XP or server writes.
 
 ## Streak, results, and sharing
 

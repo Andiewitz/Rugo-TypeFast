@@ -39,7 +39,7 @@ export function FriendLeague({ league, friends, onAdd, onRemove, onImport }: {
       <div>
         <span className="league-eyebrow">Saved on this device</span>
         <h2 id="friend-league-title">Your watchlist</h2>
-        <p>{summary.message} Only public top 20 scores appear. Handles are saved for this account in this browser.</p>
+        <p>Watch up to eight handles on this browser. Only public scores in the top 20 appear.</p>
       </div>
       <span className="friend-league-count"><Icon name="user" size={16}/> {summary.count} / 8</span>
     </header>

@@ -223,3 +223,13 @@ test('quests keep server totals across local midnight in Manila', t => {
   t.mock.timers.tick(4 * 3600000)
   assert.equal(applyCompletion(next, 1, 3, 41, 34).todayLessons, 1)
 })
+
+test('a browser that silently ignores storage writes still sends the completion', async () => {
+  const storage = { getItem: () => null, setItem: () => {} }
+  const completion = { completion_id: 'recover', level_key: 'c1l1' }
+  assert.equal(enqueuePending('silent', completion, storage), false)
+  const sent = []
+  const send = async (_, item) => { sent.push(item); return true }
+  assert.equal(await flushPendingCompletions('silent', 'token', send, storage), true)
+  assert.deepEqual(sent, [completion])
+})

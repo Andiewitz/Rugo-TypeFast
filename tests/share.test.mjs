@@ -81,3 +81,22 @@ test('shareResult prefers the native share sheet and falls back to copy', async 
   assert.equal(copied, 'result text')
   assert.equal(await shareResult('result text', {}, undefined), 'failed')
 })
+
+test('invites on a shared device use only this account’s public handle', async t => {
+  const { accountStorage } = await import('../client/app/src/accountStorage.ts')
+  const { cachePublicHandle, readCachedHandle } = await import('../client/app/src/share.ts')
+  const map = new Map()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => map.get(key), setItem: (key, value) => map.set(key, value), removeItem: key => map.delete(key),
+  } })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  cachePublicHandle('maya', { visibility: 'public', handle: 'maya' })
+  assert.equal(readCachedHandle(accountStorage('maya')), 'maya')
+  assert.equal(readCachedHandle(accountStorage('kai')), null)
+  cachePublicHandle('maya', { visibility: 'private', handle: 'maya' })
+  assert.equal(readCachedHandle(accountStorage('maya')), null)
+})

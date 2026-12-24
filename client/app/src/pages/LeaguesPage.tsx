@@ -115,14 +115,14 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
     return <main className="activity league-page">
       <motion.section className="activity-card league-card league-state-card" role="alert" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
         <span className="league-state-icon"><Icon name="shield" size={46}/></span>
-        <h1>The league could not load</h1>
-        <p>We could not load today&apos;s standings. Check your connection and try again.</p>
+        <h1>Couldn’t load the league</h1>
+        <p>Check your connection and try again. Your saved scores are safe.</p>
         <button className="primary-button" type="button" onClick={() => { void load() }}>Try again</button>
       </motion.section>
     </main>
   }
 
-  if (!league || (status === 'loading' && !league) || status === 'idle') {
+  if (!league || status === 'idle') {
     return <LoadingCard/>
   }
 

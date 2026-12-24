@@ -30,7 +30,7 @@ export function Standings({ league, friends }: { league: DailyLeague; friends: s
         <span className="standing-position" aria-label={`Rank ${entry.rank}`}>{entry.rank}</span>
         <Avatar entry={entry}/>
         <a className="standing-person" href={publicProfilePath(entry.handle)} target="_blank" rel="noreferrer"
-          aria-label={`Open ${entry.display_name} (@${entry.handle}) in a new tab`}>
+          aria-label={`Open ${entry.display_name} (@${entry.handle})${own ? ", you" : watched ? ", watching" : ""} in a new tab`}>
           <strong title={entry.display_name}>{entry.display_name || entry.handle}</strong>
           <span title={`@${entry.handle}`}>{own ? 'You' : watched ? 'Watching · ' : ''}{!own && `@${entry.handle}`}</span>
         </a>

@@ -71,3 +71,6 @@
   .league-loading-bars span { animation: none; }
 }
 .league-state-card .mascot-character { width: 145px; margin-bottom: 12px; }
+@media (max-width: 850px) {
+  .app-shell:has(.league-page, .quests-page, .profile-card) { align-content: flex-start; }
+}

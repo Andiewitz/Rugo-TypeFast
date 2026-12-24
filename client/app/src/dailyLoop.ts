@@ -3,6 +3,7 @@ import { dailyQuests, nextQuest, questSummary } from './quests.ts'
 import { streakSummary } from './streak.ts'
 
 export type LeagueSnapshot = {
+  day?: string
   movement?: string
   rank: number
   optedIn: boolean
@@ -37,7 +38,7 @@ export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | nu
   const quests = dailyQuests(progress)
   const summary = questSummary(quests)
   const next = nextQuest(quests)
-  if (sync !== 'confirmed') league = null
+  if (sync !== 'confirmed' || (league?.day && league.day !== progress.today)) league = null
   const optedIn = league?.optedIn ?? false
   const rank = league && Number.isFinite(league.rank) ? Math.max(0, Math.floor(league.rank)) : 0
   const leagueMessage = sync === 'pending'

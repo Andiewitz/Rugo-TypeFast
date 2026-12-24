@@ -53,7 +53,7 @@ Last updated `2026-12-17T00:00:00Z`
 - Tokens are stored hashed.
 - Email message text is stored in the outbox for delivery retry.
 - Audit events are kept for one year by default (`AUDIT_RETENTION`, 8760h) and then removed by the sweeper. Set `AUDIT_RETENTION=0` only if the table must be kept without a bound.
-- Browser-local settings stay on the learner's device and are not sent to the service: onboarding state (`rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, completion time); sprint best (`rugo-sprint-best-<user_id|guest>`); league friend handles (`rugo-friends-v1`, up to 8 handles); keyboard layout (`rugo-keyboard-layout-v1`); and cached public handle (`rugo-profile-handle-v1`). The learner can erase them by clearing site data.
+- Browser-local settings stay on the learner's device and are not sent to the service: onboarding state (`rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, completion time); sprint best (`rugo-sprint-best-<user_id|guest>`); league friend handles (`rugo-friends-v1:<user_id>`, up to 8 handles); keyboard layout (`rugo-keyboard-layout-v1`); and cached public handle (`rugo-profile-handle-v1:<user_id>`). The older shared watchlist stays separate until someone explicitly imports it. Account keys keep the app from mixing lists on sign-in. They do not encrypt device storage. The learner can erase these values by clearing site data.
 
 Note: the outbox is retry storage, not an indefinite audit log. The worker processes only `email.send` topics; unsupported topics are retired early. Verification and reset messages no longer store the raw one-time link in the outbox payload; the link is attached only when the message is sent.
 
