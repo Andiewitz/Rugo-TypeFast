@@ -11,7 +11,11 @@ RUN go mod download
 
 COPY services/user/ ./
 
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
+# Railway uploads the source tree without git metadata. Its deploy job
+# writes BUILD_REVISION alongside go.mod before uploading.
+ARG REVISION=dev
+RUN if [ -s BUILD_REVISION ]; then REVISION="$(cat BUILD_REVISION)"; fi \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X typefast/services/user/internal/observability.Version=$REVISION" -o /out/api ./cmd/api \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/admin ./cmd/admin \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/keygen ./cmd/keygen

@@ -6,13 +6,13 @@ Four workflows handle checks, deploys, releases, and the optional self-hosted pa
 
 ## On every pull request
 
-Five jobs run in parallel. Roughly four minutes cold, under two with warm caches.
+Five jobs run in parallel for pull requests to any branch, including stacked branches, and for pushes to main. Roughly four minutes cold, under two with warm caches.
 
 | Job | Runs | Catches |
 | --- | --- | --- |
-| Client | typecheck, lint, course tests, build | Type errors, lint, course-rule regressions, broken builds |
+| Client | typecheck, lint, course tests, build, Chrome smoke tests | Type errors, lint, course-rule regressions, broken builds |
 | Go | gofmt, vet, tests with `-race`, build | Formatting drift, vet findings, data races, compile breaks |
-| Integration | HTTP and database tests against PostgreSQL 18 | Behavior that only appears with a real database |
+| Integration | HTTP and database tests against PostgreSQL 18 and CockroachDB | Behavior that only appears with a real database |
 | Security | `npm audit`, `govulncheck`, secret scan | Known vulnerable dependencies, committed secrets |
 | Image | Docker build, no push | A Dockerfile that no longer builds |
 
@@ -23,6 +23,9 @@ npm run typecheck
 npm run lint
 npm run test
 npm run test:ci
+npm run build --workspace @rugo/app
+npx playwright install chromium
+npm run test:smoke
 npm run db:up && npm run test:int:user
 ```
 
@@ -72,7 +75,7 @@ All three are in project `overflowing-eagerness` (`54dd584a-bbb6-42b6-bae1-82e65
 
 The service has a GitHub deployment trigger for `main` with **Wait for CI** on, but that trigger cannot fire while the Railway GitHub App is not installed; see [Deploy path status](#deploy-path-status). Releases come from a GitHub Actions workflow instead.
 
-**Deploy from GitHub Actions (current path).** [`railway-deploy.yml`](../../.github/workflows/railway-deploy.yml) runs `railway up` after `ci.yml` passes on `main`. It is triggered by `workflow_run` on the CI workflow, not by `push`, so it starts only once all five CI jobs are green, and it checks out `workflow_run.head_sha`, the exact commit CI tested. Deploys are serialized (group `railway-production`, no cancellation), so a push during a deploy waits instead of cancelling a half-uploaded build. The Railway CLI is pinned (`@railway/cli@5.78.0`) so a CLI release cannot change what a deploy does, and the job ends by polling `/healthz` for up to three minutes.
+**Deploy from GitHub Actions (current path).** [`railway-deploy.yml`](../../.github/workflows/railway-deploy.yml) runs `railway up` after `ci.yml` passes on `main`. It is triggered by `workflow_run` on the CI workflow, not by `push`, so it starts only once all five CI jobs are green, and it checks out `workflow_run.head_sha`, the exact commit CI tested. Deploys are serialized (group `railway-production`, no cancellation), so a push during a deploy waits instead of cancelling a half-uploaded build. The Railway CLI is pinned (`@railway/cli@5.78.0`) so a CLI release cannot change what a deploy does, and the API job polls for the tested commit in the `X-Rugo-Revision` header on `/healthz` and a successful `/readyz` response. The workflow writes the SHA to `services/user/BUILD_REVISION` in the upload context. Other Docker builds can pass `--build-arg REVISION=<sha>`.
 
 If you later install the Railway GitHub App and want Railway's own trigger back, remove or disable this workflow first; otherwise the same push deploys twice.
 
@@ -164,7 +167,7 @@ Variables go on the service, under **Variables**, not in the repository. The dat
 
 #### Frontend service
 
-`rugo-web` serves the `client/app` Vite build through nginx. The deploy workflow builds the app from the commit CI tested, uploads only the built assets and nginx configuration to the Railway `rugo-web` service, and waits until the production URL serves that build's asset fingerprint. The frontend is a separate service from the API, so the workflow deploys and health-checks both.
+`rugo-web` serves the `client/app` Vite build through nginx. The deploy workflow builds the app from the commit CI tested, uploads only the built assets and nginx configuration to the Railway `rugo-web` service, and compares the live JavaScript bytes with the build after its filename appears on the page. After both services pass, the Production smoke job opens the live frontend in Chrome. It completes guest practice and reads the public course and first lesson through the browser. Failures include screenshots and traces for seven days. See [browser checks](../tests-docs/browser-smoke.md).
 
 The production build uses the API URL compiled into `client/app/src/auth/config.ts` unless `VITE_API_URL` is set at build time. That default is `https://rugo-typefast-production.up.railway.app`.
 

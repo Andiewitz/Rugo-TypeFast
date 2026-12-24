@@ -48,16 +48,16 @@ jobs:
           fi
 
       # Deploy exactly the commit CI tested, not whatever main points at now.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.work
           cache-dependency-path: services/user/go.sum
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
 
@@ -151,22 +151,13 @@ jobs:
       - name: Deploy the API
         run: |
           commit=$(git rev-parse --short HEAD)
+          git rev-parse HEAD > services/user/BUILD_REVISION
           railway up --service Rugo-TypeFast --environment production --ci \
             --message "Deploy API $commit"
 
-      # --ci stops after the build logs, so the new deployment can still be
-      # starting. Poll the liveness endpoint until the release is serving.
-      - name: Wait for the deployed API to report healthy
-        run: |
-          for attempt in $(seq 1 36); do
-            if curl -fsS --max-time 5 https://rugo-typefast-production.up.railway.app/healthz; then
-              echo
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::The API did not report healthy within 180 seconds of the deploy."
-          exit 1
+      # Railway --ci returns while the old replica may still be live.
+      - name: Wait for this API revision and database readiness
+        run: bash scripts/check-api.sh https://rugo-typefast-production.up.railway.app "$(git rev-parse HEAD)"
 
   deploy-web:
     name: Deploy frontend
@@ -187,11 +178,11 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -252,7 +243,9 @@ jobs:
           fi
           for attempt in $(seq 1 36); do
             page=$(curl -fsS --max-time 5 https://rugo-web-production.up.railway.app/ || true)
-            if printf '%s' "$page" | grep -Fq "$asset"; then
+            if grep -Fq "$asset" <<< "$page" &&
+              curl -fsS --max-time 10 "https://rugo-web-production.up.railway.app/$asset" -o "$RUNNER_TEMP/app.js" &&
+              cmp -s "$RUNNER_TEMP/app.js" "client/app/dist/$asset"; then
               echo "Frontend is serving $asset"
               exit 0
             fi
@@ -260,3 +253,31 @@ jobs:
           done
           echo "::error::Frontend did not serve $asset within 180 seconds."
           exit 1
+
+  smoke:
+    name: Production smoke
+    needs: [deploy, deploy-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Verify guest practice and public lessons from the live app
+        env:
+          SMOKE_CHROMIUM: /usr/bin/google-chrome
+          SMOKE_WEB_URL: https://rugo-web-production.up.railway.app
+          SMOKE_API_URL: https://rugo-typefast-production.up.railway.app
+        run: npm run test:smoke
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: production-smoke
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

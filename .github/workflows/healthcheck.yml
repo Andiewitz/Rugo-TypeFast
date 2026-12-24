@@ -46,8 +46,8 @@ jobs:
             # Prints "health ready kind". Kind separates a dead process
             # (both probes fail) from a dead database (/readyz fails
             # while /healthz still answers).
-            health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$BASE_URL/healthz" 2>/dev/null || echo 000)"
-            ready="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$BASE_URL/readyz" 2>/dev/null || echo 000)"
+            health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$BASE_URL/healthz" 2>/dev/null)" || health=000
+            ready="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$BASE_URL/readyz" 2>/dev/null)" || ready=000
             if [ "$health" = "200" ] && [ "$ready" = "200" ]; then
               kind="ok"
             elif [ "$health" != "200" ]; then

@@ -166,6 +166,7 @@ func (s *Server) Routes() http.Handler {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("X-Rugo-Revision", observability.Version)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 

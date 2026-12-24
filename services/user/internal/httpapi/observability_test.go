@@ -202,3 +202,15 @@ func TestServiceLogCarriesRequestID(t *testing.T) {
 		t.Fatalf("service/version fields missing:\n%s", text)
 	}
 }
+
+func TestHealthReportsBuildRevision(t *testing.T) {
+	t.Parallel()
+	recorder := httptest.NewRecorder()
+	new(Server).handleHealth(recorder, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if revision := recorder.Header().Get("X-Rugo-Revision"); revision == "" || revision != observability.Version {
+		t.Fatalf("expected build revision %q, got %q", observability.Version, revision)
+	}
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"status":"ok"`) {
+		t.Fatalf("unexpected liveness response %d %s", recorder.Code, recorder.Body)
+	}
+}
