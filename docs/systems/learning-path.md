@@ -59,3 +59,9 @@ Close, Pause and Escape open a modal. Resume keeps the current line. Save & leav
 ## Tests
 
 Run `npm run test:lesson` to check the curriculum, case and whitespace handling, round generation and aggregation, migration, scoring, correction, stars, mistake summaries, daily rollover rules, the league countdown/parser, daily quests, streak and day boundaries, achievements, result sharing, daily-loop summaries, onboarding and placement, sprint scoring, friends, keyboard layouts, and custom practice.
+
+## Returning to practice
+
+The home path, streak button, course practice and daily actions share the next available lesson, preserving advanced placement when a learner reviews earlier material. The course recap offers a low-star level for review. The onboarding Back button follows the steps actually visited. Setup explains when an account is required.
+
+Each section and lesson has a browser history entry. Closing a lesson returns to the section that launched it. A reload of an active lesson in the same account reopens its last checkpoint. Unsaved profile edits trigger a prompt before navigation and a browser warning before reload.

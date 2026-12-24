@@ -82,3 +82,5 @@
   .trail-stop:nth-child(n+3)::before { transform:rotate(12deg); }
   .trail-label strong { font-size:18px; }
 }
+.course-recap { text-align:center; margin:20px auto; padding:18px; color:#352a67; background:#f2efff; border-radius:20px; }
+.course-recap h2 { font:600 26px Fredoka,sans-serif; margin:0; }

@@ -11,7 +11,7 @@ import { dayBoundarySummary } from '../dayBoundary.ts'
 import { NextAchievementCard } from './Achievements'
 import './ProgressPanel.css'
 
-export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; progress:Progress; navigate:(page:Page)=>void}) {
+export function ProgressPanel({progress, navigate, goal, start}: {start: () => void; goal:OnboardingGoal; progress:Progress; navigate:(page:Page)=>void}) {
   const streakState = streakSummary(progress.dates)
   const boundaries = dayBoundarySummary()
   const count = streakState.current
@@ -53,11 +53,11 @@ export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; 
     })}</div>
       <div className={`streak-status ${streakState.atRisk ? 'is-risk' : streakState.todayDone ? 'is-safe' : ''}`} role="status">
         <p>{streakState.message}</p>
-        {!streakState.todayDone && <button type="button" className="streak-status-button" onClick={() => navigate('Learn')}>{streakState.atRisk ? 'Practice now' : 'Start a lesson'}</button>}
+        {!streakState.todayDone && <button type="button" className="streak-status-button" onClick={start}>{streakState.atRisk ? 'Practice now' : 'Start a lesson'}</button>}
       </div>
     </section>
     <section className="card goals">
-      <h2>Today’s practice</h2>
+      <h2>My daily goal</h2>
       <p className="goals-note">Time spent in completed lessons</p>
       <div className="goal">
         <div><span>Type for {minutes} minutes</span><span>{elapsed} / {minutes}</span></div>

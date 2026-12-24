@@ -21,7 +21,8 @@ import { useAuth } from '../auth/AuthProvider'
 import { starsFor } from '../components/lesson/stars'
 import { nextUtcMidnight, utcDayKey } from '../dayBoundary.ts'
 import { resetDailyTotals } from '../dailyProgress'
-import { isFirstClear } from '../courseProgress'
+import { usePageHistory } from './usePageHistory'
+import { isFirstClear, continueAt } from '../courseProgress'
 import { levelIndex, levelKey } from '../progressMerge'
 import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
 import { fetchDailyLeague } from '../leagueApi'
@@ -42,6 +43,14 @@ export function LearnPage() {
     setPreferences(next)
     if (!writeOnboarding(next)) setStorageUnavailable(true)
   }
+  const [signupIntent, setSignupIntent] = useState(() => {
+    try { return sessionStorage.getItem('rugo-new-learner') === 'yes' } catch { return false }
+  })
+  useEffect(() => {
+    if (userId) {
+      try { sessionStorage.removeItem('rugo-new-learner') } catch { /* Storage disabled */ }
+    }
+  }, [userId])
   const pendingLesson = useRef<number | null>(null)
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [profileSettings, setProfileSettings] = useState(false)
@@ -154,7 +163,33 @@ export function LearnPage() {
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  function navigate(next: Page, settings = false) {
+  const routes = usePageHistory(page, userId, entry => {
+    if (!canLeave()) {
+      history.pushState({ rugo: { section: page } }, '')
+      return
+    }
+    if (entry.level !== undefined) {
+      setPage(entry.section)
+      startLesson(entry.level, true)
+      return
+    }
+    navigate(entry.section, false, true)
+    if (entry.source !== undefined && entry.section !== 'Learn') {
+      requestAnimationFrame(() => {
+        window.scrollTo(0, entry.scroll ?? 0)
+        document.querySelector<HTMLElement>(`[data-practice="${entry.source}"]`)?.focus({preventScroll:true})
+      })
+    }
+  })
+  function canLeave() {
+    return !document.querySelector('[data-unsaved="true"]') ||
+      window.confirm('Discard unsaved profile changes? Cancel to stay and save them.')
+  }
+  function navigate(next: Page, settings = false, restoring = false) {
+    if (!restoring) {
+      if (!canLeave()) return
+      routes.switchPage(next)
+    }
     setProfileSettings(settings)
     lessonRequestRef.current += 1
     resultRequestRef.current += 1
@@ -168,8 +203,10 @@ export function LearnPage() {
     setPage(next)
     window.scrollTo(0, 0)
   }
-  function startLesson(index: number) {
-    if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt('signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
+  function startLesson(index: number, restoring = false) {
+    if (!restoring && !canLeave()) return
+    if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt(signupIntent ? 'signup' : 'signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
+    if (!restoring) routes.enterLevel(index)
     resultRequestRef.current += 1
     play('select')
     setJustCleared(null)
@@ -194,6 +231,7 @@ export function LearnPage() {
     window.scrollTo(0, 0)
   }
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
+    routes.markFinished()
     const earnedStars = starsFor(true, accuracy)
     setJustCleared(index)
     setBeforeLesson(progressRef.current)
@@ -229,7 +267,7 @@ export function LearnPage() {
     return () => controller.abort()
   }, [resultDay, accessToken, syncState, userId, beforeLesson])
 
-  const nextLessonIndex = Math.min(progress.completed || preferences.recommendedIndex, lessons.length - 1)
+  const nextLessonIndex = continueAt(progress.completed, preferences.recommendedIndex, lessons.length)
   const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, undefined, syncState, beforeLesson) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
@@ -247,6 +285,8 @@ export function LearnPage() {
   if (firstVisit && authStatus === 'signed-out') {
     return <Onboarding finish={(index, next) => {
       savePreferences(next)
+      setSignupIntent(true)
+      try { sessionStorage.setItem('rugo-new-learner', 'yes') } catch { /* Keep in memory */ }
       if (index !== null) {
         pendingLesson.current = index
         openAuthPrompt('signup', 'Save your goal and start your first lesson.')
@@ -261,9 +301,10 @@ export function LearnPage() {
           ? <main key="loading" className="lesson-wait" role="status">
               <Mascot mood="thinking"/>
               <h1>Getting your lesson ready…</h1>
+              <button onClick={routes.close}>Cancel</button>
             </main>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson userId={userId} edition={lessonEdition} key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { lessonRequestRef.current += 1; resultRequestRef.current += 1; setLesson(null); setResultProgress(null); setResultLeague(null); setKeyboardLayout(readKeyboardLayout()); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
+              <Lesson onReplay={() => routes.markFinished(false)} userId={userId} edition={lessonEdition} key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={routes.close} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
             </motion.div>}
       </AnimatePresence>
     </>
@@ -283,9 +324,9 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath recommendation={preferences.recommendedIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
+          ? <LearningPath active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
-            ? <PracticePage progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
+            ? <PracticePage active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
             : page === 'Sprint'
               ? <SprintPage userId={userId} keyboardLayout={keyboardLayout} onBack={() => navigate('Practice')}/>
             : page === 'Leagues'
@@ -298,7 +339,7 @@ export function LearnPage() {
       </motion.div>
     </AnimatePresence>
     {(authStatus !== 'signed-out' || !['Quests', 'Leagues', 'Profile'].includes(page)) &&
-      <ProgressPanel goal={preferences.goal} progress={progress} navigate={navigate}/>}
+      <ProgressPanel start={() => startLesson(nextLessonIndex)} goal={preferences.goal} progress={progress} navigate={navigate}/>}
     {userId && (storageUnavailable || syncState === 'pending') && <p className="storage-notice" role="status">
       {syncState === 'pending'
         ? storageUnavailable ? 'Lesson unsaved. Keep this tab open and reconnect to retry.' : 'Lesson queued. Your rank will update when you reconnect.'

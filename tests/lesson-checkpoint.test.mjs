@@ -43,3 +43,12 @@ test('storage refusal is reported and does not interrupt typing', () => {
   assert.equal(store.read(), null)
   assert.equal(store.clear(), false)
 })
+
+import { continueAt } from '../client/app/src/courseProgress.ts'
+
+test('placement survives optional early practice and yields to later clears', () => {
+  assert.equal(continueAt(0, 25, 65), 25)
+  assert.equal(continueAt(1, 25, 65), 25)
+  assert.equal(continueAt(26, 25, 65), 26)
+  assert.equal(continueAt(65, 0, 65), 64)
+})

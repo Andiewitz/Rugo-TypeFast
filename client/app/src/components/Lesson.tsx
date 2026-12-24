@@ -22,7 +22,7 @@ import { checkpointStore, type Checkpoint } from './lesson/checkpoint'
 import { BreakMenu } from './lesson/BreakMenu'
 import './lesson/Lesson.css'
 
-type LessonProps = { userId: string; edition: string; index: number; bestWpm: number; isFirstClear: boolean; showIntro?: boolean; serverLesson?: ServerLesson | null; onNext?: () => void; onClose: () => void; onFinish: (index: number, seconds: number, wpm: number, accuracy: number) => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }
+type LessonProps = { onReplay: () => void; userId: string; edition: string; index: number; bestWpm: number; isFirstClear: boolean; showIntro?: boolean; serverLesson?: ServerLesson | null; onNext?: () => void; onClose: () => void; onFinish: (index: number, seconds: number, wpm: number, accuracy: number) => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }
 
 type LessonMeta = { minWpm: number; maxMistakes: number; caseSensitive: boolean; name: string; chapterIndex: number; levelIndex: number }
 
@@ -126,7 +126,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
   </div></motion.main>
 }
 
-function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: LessonProps & { saved: Checkpoint | null }) {
+function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstClear, serverLesson, onClose, onFinish, onNext, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: LessonProps & { saved: Checkpoint | null }) {
   const store = checkpointStore(userId, edition, index)
   const [retries, setRetries] = useState(saved?.retries ?? { count: 0, seconds: 0, mistakes: {} })
   const [warmup, setWarmup] = useState(false)
@@ -185,6 +185,7 @@ function LessonRun({ userId, edition, saved, index, bestWpm, isFirstClear, serve
     window.scrollTo(0, 0)
   }
   function retryLevel() {
+    onReplay()
     setRetries({ count: 0, seconds: 0, mistakes: {} })
     setSaveError(false)
     setBestBefore(bestWpm); setXpReward(0); setRounds(createRounds(lesson)); setCompletedRounds([]); setRound(0); setAttempt(0); setFinalResult(null); window.scrollTo(0, 0)
