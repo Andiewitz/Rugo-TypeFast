@@ -19,6 +19,6 @@ Tests that drive complete user flows through the running applications, including
 - Account profile and session management
 - Admin user status and role changes
 
-## Planned tooling
+## Running the suite
 
-Playwright. No runner is configured yet.
+Playwright runs the built app in CI and the live guest and public course flows after deployment. See [browser smoke tests](../../docs/tests-docs/browser-smoke.md).
