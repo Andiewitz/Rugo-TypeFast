@@ -1,3 +1,4 @@
+import { publicProfilePath } from '../publicProfile.ts'
 import { motion, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
 import type { DailyLeague, LeagueEntry } from '../league.ts'
@@ -28,10 +29,11 @@ export function Standings({ league, friends }: { league: DailyLeague; friends: s
         transition={{ layout: { type: 'spring', stiffness: 380, damping: 34 } }} data-rank={entry.rank} className={own ? 'standing-own' : ''}>
         <span className="standing-position" aria-label={`Rank ${entry.rank}`}>{entry.rank}</span>
         <Avatar entry={entry}/>
-        <div className="standing-person">
+        <a className="standing-person" href={publicProfilePath(entry.handle)} target="_blank" rel="noreferrer"
+          aria-label={`Open ${entry.display_name} (@${entry.handle}) in a new tab`}>
           <strong title={entry.display_name}>{entry.display_name || entry.handle}</strong>
           <span title={`@${entry.handle}`}>{own ? 'You' : watched ? 'Watching · ' : ''}{!own && `@${entry.handle}`}</span>
-        </div>
+        </a>
         <div className="standing-score"><b>{entry.lessons}</b> {entry.lessons === 1 ? 'lesson' : 'lessons'}</div>
         <span className="standing-extra">{entry.best_wpm} WPM · {entry.xp} XP</span>
       </motion.li>

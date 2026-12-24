@@ -106,3 +106,5 @@
   .standings li { grid-template-columns: 26px minmax(0,1fr) auto; grid-template-areas: "rank person score" "rank person extra"; }
   .standing-avatar { display: none; }
 }
+.standing-person { text-decoration: none; color: inherit; }
+.standing-person:hover strong, .standing-person:focus-visible strong { text-decoration: underline; color: var(--deep-iris); }

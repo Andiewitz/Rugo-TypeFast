@@ -1,3 +1,4 @@
+import { accountStorage } from '../accountStorage.ts'
 import { Mascot } from '../components/Mascot'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
@@ -42,6 +43,7 @@ export function LearnPage() {
   }
   const pendingLesson = useRef<number | null>(null)
   const [storageUnavailable, setStorageUnavailable] = useState(false)
+  const [profileSettings, setProfileSettings] = useState(false)
   const [page, setPage] = useState<Page>('Learn')
   const [direction, setDirection] = useState(1)
   const [lesson, setLesson] = useState<number | null>(null)
@@ -140,7 +142,8 @@ export function LearnPage() {
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  function navigate(next: Page) {
+  function navigate(next: Page, settings = false) {
+    setProfileSettings(settings)
     lessonRequestRef.current += 1
     resultRequestRef.current += 1
     setDirection(PAGE_ORDER.indexOf(next) >= PAGE_ORDER.indexOf(page) ? 1 : -1)
@@ -204,11 +207,11 @@ export function LearnPage() {
     void fetchDailyLeague(accessToken, controller.signal).then(result => {
       if (controller.signal.aborted || resultRequestRef.current !== request || !('league' in result)) return
       const { me } = result.league
-      if (me.opted_in && me.handle) writeCachedHandle(me.handle)
+      if (me.opted_in && me.handle) writeCachedHandle(me.handle, accountStorage(userId))
       setResultLeague({ rank: me.rank, optedIn: me.opted_in, lessons: me.lessons })
     })
     return () => controller.abort()
-  }, [resultProgress, accessToken, syncState])
+  }, [resultProgress, accessToken, syncState, userId])
 
   const nextLessonIndex = Math.min(progress.completed || preferences.recommendedIndex, lessons.length - 1)
   const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, new Date(), syncState) : null
@@ -270,11 +273,11 @@ export function LearnPage() {
             : page === 'Sprint'
               ? <SprintPage userId={userId} keyboardLayout={keyboardLayout} onBack={() => navigate('Practice')}/>
             : page === 'Leagues'
-              ? <LeaguesPage userId={userId} syncVersion={accountSyncVersion} key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile')}/>
+              ? <LeaguesPage userId={userId} syncVersion={accountSyncVersion} key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile', true)}/>
             : page === 'Quests'
               ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
-              ? <ProfilePage accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
+              ? <ProfilePage key={userId} userId={userId} showSettings={profileSettings} accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
               : <SettingsPage goal={preferences.goal} onGoalChange={goal => savePreferences({...preferences, goal})} onLayoutChange={setKeyboardLayout}/>}
       </motion.div>
     </AnimatePresence>

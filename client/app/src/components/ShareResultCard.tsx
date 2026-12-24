@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthProvider'
+import { accountStorage } from '../accountStorage.ts'
 import { useState } from 'react'
 import { Icon } from './Icon'
 import { copyText, inviteLink, readCachedHandle, resultShareText, shareResult, type ShareResultInput } from '../share.ts'
@@ -7,7 +9,8 @@ type ShareState = 'idle' | 'shared' | 'copied' | 'cancelled' | 'failed' | 'invit
 
 export function ShareResultCard(input: ShareResultInput) {
   const [state, setState] = useState<ShareState>('idle')
-  const handle = readCachedHandle()
+  const { user } = useAuth()
+  const handle = user ? readCachedHandle(accountStorage(user.id)) : null
   const link = inviteLink(typeof window !== 'undefined' ? window.location.origin : 'https://rugo.local', handle)
   const text = resultShareText(input)
 

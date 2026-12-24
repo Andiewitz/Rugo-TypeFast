@@ -1,3 +1,4 @@
+import { accountStorage } from '../accountStorage.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Icon } from '../components/Icon'
@@ -10,7 +11,7 @@ import { countdownLabel, leagueGoal, leagueDayLabel, millisecondsUntilReset } fr
 import type { DailyLeague } from '../league.ts'
 import { fetchDailyLeague } from '../leagueApi'
 import { FriendLeague } from '../components/FriendLeague'
-import { addFriend, readFriends, removeFriend } from '../friends.ts'
+import { addFriend, importWatchlist, readFriends, removeFriend } from '../friends.ts'
 import './LeaguesPage.css'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error' | 'unauthorized'
@@ -43,7 +44,9 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
 }) {
   const [status, setStatus] = useState<Status>('idle')
   const [league, setLeague] = useState<DailyLeague | null>(null)
-  const [friends, setFriends] = useState<string[]>(() => readFriends())
+  const storage = accountStorage(userId)
+  const [friends, setFriends] = useState<string[]>(() => readFriends(storage))
+  const [legacy, setLegacy] = useState(() => readFriends().length > 0)
   const [watching, setWatching] = useState(false)
   const [reaction, setReaction] = useState<Movement>({ mood: 'happy', label: '' })
   const requestRef = useRef(0)
@@ -126,13 +129,23 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
   const me = league.me
   const refreshing = status === 'loading'
   function addFriendHandle(handle: string): string | null {
-    const result = addFriend(handle)
+    if (handle === me.handle) return 'Your own score is already shown above.'
+    const result = addFriend(handle, storage)
     if (result.error) return result.error
     setFriends(result.friends)
     return null
   }
   function removeFriendHandle(handle: string) {
-    setFriends(removeFriend(handle))
+    const next = removeFriend(handle, storage)
+    if (next.includes(handle)) return 'Could not remove that handle. Check device storage.'
+    setFriends(next)
+    return null
+  }
+  function importHandles() {
+    const result = importWatchlist(storage, undefined, me.handle)
+    setFriends(result.friends)
+    setLegacy(readFriends().length > 0)
+    return result.error
   }
 
   return <main className="activity league-page" aria-busy={refreshing}>
@@ -165,7 +178,7 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
         <button type="button" aria-pressed={watching} onClick={() => setWatching(true)}>Watching{friends.length ? ` (${friends.length})` : ''}</button>
       </div>
       {watching
-        ? <FriendLeague league={league} friends={friends} onAdd={addFriendHandle} onRemove={removeFriendHandle}/>
+        ? <FriendLeague onImport={legacy ? importHandles : undefined} league={league} friends={friends} onAdd={addFriendHandle} onRemove={removeFriendHandle}/>
         : <>
           <details className="league-rules">
             <summary>How ranking works</summary>
