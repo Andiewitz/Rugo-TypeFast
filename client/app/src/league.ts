@@ -137,5 +137,5 @@ export function leagueGoal({ me, entries }: DailyLeague): string {
   if (!target) return 'Keep typing to climb the standings.'
   const gap = target.lessons - me.lessons + 1
   if (gap < 1) return 'Standings are changing. Keep typing!'
-  return `${gap} more lesson${gap === 1 ? '' : 's'} to beat the score at #${target.rank}.`
+  return `${gap} more lesson${gap === 1 ? '' : 's'} to pass #${target.rank}.`
 }

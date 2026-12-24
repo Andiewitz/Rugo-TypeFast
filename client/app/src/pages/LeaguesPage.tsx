@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Icon } from '../components/Icon'
+import { LeagueScene } from '../components/LeagueScene'
+import { Mascot } from '../components/Mascot'
+import { observeStanding, type Movement } from '../leagueMovement.ts'
 import { Standings } from '../components/Standings'
 import { EASE } from '../motion/tokens'
 import { countdownLabel, leagueGoal, leagueDayLabel, millisecondsUntilReset } from '../league.ts'
@@ -11,6 +14,15 @@ import { addFriend, readFriends, removeFriend } from '../friends.ts'
 import './LeaguesPage.css'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error' | 'unauthorized'
+function Countdown({ until }: { until: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return <span className="league-time" role="timer">{countdownLabel(until, now)}</span>
+}
+
 function LoadingCard() {
   return <main className="activity league-page">
     <motion.section className="activity-card league-card league-state-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
@@ -20,7 +32,8 @@ function LoadingCard() {
   </main>
 }
 
-export function LeaguesPage({ syncVersion, accessToken, signedIn, signIn, startLesson, openProfile }: {
+export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn, startLesson, openProfile }: {
+  userId: string
   syncVersion: number
   accessToken: string | null
   signedIn: boolean
@@ -32,7 +45,7 @@ export function LeaguesPage({ syncVersion, accessToken, signedIn, signIn, startL
   const [league, setLeague] = useState<DailyLeague | null>(null)
   const [friends, setFriends] = useState<string[]>(() => readFriends())
   const [watching, setWatching] = useState(false)
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [reaction, setReaction] = useState<Movement>({ mood: 'happy', label: '' })
   const requestRef = useRef(0)
   const resetKeyRef = useRef('')
 
@@ -43,13 +56,14 @@ export function LeaguesPage({ syncVersion, accessToken, signedIn, signIn, startL
     const result = await fetchDailyLeague(accessToken)
     if (requestRef.current !== request) return
     if ('league' in result) {
+      setReaction(observeStanding(userId, result.league))
       setLeague(result.league)
       setStatus('ready')
     } else {
       setLeague(null)
       setStatus(result.error === 'unauthorized' ? 'unauthorized' : 'error')
     }
-  }, [accessToken])
+  }, [accessToken, userId])
 
   useEffect(() => {
     resetKeyRef.current = ''
@@ -62,28 +76,20 @@ export function LeaguesPage({ syncVersion, accessToken, signedIn, signIn, startL
   }, [signedIn, accessToken, load, syncVersion])
 
   useEffect(() => {
-    if (status !== 'ready' || !league) return
-    const update = () => setNowMs(Date.now())
-    const first = window.setTimeout(update, 0)
-    const timer = window.setInterval(update, 1000)
-    return () => { window.clearTimeout(first); window.clearInterval(timer) }
-  }, [status, league])
-
-  // When the countdown reaches zero, fetch once for the new UTC day. The
-  // reset key stops a loop if the server and client clocks disagree.
-  useEffect(() => {
     if (status !== 'ready' || !league || !accessToken) return
-    if (millisecondsUntilReset(league.resets_at, nowMs) > 0) return
-    const key = `${league.day}|${league.resets_at}`
+    const key = league.day
     if (resetKeyRef.current === key) return
-    resetKeyRef.current = key
-    void load()
-  }, [status, league, nowMs, accessToken, load])
+    const reset = window.setTimeout(() => {
+      resetKeyRef.current = key
+      void load()
+    }, millisecondsUntilReset(league.resets_at))
+    return () => window.clearTimeout(reset)
+  }, [status, league, accessToken, load])
 
   if (!signedIn) {
     return <main className="activity league-page">
       <motion.section className="activity-card league-card league-state-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-        <span className="league-state-icon"><Icon name="trophy" size={46}/></span>
+        <Mascot mood="happy"/>
         <h1>Join today&apos;s league</h1>
         <p>See how you rank against other typists. Every day starts fresh at midnight UTC, and the learner with the most lessons wins the day.</p>
         <button className="primary-button" type="button" onClick={signIn}>Log in or sign up</button>
@@ -136,10 +142,12 @@ export function LeaguesPage({ syncVersion, accessToken, signedIn, signIn, startL
           <span className="league-eyebrow"><Icon name="trophy" size={16}/> Daily league · {leagueDayLabel(league.day)} UTC</span>
           <h1>Today’s league</h1>
         </div>
-        <span className="league-time" role="timer">{countdownLabel(league.resets_at, nowMs)}</span>
+        <Countdown until={league.resets_at}/>
       </header>
 
       <section className="league-me" aria-label="Your standing">
+        <LeagueScene mood={reaction.mood}/>
+        {reaction.label && <span className="race-change" role="status">{reaction.label}</span>}
         <h2>{!me.opted_in ? 'Off the board' : me.rank ? `You’re #${me.rank}` : me.lessons ? 'Score saved' : 'Ready to join?'}</h2>
         <p>{leagueGoal(league)}</p>
         {me.lessons > 0 && <div className="league-totals">

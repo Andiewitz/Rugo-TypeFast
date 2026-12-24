@@ -270,7 +270,7 @@ export function LearnPage() {
             : page === 'Sprint'
               ? <SprintPage userId={userId} keyboardLayout={keyboardLayout} onBack={() => navigate('Practice')}/>
             : page === 'Leagues'
-              ? <LeaguesPage syncVersion={accountSyncVersion} key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile')}/>
+              ? <LeaguesPage userId={userId} syncVersion={accountSyncVersion} key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile')}/>
             : page === 'Quests'
               ? <QuestsPage progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'

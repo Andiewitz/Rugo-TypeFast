@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
 import type { DailyLeague, LeagueEntry } from '../league.ts'
 import './Standings.css'
@@ -13,6 +14,7 @@ function Avatar({ entry }: { entry: LeagueEntry }) {
 }
 
 export function Standings({ league, friends }: { league: DailyLeague; friends: string[] }) {
+  const reduced = useReducedMotion()
   const { entries, me } = league
   if (!entries.length) return <div className="standings-empty">
     <h2>It’s a fresh day</h2>
@@ -22,7 +24,8 @@ export function Standings({ league, friends }: { league: DailyLeague; friends: s
     {entries.map(entry => {
       const own = me.opted_in && me.handle === entry.handle
       const watched = friends.includes(entry.handle.toLowerCase())
-      return <li key={entry.handle} data-rank={entry.rank} className={own ? 'standing-own' : ''}>
+      return <motion.li key={entry.handle} layout={reduced ? false : 'position'}
+        transition={{ layout: { type: 'spring', stiffness: 380, damping: 34 } }} data-rank={entry.rank} className={own ? 'standing-own' : ''}>
         <span className="standing-position" aria-label={`Rank ${entry.rank}`}>{entry.rank}</span>
         <Avatar entry={entry}/>
         <div className="standing-person">
@@ -31,7 +34,7 @@ export function Standings({ league, friends }: { league: DailyLeague; friends: s
         </div>
         <div className="standing-score"><b>{entry.lessons}</b> {entry.lessons === 1 ? 'lesson' : 'lessons'}</div>
         <span className="standing-extra">{entry.best_wpm} WPM · {entry.xp} XP</span>
-      </li>
+      </motion.li>
     })}
   </ol>
 }

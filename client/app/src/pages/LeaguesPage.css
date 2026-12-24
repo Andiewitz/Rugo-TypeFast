@@ -70,3 +70,4 @@
 @media (prefers-reduced-motion: reduce) {
   .league-loading-bars span { animation: none; }
 }
+.league-state-card .mascot-character { width: 145px; margin-bottom: 12px; }

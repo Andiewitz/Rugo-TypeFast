@@ -1,0 +1,36 @@
+.race-scene {
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  width: min(42%, 270px);
+  aspect-ratio: 240/190;
+  right: 0;
+  bottom: -1px;
+}
+.race-backdrop { width: 100%; display: block; }
+.race-scene .mascot.mascot-character { position: absolute; inset: 11% auto auto 18%; width: 67%; height: auto; }
+.league-me:has(.race-scene) { padding-right: min(39%,260px); min-height: 196px; }
+.league-me .race-change {
+  display: inline-block;
+  font-weight: 850;
+  font-size: 13px;
+  color: #fff39c;
+  margin-bottom: 3px;
+}
+@container league (max-width: 445px) {
+  .league-me:has(.race-scene) { padding-right: 16px; min-height: 180px; }
+  .league-me p { max-width: 73%; }
+  .league-me .league-totals { max-width: 64%; }
+  .race-scene { width: 39%; }
+}
+@container league (max-width: 325px) {
+  .race-scene { width: 34%; }
+  .league-me .league-totals, .league-me p { max-width: 100%; }
+  .league-me button { padding-inline: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .race-sparks { animation: race-spark 2.4s ease-in-out infinite alternate; }
+  .race-change { animation: race-rise .4s ease-out; }
+}
+@keyframes race-spark { to { transform: translateY(-4px); opacity: .6; } }
+@keyframes race-rise { from { opacity: 0; transform: translateY(6px); } }
