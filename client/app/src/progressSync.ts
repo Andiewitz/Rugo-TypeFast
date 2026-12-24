@@ -48,14 +48,20 @@ export async function importServerProgress(accessToken: string, levels: ImportLe
  * and retries it later. A network failure and a rejection both keep it:
  * the server is idempotent on completion_id, so a repeat send is safe.
  */
-export async function sendCompletion(accessToken: string, completion: Completion): Promise<boolean> {
+export type SendOutcome = boolean | 'rejected' | 'unauthorized'
+
+export async function sendCompletion(accessToken: string, completion: Completion): Promise<SendOutcome> {
   try {
-    return (await fetch(`${apiBaseURL}/v1/progress/completions`, {
+    const response = await fetch(`${apiBaseURL}/v1/progress/completions`, {
       method: 'POST',
       keepalive: true,
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(completion),
-    })).ok
+      signal: AbortSignal.timeout(10000),
+    })
+    if (response.status === 400 || response.status === 422) return 'rejected'
+    if (response.status === 401 || response.status === 403) return 'unauthorized'
+    return response.ok
   } catch {
     return false
   }

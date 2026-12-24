@@ -94,9 +94,16 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
   }, [step])
   const welcome = step === 'welcome'
   const position = steps.indexOf(step)
-  const back = step === 'goal' && experience === 'new' ? 'experience' : steps[position-1]
+  const [visited, setVisited] = useState<Step[]>([])
+  function back() {
+    play('select')
+    setStep(visited.at(-1) ?? 'welcome')
+    setVisited(old => old.slice(0, -1))
+    window.scrollTo(0, 0)
+  }
   function go(next: Step) {
     play('select')
+    setVisited(old => [...old, step])
     setStep(next)
     window.scrollTo(0,0)
   }
@@ -108,7 +115,7 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
     <Meadow/>
     <header>
       {welcome ? <div className="guide-logo"><Icon name="keyboard" size={36}/>rugo</div> :
-        <button className="guide-back" onClick={() => go(back)} aria-label="Back">←</button>}
+        <button className="guide-back" onClick={back} aria-label="Back">←</button>}
       {!welcome && <progress value={position} max="5" aria-label="Getting started"/>}
       <SoundToggle compact/>
       {welcome && status === 'signed-out' && <button className="guide-login" onClick={() => openAuthPrompt('signin')}>Log in</button>}
@@ -122,7 +129,7 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
           <Mascot mood="happy"/>
         </div>
         <h1>Hi, I’m <em>Rugo!</em></h1>
-        <p>Let’s teach your fingers to fly.</p>
+        <p>Try a warm-up. You’ll need an account for lessons and saved progress.</p>
         <aside className="guide-desktop-hint" role="note">
           <Icon name="keyboard" size={20}/>
           <span>For the best experience, use a desktop keyboard.</span>

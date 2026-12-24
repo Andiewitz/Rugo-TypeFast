@@ -93,3 +93,26 @@ test('leagueDayLabel formats the UTC day and keeps invalid input', () => {
   assert.equal(leagueDayLabel('2026-13-01'), '2026-13-01')
   assert.equal(leagueDayLabel('today'), 'today')
 })
+
+test('targets require beating the score even for a tie and use the cutoff for deep ranks', async () => {
+  const { leagueGoal } = await import('../client/app/src/league.ts')
+  const me = { rank: 4, lessons: 8, opted_in: true }
+  const entries = [{ rank: 3, lessons: 8 }, { rank: 20, lessons: 4 }]
+  assert.match(leagueGoal({ entries, me }), /1 more lesson to pass #3/)
+  assert.match(leagueGoal({ entries, me: { ...me, lessons: 1, rank: 42 } }), /4 more lessons.*#20/)
+  assert.match(leagueGoal({ entries: [], me: { ...me, lessons: 0, opted_in: false } }), /public profile/)
+})
+
+test('movement compares only confirmed ranks within the same account and UTC day', async () => {
+  const { observeStanding } = await import('../client/app/src/leagueMovement.ts')
+  const board = (rank, day = '2026-12-17', opted_in = true) => ({ day, me: { rank, opted_in } })
+  assert.equal(observeStanding('maya', board(10)).label, '')
+  assert.equal(observeStanding('kai', board(7)).label, '')
+  assert.equal(observeStanding('maya', board(7)).label, 'Up 3 places')
+  assert.equal(observeStanding('maya', board(8)).label, 'Down 1 place')
+  assert.equal(observeStanding('maya', board(0, '2026-12-18')).label, '')
+  assert.equal(observeStanding('maya', board(4, '2026-12-18')).label, 'On the board!')
+  assert.equal(observeStanding('kai', board(0, undefined, false)).label, '')
+  assert.equal(observeStanding('kai', board(4)).label, '')
+  assert.equal(observeStanding('kai', board(1)).mood, 'celebrate')
+})

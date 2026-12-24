@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { ProfileStats } from '../components/ProfileStats'
 import { Achievements } from '../components/Achievements'
@@ -7,7 +7,7 @@ import { EASE } from '../motion/tokens'
 import type { Progress } from '../progress'
 import { fetchOwnProfile, saveOwnProfile, type OwnProfile, type ProfileChanges } from '../profileApi'
 import { publicProfileURL } from '../publicProfile'
-import { writeCachedHandle } from '../share.ts'
+import { cachePublicHandle } from '../share.ts'
 import './ProfilePage.css'
 
 const emptyForm: ProfileChanges = {
@@ -40,13 +40,17 @@ function validAvatarURL(value: string) {
   }
 }
 
-export function ProfilePage({ accessToken, signedIn, progress, syncVersion, signIn }: {
+export function ProfilePage({ userId, showSettings, accessToken, signedIn, progress, syncVersion, signIn }: {
+  userId: string
+  showSettings: boolean
   accessToken: string | null
   signedIn: boolean
   progress: Progress
   syncVersion: number
   signIn: () => void
 }) {
+  const dirty = useRef(false)
+  const [editing, setEditing] = useState(showSettings)
   const [profile, setProfile] = useState<OwnProfile | null>(null)
   const [form, setForm] = useState<ProfileChanges>(emptyForm)
   const [loading, setLoading] = useState(false)
@@ -75,11 +79,19 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
         return
       }
       setProfile(saved)
-      setForm(formFrom(saved))
-      writeCachedHandle(saved.handle)
+      if (!dirty.current) setForm(formFrom(saved))
+      cachePublicHandle(userId, saved)
     })
     return () => { active = false }
-  }, [signedIn, accessToken, syncVersion])
+  }, [signedIn, accessToken, syncVersion, userId])
+
+  const changed = Boolean(profile && Object.entries(formFrom(profile)).some(([key, value]) => form[key as keyof ProfileChanges] !== value))
+  useEffect(() => {
+    if (!changed) return
+    function warn(e: BeforeUnloadEvent) { e.preventDefault(); e.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -126,7 +138,8 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
     }
     setProfile(result.profile)
     setForm(formFrom(result.profile))
-    writeCachedHandle(result.profile.handle)
+    dirty.current = false
+    cachePublicHandle(userId, result.profile)
     setShareNotice(null)
     setNotice('Profile saved.')
   }
@@ -178,6 +191,46 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
 
       {loadError && <p className="profile-error" role="alert">{loadError}</p>}
 
+      {profile && <div className="profile-edit" data-unsaved={changed}>
+        {changed && <p role="status">Unsaved changes. Save your profile to apply them.</p>}
+        <button className="profile-edit-button" type="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          {editing ? 'Hide settings' : 'Edit profile'}
+          <span>{profile.visibility === 'public' && profile.show_on_leaderboard ? 'League visible' : 'League hidden'}</span>
+        </button>
+      </div>}
+      {profile && editing && <form className="profile-form" onChange={() => { dirty.current = true; setNotice(null) }} onSubmit={submit}>
+        <div className="profile-form-head">
+          <h2>Profile settings</h2>
+          <span>Anyone with your link can see this profile when it is public.</span>
+        </div>
+        <div className="profile-form-row">
+          <label>Visibility
+            <select value={form.visibility} onChange={event => setForm(old => ({ ...old, visibility: event.target.value === 'private' ? 'private' : 'public' }))}>
+              <option value="public">Public</option>
+              <option value="private">Private</option>
+            </select>
+          </label>
+          <label className="profile-check">
+            <input type="checkbox" checked={form.show_on_leaderboard} onChange={event => setForm(old => ({ ...old, show_on_leaderboard: event.target.checked }))}/>
+            Show me on leaderboards
+          </label>
+        </div>
+        <p className="profile-hint">You appear on the daily leaderboard only when your profile is public and "Show me on leaderboards" is checked.</p>
+        <label>Handle
+          <input value={form.handle} onChange={event => setForm(old => ({ ...old, handle: event.target.value }))} maxLength={20} autoComplete="off" spellCheck={false}/>
+        </label>
+        <p className="profile-hint">3–20 lowercase letters, numbers, or underscores.</p>
+        <label>Display name
+          <input value={form.display_name} onChange={event => setForm(old => ({ ...old, display_name: event.target.value }))} maxLength={40}/>
+        </label>
+        <label>Avatar URL
+          <input type="url" value={form.avatar_url} onChange={event => setForm(old => ({ ...old, avatar_url: event.target.value }))} placeholder="https://example.com/avatar.png" spellCheck={false}/>
+        </label>
+        {formError && <p className="profile-error" role="alert">{formError}</p>}
+        {notice && <p className="profile-notice" role="status">{notice}</p>}
+        <button className="primary-button profile-save" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
+      </form>}
+
       <ProfileStats stats={stats} week={profile?.stats.week}/>
 
       <Achievements input={{
@@ -203,39 +256,6 @@ export function ProfilePage({ accessToken, signedIn, progress, syncVersion, sign
         <p>Sign in to claim a handle and keep these stats across your devices.</p>
         <button className="primary-button" type="button" onClick={signIn}>Log in or sign up</button>
       </div>}
-
-      {profile && <form className="profile-form" onSubmit={submit}>
-        <div className="profile-form-head">
-          <h2>Profile settings</h2>
-          <span>Anyone with your link can see this profile when it is public.</span>
-        </div>
-        <label>Handle
-          <input value={form.handle} onChange={event => setForm(old => ({ ...old, handle: event.target.value }))} maxLength={20} autoComplete="off" spellCheck={false}/>
-        </label>
-        <p className="profile-hint">3–20 lowercase letters, numbers, or underscores.</p>
-        <label>Display name
-          <input value={form.display_name} onChange={event => setForm(old => ({ ...old, display_name: event.target.value }))} maxLength={40}/>
-        </label>
-        <label>Avatar URL
-          <input type="url" value={form.avatar_url} onChange={event => setForm(old => ({ ...old, avatar_url: event.target.value }))} placeholder="https://example.com/avatar.png" spellCheck={false}/>
-        </label>
-        <div className="profile-form-row">
-          <label>Visibility
-            <select value={form.visibility} onChange={event => setForm(old => ({ ...old, visibility: event.target.value === 'private' ? 'private' : 'public' }))}>
-              <option value="public">Public</option>
-              <option value="private">Private</option>
-            </select>
-          </label>
-          <label className="profile-check">
-            <input type="checkbox" checked={form.show_on_leaderboard} onChange={event => setForm(old => ({ ...old, show_on_leaderboard: event.target.checked }))}/>
-            Show me on leaderboards
-          </label>
-        </div>
-        <p className="profile-hint">You appear on the daily leaderboard only when your profile is public and "Show me on leaderboards" is checked.</p>
-        {formError && <p className="profile-error" role="alert">{formError}</p>}
-        {notice && <p className="profile-notice" role="status">{notice}</p>}
-        <button className="primary-button profile-save" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
-      </form>}
 
       {signedIn && !profile && !loading && !loadError && <p className="profile-error" role="alert">Your profile is not available right now.</p>}
 

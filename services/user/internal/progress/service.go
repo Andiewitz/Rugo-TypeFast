@@ -142,7 +142,7 @@ type Store interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
 	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (DailyTotals, error)
-	DailyLeaderboard(ctx context.Context, day time.Time, limit int) ([]DailyBoardEntry, error)
+	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error)
 	ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
 	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals, at time.Time) error
@@ -194,14 +194,14 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 // DailyLeaderboard returns one UTC day's rollup in ranking order: lessons
 // completed desc, best WPM desc, XP desc, then user id. The caller applies
 // profile visibility and keeps the public top slice.
-func (s *Service) DailyLeaderboard(ctx context.Context, day time.Time, limit int) ([]DailyBoardEntry, error) {
+func (s *Service) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error) {
 	if s.store == nil {
 		return nil, errUnavailable
 	}
 	if limit <= 0 {
 		return []DailyBoardEntry{}, nil
 	}
-	entries, err := s.store.DailyLeaderboard(ctx, utcDay(day), limit)
+	entries, err := s.store.DailyLeaderboard(ctx, utcDay(day), limit, after)
 	if err != nil {
 		return nil, err
 	}

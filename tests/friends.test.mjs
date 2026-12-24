@@ -54,3 +54,33 @@ test('friendSummary counts friends on the board and explains the top-20 limit', 
   assert.match(friendSummary(entries, ['nobody_here']).message, /top 20/)
   assert.deepEqual(friendSummary(entries, ['alice_1', 'bob_2', 'nobody_here']), { count: 3, onBoard: 2, message: "2 of 3 friends on today's board." })
 })
+
+test('shared handles need explicit import and stay isolated between accounts', async () => {
+  const { accountStorage } = await import('../client/app/src/accountStorage.ts')
+  const { importWatchlist } = await import('../client/app/src/friends.ts')
+  const { storage } = memoryStorage()
+  const maya = accountStorage('maya', storage)
+  const kai = accountStorage('kai', storage)
+  writeFriends(['maya', 'kai', 'lee'], storage)
+  assert.deepEqual(readFriends(maya), [])
+  addFriend('eli', maya)
+  assert.deepEqual(importWatchlist(maya, storage, 'maya').friends, ['eli', 'kai', 'lee'])
+  assert.deepEqual(readFriends(storage), [])
+  assert.deepEqual(readFriends(kai), [])
+  assert.deepEqual(readFriends(maya), ['eli', 'kai', 'lee'])
+  assert.deepEqual(readFriends(accountStorage('', storage)), [])
+})
+
+test('refused storage and oversized imports preserve both lists', async () => {
+  const { importWatchlist } = await import('../client/app/src/friends.ts')
+  const { storage } = memoryStorage()
+  const target = memoryStorage().storage
+  writeFriends(['kai'], storage)
+  writeFriends(Array.from({ length: 8 }, (_, i) => 'test' + i), target)
+  assert.match(importWatchlist(target, storage).error, /exceeds/)
+  assert.equal(readFriends(target).length, 8)
+  assert.deepEqual(readFriends(storage), ['kai'])
+  storage.setItem = () => { throw Error('blocked') }
+  assert.match(addFriend('maya', storage).error, /storage/)
+  assert.deepEqual(removeFriend('kai', storage), ['kai'])
+})

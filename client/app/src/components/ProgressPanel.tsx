@@ -5,13 +5,13 @@ import { Icon } from './Icon'
 import { AccountMenu } from './AccountMenu'
 import { AnimatedNumber } from '../motion/AnimatedNumber'
 import { SPRING } from '../motion/tokens'
-import { todayKey, type Page, type Progress } from '../progress'
+import type { Page, Progress } from '../progress'
 import { streakSummary } from '../streak.ts'
-import { dayBoundarySummary } from '../dayBoundary.ts'
+import { dayBoundarySummary, addDays, dayKeyToDate } from '../dayBoundary.ts'
 import { NextAchievementCard } from './Achievements'
 import './ProgressPanel.css'
 
-export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; progress:Progress; navigate:(page:Page)=>void}) {
+export function ProgressPanel({progress, navigate, goal, start, pending}: {pending: boolean; start: () => void; goal:OnboardingGoal; progress:Progress; navigate:(page:Page)=>void}) {
   const streakState = streakSummary(progress.dates)
   const boundaries = dayBoundarySummary()
   const count = streakState.current
@@ -19,8 +19,8 @@ export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; 
   const minutes = goalMinutes(goal)
   const percent = Math.min(100, progress.todaySeconds / (minutes * 60) * 100)
   const elapsed = Math.min(minutes, Math.floor(progress.todaySeconds / 60))
-  const now = new Date(); const monday = new Date(now); monday.setDate(now.getDate() - (now.getDay() + 6) % 7)
-
+  const weekday = dayKeyToDate(boundaries.utcDay)!.getUTCDay()
+  const monday = addDays(boundaries.utcDay, -(weekday + 6) % 7)
   const [xpFlash, setXpFlash] = useState(false)
   const previousXp = useRef(progress.xp)
   useEffect(() => {
@@ -40,10 +40,9 @@ export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; 
       <span>{stat.label}</span>
     </motion.div>)}</div>
     <section className="card streak"><div className="card-heading"><h2>{count} day streak</h2><span>THIS WEEK</span></div><div className="week">{['M','T','W','T','F','S','S'].map((day,i) => {
-      const d = new Date(monday); d.setDate(monday.getDate() + i)
-      const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+      const key = addDays(monday, i)
       const done = progress.dates.includes(key)
-      const isToday = key === todayKey()
+      const isToday = key === boundaries.utcDay
       return <div className="day" key={i}>
         <motion.div className={`day-circle ${done ? 'done' : isToday ? 'today' : ''}`} initial={{ scale: .6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...SPRING.bouncy, delay: .15 + i * .035 }}>
           {done ? <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...SPRING.bouncy, delay: .2 + i * .035 }}><Icon name="check" size={18}/></motion.span> : isToday ? <Icon name="fire" size={16} className="fire"/> : null}
@@ -52,12 +51,12 @@ export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; 
       </div>
     })}</div>
       <div className={`streak-status ${streakState.atRisk ? 'is-risk' : streakState.todayDone ? 'is-safe' : ''}`} role="status">
-        <p>{streakState.message}</p>
-        {!streakState.todayDone && <button type="button" className="streak-status-button" onClick={() => navigate('Learn')}>{streakState.atRisk ? 'Practice now' : 'Start a lesson'}</button>}
+        <p>{pending ? 'Streak awaiting confirmation.' : streakState.message}</p>
+        {!streakState.todayDone && <button type="button" className="streak-status-button" onClick={start}>{streakState.atRisk ? 'Practice now' : 'Start a lesson'}</button>}
       </div>
     </section>
     <section className="card goals">
-      <h2>Today’s practice</h2>
+      <h2>My daily goal</h2>
       <p className="goals-note">Time spent in completed lessons</p>
       <div className="goal">
         <div><span>Type for {minutes} minutes</span><span>{elapsed} / {minutes}</span></div>
@@ -69,7 +68,7 @@ export function ProgressPanel({progress, navigate, goal}: {goal:OnboardingGoal; 
         <summary>More goals &amp; reset times</summary>
         <div className="goal"><div><span>Hit 40 WPM once</span><span>{progress.todayBest >= 40 ? 'Done' : '0 / 1'}</span></div></div>
         <div className="goal"><div><span>Finish 3 lessons</span><span>{Math.min(3,progress.todayLessons)} / 3</span></div></div>
-        <p className="goals-boundary">Local day {boundaries.localLabel} · resets in {boundaries.localResetIn}. Leagues and quests reset in {boundaries.utcResetIn}.</p>
+        <p className="goals-boundary">Streaks, goals, leagues and quests reset in {boundaries.utcResetIn} at midnight UTC.</p>
       </details>
     </section>
     <NextAchievementCard input={{ lessons: progress.lessons, completed: progress.completed, bestWpm: progress.bestWpm, xp: progress.xp, streak: count }}/>

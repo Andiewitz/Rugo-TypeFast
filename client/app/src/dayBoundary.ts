@@ -5,7 +5,7 @@ function keyFromParts(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-/** Local calendar day, matching the streak and daily-goal day. */
+/** Local calendar day for comparison with the server clock. */
 export function localDayKey(date: Date = new Date()): string {
   return keyFromParts(date.getFullYear(), date.getMonth() + 1, date.getDate())
 }
@@ -87,7 +87,7 @@ export type DayBoundarySummary = {
   sameDay: boolean
 }
 
-/** Both boundaries a learner sees: local day for streaks, UTC day for leagues. */
+/** Expose both calendar dates for local display and server reset comparisons. */
 export function dayBoundarySummary(now: Date = new Date()): DayBoundarySummary {
   const localDay = localDayKey(now)
   const utcDay = utcDayKey(now)

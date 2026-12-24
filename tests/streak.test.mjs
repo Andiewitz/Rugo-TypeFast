@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { currentStreak, longestStreak, streakSummary } from '../client/app/src/streak.ts'
-import { addDays, localDayKey } from '../client/app/src/dayBoundary.ts'
+import { addDays, utcDayKey } from '../client/app/src/dayBoundary.ts'
 
-const now = new Date(2026, 11, 17, 10, 0, 0)
-const today = localDayKey(now)
+const now = new Date('2026-12-17T10:00:00Z')
+const today = utcDayKey(now)
 
 test('currentStreak counts today and consecutive prior days', () => {
   const dates = [addDays(today, -2), addDays(today, -1), today]
@@ -31,8 +31,8 @@ test('longestStreak finds the best run across history', () => {
   assert.equal(longestStreak([]), 0)
 })
 
-test('streakSummary flags an at-risk streak and gives local-day time left', () => {
-  const nowEvening = new Date(2026, 11, 17, 20, 0, 0)
+test('streakSummary flags an at-risk streak and gives UTC time left', () => {
+  const nowEvening = new Date('2026-12-17T20:00:00Z')
   const summary = streakSummary([addDays(today, -2), addDays(today, -1)], nowEvening)
   assert.equal(summary.current, 2)
   assert.equal(summary.longest, 2)

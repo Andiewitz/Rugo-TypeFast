@@ -29,3 +29,8 @@
 @media (prefers-reduced-motion: reduce) {
   .friend-league-row button, .friend-league-remove { transition: none; }
 }
+.friend-league-person a { color: var(--deep-iris); font-weight: 850; overflow-wrap: anywhere; }
+.watch-import { margin-top: 18px; color: var(--muted); font-size: 14px; }
+.watch-import summary { font-weight: 800; cursor: pointer; }
+.watch-import p { margin-block: 10px; }
+.watch-import button { background: white; border: 1px solid var(--hairline); padding: 10px; border-radius: 10px; font-weight: 750; color: var(--deep-iris); }

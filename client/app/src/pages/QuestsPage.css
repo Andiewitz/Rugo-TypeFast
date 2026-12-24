@@ -1,17 +1,4 @@
 .quests-page .quests-card { max-width: 700px; }
-.quests-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.quests-eyebrow { display: block; font-size: 11px; font-weight: 800; letter-spacing: .1em; color: #7a6fa8; text-transform: uppercase; }
-.quests-head h1 { margin-top: 4px; }
-.quests-head p { max-width: 440px; }
-.quests-summary { display: flex; flex-direction: column; align-items: center; gap: 1px; flex-shrink: 0; min-width: 88px; padding: 10px 14px; border: 2px solid #e3dffb; border-radius: 14px; background: #f4f2ff; text-align: center; }
-.quests-summary strong { font: 600 22px Fredoka, sans-serif; line-height: 1.1; color: #4a2fd1; }
-.quests-summary span { font-size: 10px; font-weight: 800; letter-spacing: .06em; color: #5e5a80; text-transform: uppercase; }
-.quests-summary.is-done { border-color: #b9ecd2; background: #eefaf4; }
-.quests-summary.is-done strong { color: #0b7a4f; }
-.quests-celebration { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 12px 14px; border: 2px solid #b9ecd2; border-radius: 14px; background: #eefaf4; color: #0b7a4f; font-size: 13px; font-weight: 800; }
-.quests-celebration svg { flex-shrink: 0; color: #e39a00; }
-.quests-signin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 18px; padding: 12px 14px; border: 2px solid #ffe0b8; border-radius: 14px; background: #fff8ec; }
-.quests-signin p { margin: 0 !important; font-size: 13px !important; line-height: 1.4 !important; color: #7a4a12 !important; font-weight: 700; }
 .quests-list { display: grid; gap: 10px; margin-top: 22px; }
 .quest-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border: 2px solid #eeeaff; border-radius: 16px; background: #fff; }
 .quest-card.is-done { border-color: #b9ecd2; background: #f6fdf9; }
@@ -28,14 +15,11 @@
 .quest-card.is-done .quest-fill { background: #16a36a; }
 .quest-value { flex-shrink: 0; font-size: 12px; font-weight: 800; color: #4a2fd1; white-space: nowrap; }
 .quest-card.is-done .quest-value { color: #0b7a4f; }
-.quests-next { margin-top: 16px !important; font-size: 13px !important; color: #5e5a80 !important; }
 .quests-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
 .quests-secondary-button { min-height: 44px; padding: 0 18px; border: 2px solid #dcd8f2; border-bottom-width: 4px; border-radius: 12px; background: #fff; color: #4a2fd1; font-size: 14px; font-weight: 800; transition: background-color .16s ease, transform .16s ease; }
 .quests-secondary-button:hover { background: #ede9ff; }
 .quests-secondary-button:active { transform: translateY(1px); }
 @media (max-width: 520px) {
-  .quests-head { gap: 12px; }
-  .quests-summary { align-items: flex-start; text-align: left; }
   .quests-card { padding: 22px 18px; }
   .quest-card { padding: 12px; gap: 10px; }
   .quest-icon { width: 38px; height: 38px; border-radius: 11px; }
@@ -45,4 +29,34 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .quests-secondary-button { transition: none; }
+}
+.quests-head h1 { margin: 5px 0 16px; }
+.quest-focus {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 30%;
+  align-items: center;
+  padding: 22px;
+  border-radius: 19px;
+  background: #fff5d8;
+  border: 1px solid #ffdf85;
+  color: #643611;
+}
+.quest-focus .mascot.mascot-character { width: 100%; height: auto; }
+.quest-counter {
+  color: #854509;
+  font: 850 13px Nunito,sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.quest-focus h2 { margin-top: 5px; font: 600 27px var(--display); }
+.quests-card .quest-focus p { color: #663f1e; font-size: 15px; margin: 3px 0 14px; }
+.quest-focus button { padding: 12px 18px; }
+.quest-card[aria-current] { border-color: #c1b3ff; }
+.quests-card .quest-saving { font-weight: 750; font-size: 14px; }
+@media (max-width: 490px) {
+  .activity .quests-card { padding: 16px; }
+  .quest-focus { padding: 15px; align-items: end; }
+  .quest-focus h2 { font-size: 22px; }
+  .quest-focus button { padding: 11px 12px; font-size: 15px; }
+  .quest-counter { font-size: 11px; }
 }

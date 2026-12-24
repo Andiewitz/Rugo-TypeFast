@@ -1,3 +1,4 @@
+import { accountStorage } from './accountStorage.ts'
 export type ShareResultInput = {
   lessonName: string
   wpm: number
@@ -89,4 +90,11 @@ export async function shareResult(
     }
   }
   return await copyText(text, clipboard) ? 'copied' : 'failed'
+}
+
+export function cachePublicHandle(userId: string, profile: { handle: string; visibility: string }) {
+  const storage = accountStorage(userId)
+  if (profile.visibility === 'public') return writeCachedHandle(profile.handle, storage)
+  try { storage.removeItem(HANDLE_KEY) } catch { return false }
+  return true
 }

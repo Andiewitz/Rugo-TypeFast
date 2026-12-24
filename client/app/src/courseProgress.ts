@@ -62,3 +62,8 @@ export function migrateCourseProgress<T extends SavedCourse>(value: T) {
   if (value.courseVersion === 3) return { ...value, courseVersion: COURSE_VERSION, unearnedLevels: value.unearnedLevels || [] }
   return { ...value, courseVersion: COURSE_VERSION, legacyCourse: { completed: value.completed, stars }, completed: 0, stars: [], unearnedLevels: [] }
 }
+
+/** Completing an easier warm-up should not erase the placement recommendation. */
+export function continueAt(completed: number, recommended: number, length: number) {
+  return Math.min(Math.max(completed, recommended), length - 1)
+}

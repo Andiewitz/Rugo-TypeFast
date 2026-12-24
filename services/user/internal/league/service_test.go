@@ -58,12 +58,22 @@ type fakeProgress struct {
 	gotTotalID  uuid.UUID
 }
 
-func (f *fakeProgress) DailyLeaderboard(_ context.Context, day time.Time, limit int) ([]progress.DailyBoardEntry, error) {
+func (f *fakeProgress) DailyLeaderboard(_ context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
 	f.gotDay, f.gotLimit = day, limit
 	if f.rowsErr != nil {
 		return nil, f.rowsErr
 	}
-	return f.rows, nil
+	start := 0
+	if after != nil {
+		for start < len(f.rows) && f.rows[start].UserID != after.UserID {
+			start++
+		}
+		if start == len(f.rows) {
+			panic("unknown cursor")
+		}
+		start++
+	}
+	return f.rows[start:min(start+limit, len(f.rows))], nil
 }
 
 func (f *fakeProgress) DailyTotalsForUser(_ context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error) {
@@ -133,8 +143,8 @@ func TestDailyBoardRanksPublicOptedInAndResetsAtUTC(t *testing.T) {
 	if want := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC); !board.ResetsAt.Equal(want) {
 		t.Fatalf("ResetsAt = %v, want %v", board.ResetsAt, want)
 	}
-	if !progressStore.gotDay.Equal(board.Day) || progressStore.gotLimit != ScanLimit {
-		t.Fatalf("progress query day=%v limit=%d, want %v/%d", progressStore.gotDay, progressStore.gotLimit, board.Day, ScanLimit)
+	if !progressStore.gotDay.Equal(board.Day) || progressStore.gotLimit != pageSize {
+		t.Fatalf("progress query day=%v limit=%d, want %v/%d", progressStore.gotDay, progressStore.gotLimit, board.Day, pageSize)
 	}
 	if len(profiles.directoryIDs) != 5 {
 		t.Fatalf("directory ids = %v, want all 5 daily rows", profiles.directoryIDs)
@@ -343,5 +353,34 @@ func TestDailyBoardPropagatesStorageUnavailable(t *testing.T) {
 	progressStore.rowsErr = nil
 	if _, err := service.Daily(context.Background(), ownID); !apperr.IsKind(err, apperr.KindUnavailable) {
 		t.Fatalf("Daily own error = %v, want unavailable", err)
+	}
+}
+
+func TestDeepStandingsAfterHiddenPlayers(t *testing.T) {
+	store := &fakeProgress{totals: progress.DailyTotals{Lessons: 1}}
+	profiles := &fakeProfiles{}
+	for i := range 800 {
+		id := uuid.New()
+		store.rows = append(store.rows, progress.DailyBoardEntry{UserID: id, Lessons: 800 - i})
+		saved := publicProfile(id, id.String())
+		if i < 520 {
+			saved.ShowOnLeaderboard = false
+		}
+		if i == 778 {
+			profiles.own = saved
+		}
+		profiles.profiles = append(profiles.profiles, saved)
+	}
+	board, err := NewService(profiles, store).Daily(context.Background(), profiles.own.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(board.Entries) != Top || board.Me.Rank != 259 || board.Entries[0].Lessons != 280 {
+		t.Fatalf("unexpected standings after 520 hidden profiles: %+v", board)
+	}
+	for i, entry := range board.Entries {
+		if entry.Rank != i+1 || entry.Handle != profiles.profiles[i+520].Handle {
+			t.Fatalf("rank %d: %+v", i+1, entry)
+		}
 	}
 }

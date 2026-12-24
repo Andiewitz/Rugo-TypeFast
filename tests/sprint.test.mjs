@@ -70,3 +70,17 @@ test('sprint best is stored per account and only improves', () => {
   assert.equal(readSprintBest('alice', broken), 0)
   assert.equal(writeSprintBest(10, 'alice', broken), false)
 })
+
+import { sprintWindow } from '../client/app/src/sprint.ts'
+
+test('sprint offers an unbroken minute of text including the boundary spaces', () => {
+  const sample = SPRINT_TEXTS.join(' ') + ' ' + SPRINT_TEXTS.join(' ')
+  for (let i = 0; i < sample.length; i++) {
+    const { text, start, visible } = sprintWindow(0, i)
+    assert.equal(text.slice(0,i), sample.slice(0,i))
+    assert.equal(visible[i - start], sample[i])
+  }
+  const final = sprintStats(sprintWindow(0, sample.length).text, sample, 60_000)
+  assert.equal(final.accuracy, 100)
+  assert.equal(final.correctChars, sample.length)
+})

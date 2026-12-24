@@ -21,11 +21,8 @@ import (
 const (
 	// Top is the number of ranked rows the board shows.
 	Top = 20
-	// ScanLimit bounds how many of the day's rollup rows are read before
-	// privacy filtering. At current scale every account fits; if the app
-	// outgrows this, league identity should move with the rollup instead
-	// of raising the bound blindly.
-	ScanLimit = 500
+	// Bound the size of each identity lookup, not the number of competitors.
+	pageSize = 128
 )
 
 // Entry is one visible row on the daily board.
@@ -41,7 +38,7 @@ type Entry struct {
 
 // Me is the signed-in learner's daily status. OptedIn is true only when the
 // profile is public and show_on_leaderboard is set. Rank is zero when the
-// learner is opted out or has not landed in the scanned public rows yet.
+// learner is opted out or has no qualifying score.
 // Lessons, XP, and BestWPM are the learner's own UTC-day totals either way.
 type Me struct {
 	OptedIn     bool
@@ -72,7 +69,7 @@ type Profiles interface {
 
 // Progress is the learning seam the league reads.
 type Progress interface {
-	DailyLeaderboard(ctx context.Context, day time.Time, limit int) ([]progress.DailyBoardEntry, error)
+	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error)
 	DailyTotalsForUser(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error)
 }
 
@@ -100,59 +97,6 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 		return Board{}, err
 	}
 
-	rows, err := s.progress.DailyLeaderboard(ctx, day, ScanLimit)
-	if err != nil {
-		return Board{}, err
-	}
-
-	ids := make([]uuid.UUID, 0, len(rows))
-	seen := make(map[uuid.UUID]struct{}, len(rows))
-	for _, row := range rows {
-		if _, ok := seen[row.UserID]; ok {
-			continue
-		}
-		seen[row.UserID] = struct{}{}
-		ids = append(ids, row.UserID)
-	}
-
-	byID := make(map[uuid.UUID]profile.Profile, len(ids))
-	if len(ids) > 0 {
-		visible, err := s.profiles.LeaderboardProfiles(ctx, ids)
-		if err != nil {
-			return Board{}, err
-		}
-		for _, saved := range visible {
-			if saved.Visibility == profile.VisibilityPublic && saved.ShowOnLeaderboard {
-				byID[saved.UserID] = saved
-			}
-		}
-	}
-
-	entries := make([]Entry, 0, Top)
-	rank := 0
-	ownRank := 0
-	for _, row := range rows {
-		saved, ok := byID[row.UserID]
-		if !ok {
-			continue
-		}
-		rank++
-		if row.UserID == userID && ownRank == 0 {
-			ownRank = rank
-		}
-		if len(entries) < Top {
-			entries = append(entries, Entry{
-				Rank:        rank,
-				Handle:      saved.Handle,
-				DisplayName: saved.DisplayName,
-				AvatarURL:   saved.AvatarURL,
-				Lessons:     row.Lessons,
-				XP:          row.XP,
-				BestWPM:     row.BestWPM,
-			})
-		}
-	}
-
 	totals, err := s.progress.DailyTotalsForUser(ctx, userID, day)
 	if err != nil {
 		return Board{}, err
@@ -168,8 +112,54 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 		XP:          totals.XP,
 		BestWPM:     totals.BestWPM,
 	}
-	if optedIn && ownRank > 0 {
-		me.Rank = ownRank
+	entries := make([]Entry, 0, Top)
+	var after *progress.DailyBoardEntry
+	rank := 0
+	for {
+		rows, err := s.progress.DailyLeaderboard(ctx, day, pageSize, after)
+		if err != nil {
+			return Board{}, err
+		}
+		if len(rows) == 0 {
+			break
+		}
+		ids := make([]uuid.UUID, len(rows))
+		for i, row := range rows {
+			ids[i] = row.UserID
+		}
+		visible, err := s.profiles.LeaderboardProfiles(ctx, ids)
+		if err != nil {
+			return Board{}, err
+		}
+		byID := make(map[uuid.UUID]profile.Profile, len(visible))
+		for _, saved := range visible {
+			if saved.Visibility == profile.VisibilityPublic && saved.ShowOnLeaderboard {
+				byID[saved.UserID] = saved
+			}
+		}
+		for _, row := range rows {
+			saved, ok := byID[row.UserID]
+			if !ok {
+				continue
+			}
+			rank++
+			if row.UserID == userID && optedIn {
+				me.Rank = rank
+				me.Lessons, me.BestWPM, me.XP = row.Lessons, row.BestWPM, row.XP
+			}
+			if len(entries) < Top {
+				entries = append(entries, Entry{
+					Rank: rank, Handle: saved.Handle, DisplayName: saved.DisplayName,
+					AvatarURL: saved.AvatarURL, Lessons: row.Lessons, XP: row.XP, BestWPM: row.BestWPM,
+				})
+			}
+		}
+		// Guests to the competition need only the public top slice.
+		resolved := !optedIn || me.Lessons == 0 || me.Rank > 0
+		if len(rows) < pageSize || (len(entries) == Top && resolved) {
+			break
+		}
+		after = &rows[len(rows)-1]
 	}
 
 	return Board{

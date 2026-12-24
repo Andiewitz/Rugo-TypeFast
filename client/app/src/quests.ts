@@ -70,3 +70,21 @@ export function questSummary(quests: Quest[]): { done: number; total: number; al
 export function nextQuest(quests: Quest[]): Quest | null {
   return quests.find(quest => !quest.done) ?? null
 }
+
+export function questHint(quest: Quest, totals: QuestTotals): string {
+  switch (quest.id) {
+    case 'first-lesson': return 'Finish one lesson to get started.'
+    case 'three-lessons': {
+      const left = Math.max(0, 3 - totals.todayLessons)
+      return `Finish ${left} more ${left === 1 ? 'lesson' : 'lessons'}. Replays count too!`
+    }
+    case 'speed': return `Reach 40 WPM in one lesson. Your best today is ${Math.floor(totals.todayBest)} WPM.`
+    case 'focus': {
+      const left = Math.max(0, Math.ceil(600 - totals.todaySeconds))
+      const minutes = Math.floor(left / 60)
+      const seconds = left % 60
+      const duration = [minutes && `${minutes} min`, seconds && `${seconds} sec`].filter(Boolean).join(' ')
+      return `Type for another ${duration} in completed lessons.`
+    }
+  }
+}

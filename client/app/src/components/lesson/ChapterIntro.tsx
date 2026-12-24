@@ -4,7 +4,7 @@ import { chapters, lessons } from '../../curriculum'
 import { DUR, EASE, SPRING } from '../../motion/tokens'
 import './HomeRowIntro.css'
 
-export function ChapterIntro({ lessonIndex, onStart, onClose }: { lessonIndex: number; onStart: () => void; onClose: () => void }) {
+export function ChapterIntro({ lessonIndex, onStart, onClose, preview }: { preview: React.ReactNode; lessonIndex: number; onStart: () => void; onClose: () => void }) {
   const lesson = lessons[lessonIndex]
   const chapterIndex = lesson.chapterIndex
   const chapter = chapters[chapterIndex]
@@ -17,6 +17,7 @@ export function ChapterIntro({ lessonIndex, onStart, onClose }: { lessonIndex: n
         <h1 id="chapter-intro-title">{lesson.name}</h1>
         <motion.div className="chapter-intro-sample" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .18 }}><span>Example round</span><pre>{lesson.text.replaceAll('\t', '⇥').replaceAll('\n', '↵\n')}</pre></motion.div>
         <ol className="home-row-steps">{chapter.tips.map((tip, index) => <motion.li key={tip} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .24 + index * .07 }}><span aria-hidden="true">{index + 1}</span><p>{tip}</p></motion.li>)}</ol>
+        {preview}
       </motion.section>
     </div>
     <motion.footer className="home-row-actions" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .3 }}><div><button type="button" onClick={onClose}>Back to path</button><button type="button" onClick={onStart}>Let’s practice</button></div></motion.footer>

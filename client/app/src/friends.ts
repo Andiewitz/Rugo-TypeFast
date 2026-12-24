@@ -20,7 +20,7 @@ export type FriendSummary = {
 }
 
 function defaultStorage(): { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void } | undefined {
-  return typeof localStorage !== 'undefined' ? localStorage : undefined
+  try { return localStorage } catch { return undefined }
 }
 
 export function normalizeFriendHandle(value: string): string | null {
@@ -67,7 +67,7 @@ export function addFriend(handle: string, storage: { getItem: (key: string) => s
   if (current.includes(clean)) return { friends: current, error: 'That friend is already on your list.' }
   if (current.length >= MAX_FRIENDS) return { friends: current, error: `You can follow up to ${MAX_FRIENDS} friends on this device.` }
   const next = [...current, clean]
-  writeFriends(next, storage)
+  if (!writeFriends(next, storage)) return { friends: current, error: 'Enable device storage to save this list.' }
   return { friends: next, error: null }
 }
 
@@ -75,7 +75,7 @@ export function removeFriend(handle: string, storage: { getItem: (key: string) =
   const clean = normalizeFriendHandle(handle)
   const current = readFriends(storage)
   const next = clean ? current.filter(item => item !== clean) : current
-  if (next.length !== current.length) writeFriends(next, storage)
+  if (next.length !== current.length && !writeFriends(next, storage)) return current
   return next
 }
 
@@ -94,4 +94,21 @@ export function friendSummary(entries: FriendEntry[], friends: string[]): Friend
       ? 'None of your friends are in today\'s top 20 yet.'
       : `${onBoard} of ${list.length} friend${list.length === 1 ? '' : 's'} on today's board.`
   return { count: list.length, onBoard, message }
+}
+
+type ListStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+/** Only called on an explicit import. Never bind a shared list on sign-in. */
+export function importWatchlist(target: ListStorage, legacy = defaultStorage(), self = '') {
+  const current = readFriends(target)
+  const saved = readFriends(legacy).filter(handle => handle !== self)
+  const merged = [...new Set([...current, ...saved])]
+  if (merged.length > MAX_FRIENDS) return { friends: current, error: 'Remove some handles first. The combined list exceeds eight.' }
+  if (!legacy || !writeFriends(merged, target)) return { friends: current, error: 'Could not save to this device.' }
+  try {
+    legacy.setItem(FRIENDS_KEY, '[]')
+  } catch {
+    return { friends: merged, error: 'Imported, but the shared list could not be cleared.' }
+  }
+  return { friends: merged, error: null }
 }

@@ -231,18 +231,27 @@ func (s *Store) progressDailySinceWith(ctx context.Context, q querier, userID uu
 // leaderboard index covers day, lessons, best WPM, XP, and user id in this
 // exact order, so the query reads at most limit rows. It is a strong read:
 // the learner's own lesson must count as soon as it is recorded.
-func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int) ([]progress.DailyBoardEntry, error) {
+func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
 	entries := make([]progress.DailyBoardEntry, 0)
 	if limit <= 0 {
 		return entries, nil
 	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT user_id, lessons, xp, best_wpm
-		FROM progress_daily
-		WHERE day = $1::date
-		ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC
-		LIMIT $2
-	`, day.UTC().Format(time.DateOnly), limit)
+	query := `
+        SELECT user_id, lessons, xp, best_wpm
+        FROM progress_daily
+        WHERE day = $1::date`
+	args := []any{day.UTC().Format(time.DateOnly), limit}
+	if after != nil {
+		// The first three fields sort descending. UUID is the ascending
+		// tie-breaker, so it cannot share the same tuple comparison.
+		query += ` AND (
+            (lessons, best_wpm, xp) < ($3, $4, $5)
+            OR ((lessons, best_wpm, xp) = ($3, $4, $5) AND user_id > $6)
+        )`
+		args = append(args, after.Lessons, after.BestWPM, after.XP, after.UserID)
+	}
+	query += ` ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC LIMIT $2`
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

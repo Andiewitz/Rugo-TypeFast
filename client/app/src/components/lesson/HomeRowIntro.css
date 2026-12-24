@@ -40,3 +40,4 @@
 .chapter-intro-sample { padding: clamp(22px, 3vw, 38px); border: 2px solid #e3dffb; border-bottom-width: 5px; border-radius: 24px; background: white; }
 .chapter-intro-sample > span { color: #6b668e; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .chapter-intro-sample pre { margin: 16px 0 0; color: #4a2fd1; font: 700 clamp(20px, 2.4vw, 32px)/1.5 'JetBrains Mono',Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.round-preview { margin:14px 0 0; padding:10px 16px; border-radius:14px; background:#f2effe; color:#51447b; font-weight:800; line-height:1.5; }

@@ -106,3 +106,4 @@ button{cursor:pointer}.nav-item{width:100%;text-align:left;background:transparen
 #root :is(.primary-button, .account-primary, .auth-submit, .sprint-primary, .practice-sprint button,
   .custom-practice-primary, .home-row-actions button:last-child, .lesson-paused button,
   .share-primary, .friend-league-row button):enabled:hover { background:#5032d7; }
+.storage-notice button { padding:6px 10px; margin-left:10px; border-radius:10px; background:#fff; color:#613c00; border:1px solid #daac52; font-weight:800; }

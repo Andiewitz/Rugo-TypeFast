@@ -57,3 +57,22 @@
   .profile-share-row input{flex-basis:100%}
   .profile-share-button{height:40px}
 }
+.profile-edit-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin-top: 20px;
+  padding: 12px 16px;
+  background: var(--mist);
+  border: 1px solid #ded7ff;
+  border-radius: 14px;
+  font: 550 17px var(--display);
+  color: var(--deep-iris);
+}
+.profile-edit-button span { font: 800 13px Nunito,sans-serif; color: var(--muted); }
+.profile-edit-button:hover { border-color: var(--iris); }
+.profile-edit + .profile-form { padding-top: 16px; margin-top: 8px; border: 0; }
+.profile-card .profile-stat strong > span { font: inherit; color: inherit; letter-spacing: normal; }

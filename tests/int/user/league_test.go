@@ -94,6 +94,16 @@ func TestDailyLeague(t *testing.T) {
 		}
 	}
 
+	// Enough daily rows without public identities to cross several page
+	// boundaries. Tied scores also exercise the ascending UUID tie-breaker.
+	if _, err := h.lpool.Exec(t.Context(), `
+		INSERT INTO progress_daily (user_id, day, lessons, xp, best_wpm)
+		SELECT gen_random_uuid(), $1::date, 15, 100, 60
+		FROM generate_series(1, 520)
+	`, today.Format(time.DateOnly)); err != nil {
+		t.Fatalf("seed unlisted scores: %v", err)
+	}
+
 	// Signed-out callers cannot read the board.
 	if signedOut := h.request(t, http.MethodGet, "/v1/leagues/daily", nil, ""); signedOut.status != http.StatusUnauthorized {
 		t.Fatalf("signed-out league = %d: %s", signedOut.status, signedOut.body)
