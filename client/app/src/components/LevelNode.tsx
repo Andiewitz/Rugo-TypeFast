@@ -6,14 +6,15 @@ type NodeProps = {
   stars: number
   available: boolean
   done: boolean
+  resume?: number
   current: boolean
   justCleared: boolean
   start: (index: number) => void
 }
 
-export function LevelNode({ index, stars, available, done, current, justCleared, start }: NodeProps) {
+export function LevelNode({ index, stars, available, done, current, resume, justCleared, start }: NodeProps) {
   const lesson = lessons[index]
-  const label = done ? 'Replay' : available ? 'Start' : 'Locked'
+  const label = resume ? `Resume round ${resume} of` : done ? 'Replay' : available ? 'Start' : 'Locked'
   const number = lesson.levelIndex + 1
   return <button className={`trail-stop ${done ? 'cleared' : current ? 'next-stop' : ''}`}
     type="button" disabled={!available} aria-current={current ? 'step' : undefined}
@@ -27,7 +28,7 @@ export function LevelNode({ index, stars, available, done, current, justCleared,
       <small>{!available && <Icon name="lock" size={14}/>}Level {number}{justCleared && ' · Cleared!'}</small>
       <strong>{lesson.name}</strong>
       {stars > 0 && <span className="trail-stars">{'★'.repeat(stars)}{'☆'.repeat(3-stars)}</span>}
-      {current && <span className="trail-play">Start lesson →</span>}
+      {(current || resume) && <span className="trail-play">{resume ? `Resume round ${resume}` : 'Start lesson'} →</span>}
     </span>
   </button>
 }

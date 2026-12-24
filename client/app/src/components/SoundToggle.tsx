@@ -15,7 +15,7 @@ const muted = <>
 
 export function SoundToggle({ compact = false }: { compact?: boolean }) {
   const { enabled, toggle } = useSound()
-  return <button type="button" className={`sound-toggle ${compact ? 'sound-toggle-compact' : ''}`} onClick={toggle} aria-label={enabled ? 'Mute sound effects' : 'Enable sound effects'} aria-pressed={enabled} title={enabled ? 'Mute sound effects' : 'Enable sound effects'}>
+  return <button type="button" className={`sound-toggle ${compact ? 'sound-toggle-compact' : ''}`} onMouseDown={e => { if (compact) e.preventDefault() }} onClick={toggle} aria-label={enabled ? 'Mute sound effects' : 'Enable sound effects'} aria-pressed={enabled} title={enabled ? 'Mute sound effects' : 'Enable sound effects'}>
     <AnimatePresence mode="wait" initial={false}>
       <motion.svg
         key={enabled ? 'on' : 'off'}

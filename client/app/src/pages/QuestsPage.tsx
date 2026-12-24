@@ -44,7 +44,8 @@ export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson,
         <Mascot mood={next ? 'encourage' : 'celebrate'}/>
       </section>
       {syncState !== 'confirmed' && <p className="quest-saving" role="status">
-        {syncState === 'saving' ? 'Saving your progress…' : 'Progress is pending until you reconnect.'}
+        {syncState === 'rejected' ? 'A lesson was declined. Retry the save below.' :
+          syncState === 'unauthorized' ? 'Log in again to confirm progress.' : syncState === 'saving' ? 'Saving your progress…' : 'Progress is pending until you reconnect.'}
       </p>}
 
       <div className="quests-list">
@@ -61,7 +62,7 @@ export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson,
               <h2>{quest.title}</h2>
               {quest.done && <span className="quest-done"><Icon name="check" size={14}/> Done</span>}
             </div>
-            <p>{quest.detail}</p>
+            <p>{quest.id === 'focus' ? 'Optional challenge · ' : ''}{quest.detail}</p>
             <div className="quest-progress-row">
               <div className="quest-track" role="progressbar" aria-label={`${quest.title} progress`} aria-valuenow={Math.round(quest.percent)} aria-valuemin={0} aria-valuemax={100}>
                 <motion.div className="quest-fill" initial={{ scaleX: 0 }} animate={{ scaleX: quest.percent / 100 }} transition={SPRING.soft} style={{ transformOrigin: 'left center' }}/>

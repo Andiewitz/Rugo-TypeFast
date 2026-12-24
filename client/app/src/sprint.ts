@@ -71,3 +71,19 @@ export function writeSprintBest(wpm: number, userId?: string, storage: { getItem
     return false
   }
 }
+
+/** Give the next passage a lookahead while keeping earlier input for scoring. */
+export function sprintWindow(first: number, typed: number) {
+  let text = sprintText(first)
+  let start = 0
+  let index = first
+  const cursor = Number.isFinite(typed) ? Math.max(0, typed) : 0
+  while (cursor > text.length) {
+    start = text.length + 1
+    text += ' ' + sprintText(++index)
+  }
+  const end = text.length
+  text += ' ' + sprintText(index + 1)
+  const visibleEnd = cursor >= end - 20 ? text.indexOf(' ', end + 23) : end
+  return { text, start, visible: text.slice(start, visibleEnd < 0 ? text.length : visibleEnd) }
+}

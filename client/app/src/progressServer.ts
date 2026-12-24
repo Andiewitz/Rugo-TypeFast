@@ -3,13 +3,13 @@ import { lessons } from './curriculum.ts'
 import { isFirstClear, sanitizeCompleted, sanitizeUnearnedLevels } from './courseProgress.ts'
 import { sanitizeStars } from './components/lesson/savedStars.ts'
 import { resetDailyTotals } from './dailyProgress.ts'
-import { clearLegacyBlob, initialProgress, readLegacyBlob, todayKey, type Progress } from './progress.ts'
+import { clearLegacyBlob, initialProgress, readLegacyBlob, type Progress } from './progress.ts'
 import { levelIndex, progressToImport } from './progressMerge.ts'
 import { migrateCourseProgress, sanitizeArchivedCourse } from './courseProgress.ts'
 import type { DeviceTotals } from './progressSync.ts'
 import type { ServerProgress } from './progressMerge.ts'
 import { recordBestStars } from './components/lesson/stars.ts'
-import type { Completion } from './progressSync.ts'
+import type { Completion, SendOutcome } from './progressSync.ts'
 
 // The server is the source of truth for progress (CockroachDB plan Stage 3).
 // This module derives the same `Progress` shape the components already read
@@ -95,7 +95,6 @@ export function progressFromSnapshot(snapshot: ServerProgress | null, today: str
  */
 export function applyCompletion(progress: Progress, index: number, stars: number, wpm: number, seconds: number): Progress {
   const today = utcDayKey()
-  const local = todayKey()
   const base = resetDailyTotals(progress, today)
   const firstClear = isFirstClear(base, index)
   const skipped = Array.from({ length: Math.max(0, index - base.completed) }, (_, offset) => base.completed + offset)
@@ -108,7 +107,7 @@ export function applyCompletion(progress: Progress, index: number, stars: number
     bestWpm: Math.max(base.bestWpm, wpm),
     lessons: base.lessons + 1,
     seconds: base.seconds + seconds,
-    dates: base.dates.includes(local) ? base.dates : [...base.dates, local],
+    dates: base.dates.includes(today) ? base.dates : [...base.dates, today],
     todayLessons: base.todayLessons + 1,
     todaySeconds: base.todaySeconds + seconds,
     todayBest: Math.max(base.todayBest, wpm),
@@ -178,7 +177,7 @@ export function clearProgressCache(userId: string, storage: CacheStorage | undef
 
 // --- Per-account pending queue ---------------------------------------------
 
-export type PendingCompletion = Completion
+export type PendingCompletion = Completion & { rejected?: boolean }
 
 // A failed write must shadow stale storage, including when an acknowledged
 // item cannot be removed. Otherwise the flush loop sends that id forever.
@@ -236,7 +235,7 @@ export function enqueuePending(userId: string, completion: PendingCompletion, st
 const flushing = new Map<string, Promise<boolean>>()
 
 /**
- * Send this account's saved completions in order. Stops at the first failure
+ * Keep validation failures for explicit retry. Stop on connection or auth failure
  * so order is kept; whatever remains retries on the next flush (sign-in
  * load, lesson finish, reconnect, or tab focus). Concurrent flushes for one
  * account share a single run. Returns true when the queue is empty.
@@ -244,24 +243,35 @@ const flushing = new Map<string, Promise<boolean>>()
 export function flushPendingCompletions(
   userId: string,
   accessToken: string,
-  send: (accessToken: string, completion: Completion) => Promise<boolean>,
+  send: (accessToken: string, completion: Completion) => Promise<SendOutcome>,
   storage: CacheStorage | undefined = defaultStorage(),
+  retryRejected = false,
 ): Promise<boolean> {
   if (!userId || !accessToken) return Promise.resolve(false)
   const running = flushing.get(userId)
   if (running) return running
   const run = (async () => {
+    const attempted = new Set<string>()
     for (;;) {
       const queue = readPending(userId, storage)
-      const next = queue[0]
-      if (!next) return true
-      let sent = false
+      const next = queue.find(entry => !attempted.has(entry.completion_id) && (!entry.rejected || retryRejected))
+      if (!next) return queue.length === 0
+      attempted.add(next.completion_id)
+      let sent: SendOutcome
       try {
-        sent = await send(accessToken, next)
+        // Local queue flags are not part of the API request.
+        const payload = { ...next }
+        delete payload.rejected
+        sent = await send(accessToken, payload)
       } catch {
         sent = false
       }
-      if (!sent) return false
+      if (sent === 'rejected') {
+        writePending(userId, readPending(userId, storage).map(entry =>
+          entry.completion_id === next.completion_id ? { ...entry, rejected: true } : entry), storage)
+        continue
+      }
+      if (sent !== true) return false
       writePending(userId, readPending(userId, storage).filter(entry => entry.completion_id !== next.completion_id), storage)
     }
   })()

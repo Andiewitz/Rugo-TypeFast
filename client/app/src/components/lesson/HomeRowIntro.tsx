@@ -10,7 +10,7 @@ const steps = [
   <>Stay relaxed and keep your eyes on the screen, not your hands.</>,
 ]
 
-export function HomeRowIntro({ onStart, onClose }: { onStart: () => void; onClose: () => void }) {
+export function HomeRowIntro({ onStart, onClose, preview }: { preview: React.ReactNode; onStart: () => void; onClose: () => void }) {
   return <motion.main className="home-row-intro" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -18, scale: .99 }} transition={{ duration: DUR.base, ease: EASE }}>
     <motion.header className="home-row-topbar" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE }}><button type="button" className="home-row-close" aria-label="Close introduction" onClick={onClose}>×</button><span>Chapter 1 · Level 1 of 5</span></motion.header>
     <div className="home-row-content">
@@ -20,6 +20,7 @@ export function HomeRowIntro({ onStart, onClose }: { onStart: () => void; onClos
         <h1 id="home-row-title">Meet your home row</h1>
         <HomeRowKeyboard />
         <ol className="home-row-steps">{steps.map((step, index) => <motion.li key={index} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .2 + index * .07 }}><span aria-hidden="true">{index + 1}</span><p>{step}</p></motion.li>)}</ol>
+        {preview}
       </motion.section>
     </div>
     <motion.footer className="home-row-actions" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .3 }}><div><button type="button" onClick={onClose}>Back to path</button><button type="button" onClick={onStart}>Let’s practice</button></div></motion.footer>

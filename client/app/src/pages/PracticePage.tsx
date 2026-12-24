@@ -6,9 +6,10 @@ import { CustomPractice } from '../components/CustomPractice'
 import type { KeyboardLayoutId } from '../keyboardLayouts.ts'
 import './PracticePage.css'
 
-export function PracticePage({ progress, start, openSprint, keyboardLayout }: { progress: Progress; start: (index: number) => void; openSprint?: () => void; keyboardLayout?: KeyboardLayoutId }) {
+export function PracticePage({ resume, active, progress, start, openSprint, keyboardLayout }: { resume: (index: number) => number | undefined; active: number; progress: Progress; start: (index: number) => void; openSprint?: () => void; keyboardLayout?: KeyboardLayoutId }) {
   const [custom, setCustom] = useState(false)
-  const available = Math.min(progress.completed + 1, lessons.length)
+  const available = lessons.map((_, i) => i).filter(i => i <= progress.completed && i !== active)
+  available.unshift(active)
   if (custom) return <CustomPractice keyboardLayout={keyboardLayout} onBack={() => setCustom(false)}/>
   return <main className="activity"><motion.section className="activity-card practice-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
     <h1>Practice studio</h1>
@@ -25,18 +26,21 @@ export function PracticePage({ progress, start, openSprint, keyboardLayout }: { 
     </div>
     <h2>Course practice</h2>
     <p>These lessons count toward your daily goal.</p>
-    <div className="practice-list">{lessons.slice(0, available).map((lesson, index) => <motion.button
+    <div className="practice-list">{available.map((index, order) => {
+      const lesson = lessons[index]
+      const round = resume(index)
+      return <motion.button data-practice={index}
       type="button"
       key={`${lesson.chapterIndex}-${lesson.levelIndex}`}
       onClick={() => start(index)}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ ...SPRING.soft, delay: Math.min(index * .03, .3) }}
+      transition={{ ...SPRING.soft, delay: Math.min(order * .03, .3) }}
       whileHover={{ y: -2 }}
       whileTap={{ scale: .99 }}
     >
-      <span><strong>{lesson.name}</strong><small>Chapter {lesson.chapterIndex + 1} · {chapters[lesson.chapterIndex].title} · {index < progress.completed && !progress.unearnedLevels.includes(index) ? 'Practice again' : 'Continue learning'}</small></span>
+      <span><strong>{lesson.name}</strong><small>Chapter {lesson.chapterIndex + 1} · {chapters[lesson.chapterIndex].title} · {round ? `Resume round ${round}` : index < progress.completed && !progress.unearnedLevels.includes(index) ? 'Practice again' : index === active ? 'Continue learning' : 'Earlier lesson'}</small></span>
       <span aria-hidden="true">→</span>
-    </motion.button>)}</div>
+    </motion.button>})}</div>
   </motion.section></main>
 }

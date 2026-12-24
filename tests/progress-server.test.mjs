@@ -11,6 +11,7 @@ import {
   readProgressCache,
   writeProgressCache,
 } from '../client/app/src/progressServer.ts'
+import { streakSummary } from '../client/app/src/streak.ts'
 import { initialProgress } from '../client/app/src/progress.ts'
 
 function memoryStorage() {
@@ -219,7 +220,9 @@ test('quests keep server totals across local midnight in Manila', t => {
   assert.equal(progress.todayLessons, 3)
   const next = applyCompletion(progress, 0, 3, 55, 34)
   assert.equal(next.todayLessons, 4)
-  assert.deepEqual(next.dates, ['2026-12-18'])
+  assert.deepEqual(next.dates, ['2026-12-17'])
+  assert.equal(streakSummary(next.dates).todayDone, true)
+  assert.equal(streakSummary(['2026-12-17']).atRisk, false)
   t.mock.timers.tick(4 * 3600000)
   assert.equal(applyCompletion(next, 1, 3, 41, 34).todayLessons, 1)
 })
@@ -232,4 +235,31 @@ test('a browser that silently ignores storage writes still sends the completion'
   const send = async (_, item) => { sent.push(item); return true }
   assert.equal(await flushPendingCompletions('silent', 'token', send, storage), true)
   assert.deepEqual(sent, [completion])
+})
+
+test('validation failures remain recoverable without blocking later lessons', async () => {
+  const { storage } = memoryStorage()
+  const user = 'validation'
+  const sent = []
+  for (const id of ['one','two']) enqueuePending(user, {level_key:'c1l1', completion_id:id}, storage)
+  const send = async (_, entry) => {
+    sent.push(entry.completion_id)
+    return entry.completion_id === 'one' ? 'rejected' : true
+  }
+  assert.equal(await flushPendingCompletions(user, 't', send, storage), false)
+  assert.deepEqual(sent, ['one','two'])
+  assert.equal(readPending(user, storage)[0].rejected, true)
+  await flushPendingCompletions(user, 't', send, storage)
+  assert.deepEqual(sent, ['one','two'])
+  const retried = []
+  await flushPendingCompletions(user, 't', async (_, entry) => { retried.push(entry); return true }, storage, true)
+  assert.deepEqual(retried, [{level_key:'c1l1',completion_id:'one'}])
+  assert.deepEqual(readPending(user, storage), [])
+})
+
+test('authentication failures preserve every pending id', async () => {
+  const { storage } = memoryStorage()
+  enqueuePending('expired', {level_key:'c1l1',completion_id:'one'}, storage)
+  assert.equal(await flushPendingCompletions('expired','t',async () => 'unauthorized', storage), false)
+  assert.equal(readPending('expired', storage)[0].completion_id, 'one')
 })

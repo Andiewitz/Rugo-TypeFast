@@ -85,6 +85,14 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
     return () => { active = false }
   }, [signedIn, accessToken, syncVersion, userId])
 
+  const changed = Boolean(profile && Object.entries(formFrom(profile)).some(([key, value]) => form[key as keyof ProfileChanges] !== value))
+  useEffect(() => {
+    if (!changed) return
+    function warn(e: BeforeUnloadEvent) { e.preventDefault(); e.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!accessToken || saving) return
@@ -183,7 +191,8 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
 
       {loadError && <p className="profile-error" role="alert">{loadError}</p>}
 
-      {profile && <div className="profile-edit">
+      {profile && <div className="profile-edit" data-unsaved={changed}>
+        {changed && <p role="status">Unsaved changes. Save your profile to apply them.</p>}
         <button className="profile-edit-button" type="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>
           {editing ? 'Hide settings' : 'Edit profile'}
           <span>{profile.visibility === 'public' && profile.show_on_leaderboard ? 'League visible' : 'League hidden'}</span>

@@ -53,7 +53,7 @@ On sign-in, `LearnPage` loads progress only from the server: it fetches `GET /v1
 
 The server (CockroachDB) is the source of truth for progress. The browser keeps only a per-account cache of the last server snapshot (`rugo-progress-cache-<user_id>`, replaced wholesale on every fetch and deleted on sign-out) and a per-account pending-completion queue (`rugo-pending-<user_id>`). A cache never wins a disagreement; it exists so the path renders instantly and a lesson can finish offline. Daily totals come from the snapshot's own day slice.
 
-`finish` queues the completion with its `completion_id` saved before its first send, then sends it (`progressSync.ts`). A retry after a dropped response is the same completion, and the server counts it once. Pending entries retry on sign-in load, on `online`, and when the tab becomes visible again. A failed cache write surfaces the storage-unavailable notice. When queue persistence fails, an in-memory queue preserves the same IDs for this tab. Closing the tab before a successful send can lose these unsaved attempts. Pending results show a sync message and withhold rank. Acknowledged attempts trigger a league refresh. The latest progress request for the active account owns the display.
+`finish` queues the completion with its `completion_id` saved before its first send, then sends it (`progressSync.ts`). A retry after a dropped response is the same completion, and the server counts it once. Pending entries retry on sign-in load, on `online`, and when the tab becomes visible again. A failed cache write surfaces the storage-unavailable notice. When queue persistence fails, an in-memory queue preserves the same IDs for this tab. Closing the tab before a successful send can lose these unsaved attempts. Pending results show a sync message and withhold rank. A full snapshot replaces speculative totals even if a response was lost. The snapshot can already contain a queued ID. Adding the queue to the snapshot would double-count that attempt. Validation failures (400 and 422) stay on device for explicit retry and allow later items through. Authentication errors prompt a login. Transient failures preserve queue order. Acknowledged attempts trigger a league refresh. The latest progress request for the active account owns the display.
 
 One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServer.ts` parses it (migrations and sanitizers run only inside that one-time reader), uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress`, and clears the blob only after the server accepts it. The server never fabricates a daily rollup from imported dates. After cutover the PostgreSQL progress tables are read-only history; progress is written only in CockroachDB.
 
@@ -87,7 +87,8 @@ Quests use the same UTC day as the server. The first unfinished objective shows 
 
 ## Streak, results, and sharing
 
-`ProgressPanel` shows the current streak, the week's activity dots, and a local-day note. When the learner has a streak and has not practiced today, it shows the streak at risk, the time left in their local day, and a **Start a lesson** action. Leagues and quests reset at midnight UTC; the panel states both boundaries so the two days do not look like a bug.
+`ProgressPanel` shows the current streak, UTC week and personal practice goal. The clock, activity dots and streak warnings use the same UTC dates as the server, including immediately after completion. A learner can launch the recommended lesson directly from the streak panel.
+
 
 After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, daily quest progress, league status, and actions to start the next lesson, open quests, or open the league. `ShareResultCard` builds short result text and an invite link from the cached handle; it uses the native share sheet when available and falls back to clipboard copy. The text never includes email or raw seconds.
 
@@ -97,7 +98,7 @@ After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, dail
 
 ## Practice modes
 
-`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, stops at zero, and keeps a local best per account. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
+`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, continues across passages separated by spaces until zero and keeps a local best per account. Changing passages mid-sprint asks for confirmation. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. An expected Tab inserts indentation and Shift+Tab still moves focus. A fully correct custom attempt finishes automatically. Otherwise the learner can edit or submit at the end. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
 
 ## Profile
 

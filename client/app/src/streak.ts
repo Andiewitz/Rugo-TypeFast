@@ -1,4 +1,4 @@
-import { addDays, dayKeyToDate, durationLabel, isValidDayKey, localDayKey, millisecondsUntil, nextLocalMidnight } from './dayBoundary.ts'
+import { addDays, dayKeyToDate, durationLabel, isValidDayKey, utcDayKey, millisecondsUntil, nextUtcMidnight } from './dayBoundary.ts'
 
 export type StreakSummary = {
   current: number
@@ -13,10 +13,10 @@ function cleanDays(dates: string[]): string[] {
   return [...new Set(dates.filter(isValidDayKey))].sort()
 }
 
-/** Count consecutive local days ending at today or yesterday. */
+/** Count consecutive UTC days ending at today or yesterday. */
 export function currentStreak(dates: string[], now: Date = new Date()): number {
   const days = new Set(cleanDays(dates))
-  const today = localDayKey(now)
+  const today = utcDayKey(now)
   let cursor = days.has(today) ? today : addDays(today, -1)
   let count = 0
   while (days.has(cursor)) {
@@ -43,17 +43,17 @@ export function longestStreak(dates: string[]): number {
   return best
 }
 
-/** Streak status plus the local-day warning used by the progress panel. */
+/** Streak status plus the UTC reset warning used by the progress panel. */
 export function streakSummary(dates: string[], now: Date = new Date()): StreakSummary {
   const current = currentStreak(dates, now)
-  const today = localDayKey(now)
+  const today = utcDayKey(now)
   const todayDone = cleanDays(dates).includes(today)
   const atRisk = current > 0 && !todayDone
-  const hoursLeftLabel = durationLabel(millisecondsUntil(nextLocalMidnight(now), now.getTime()))
+  const hoursLeftLabel = durationLabel(millisecondsUntil(nextUtcMidnight(now), now.getTime()))
   const message = todayDone
     ? 'You practiced today. Your streak is safe.'
     : current > 0
-      ? `Practice today to keep your ${current}-day streak. ${hoursLeftLabel} left in your local day.`
+      ? `Practice today to keep your ${current}-day streak. ${hoursLeftLabel} left until midnight UTC.`
       : 'Finish a lesson today to start a streak.'
   return { current, longest: longestStreak(dates), todayDone, atRisk, hoursLeftLabel, message }
 }

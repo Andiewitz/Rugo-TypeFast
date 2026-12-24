@@ -1,11 +1,12 @@
 import { observeStanding } from '../leagueMovement.ts'
 import { accountStorage } from '../accountStorage.ts'
 import { Mascot } from '../components/Mascot'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Sidebar } from '../components/Sidebar'
 import { LearningPath } from '../components/LearningPath'
 import { ProgressPanel } from '../components/ProgressPanel'
+import { checkpointStore } from '../components/lesson/checkpoint'
 import { Lesson } from '../components/Lesson'
 import { defaultOnboardingState, readOnboarding, shouldShowOnboarding, writeOnboarding, type OnboardingState } from '../onboarding'
 import { Onboarding } from '../components/Onboarding'
@@ -21,8 +22,9 @@ import { useAuth } from '../auth/AuthProvider'
 import { starsFor } from '../components/lesson/stars'
 import { nextUtcMidnight, utcDayKey } from '../dayBoundary.ts'
 import { resetDailyTotals } from '../dailyProgress'
-import { isFirstClear } from '../courseProgress'
-import { levelIndex, levelKey } from '../progressMerge'
+import { usePageHistory } from './usePageHistory'
+import { isFirstClear, continueAt } from '../courseProgress'
+import { levelKey } from '../progressMerge'
 import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
 import { fetchDailyLeague } from '../leagueApi'
 import { dailyLoopSummary, type LeagueSnapshot, type SyncState } from '../dailyLoop.ts'
@@ -42,6 +44,14 @@ export function LearnPage() {
     setPreferences(next)
     if (!writeOnboarding(next)) setStorageUnavailable(true)
   }
+  const [signupIntent, setSignupIntent] = useState(() => {
+    try { return sessionStorage.getItem('rugo-new-learner') === 'yes' } catch { return false }
+  })
+  useEffect(() => {
+    if (userId) {
+      try { sessionStorage.removeItem('rugo-new-learner') } catch { /* Storage disabled */ }
+    }
+  }, [userId])
   const pendingLesson = useRef<number | null>(null)
   const [storageUnavailable, setStorageUnavailable] = useState(false)
   const [profileSettings, setProfileSettings] = useState(false)
@@ -57,13 +67,16 @@ export function LearnPage() {
   const [resultProgress, setResultProgress] = useState<Progress | null>(null)
   const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
-  const editionRef = useRef('typing-v4')
+  const [edition, setEdition] = useState('typing-v4')
+  const [lessonEdition, setLessonEdition] = useState("typing-v4")
   const lessonRequestRef = useRef(0)
   const resultRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
   const progressRef = useRef(progress)
   const previousUserRef = useRef('')
   const syncRequest = useRef(0)
+  const [rejected, setRejected] = useState(0)
+  const lastCompletion = useRef('')
   const [syncState, setSyncState] = useState<SyncState>('confirmed')
 
   useEffect(() => { progressRef.current = progress }, [progress])
@@ -75,7 +88,7 @@ export function LearnPage() {
     if (!writeProgressCache(userId, progress)) setStorageUnavailable(true)
   }, [progress, userId])
 
-  const refreshProgress = useCallback(async (forUserId: string, token: string) => {
+  const refreshProgress = useCallback(async (forUserId: string, token: string, manual = false) => {
     const request = ++syncRequest.current
     const current = () => request === syncRequest.current && previousUserRef.current === forUserId
     // One-time device import: an old browser blob joins this account once.
@@ -83,21 +96,27 @@ export function LearnPage() {
     // retries on the next load and a landed batch changes nothing twice.
     await importLegacyProgress(token, importServerProgress)
     if (!current()) return
-    const flushed = await flushPendingCompletions(forUserId, token, sendCompletion)
+    let needsLogin = false
+    await flushPendingCompletions(forUserId, token, async (access, entry) => {
+      const outcome = await sendCompletion(access, entry)
+      if (outcome === 'unauthorized') needsLogin = true
+      return outcome
+    }, undefined, manual)
     if (!current()) return
-    setSyncState(flushed ? 'confirmed' : 'pending')
+    const queue = readPending(forUserId)
+    const invalid = queue.filter(entry => entry.rejected)
+    setRejected(invalid.length)
+    const currentRejected = invalid.some(item => item.completion_id === lastCompletion.current)
+    setSyncState(needsLogin ? 'unauthorized' : currentRejected ? 'rejected'
+      : queue.some(item => !item.rejected) ? 'pending' : 'confirmed')
     const server = await fetchServerProgress(token)
     if (!current()) return
     const derived = server ? progressFromSnapshot(server) : null
-    if (server?.edition_id) editionRef.current = server.edition_id
+    if (server?.edition_id) setEdition(server.edition_id)
     if (derived) {
-      let next = derived
-      // Completions still queued were not in that snapshot. Show them now;
-      // the next good snapshot replaces this view with server truth.
-      for (const pending of readPending(forUserId)) {
-        const index = levelIndex(pending.level_key)
-        if (index >= 0) next = applyCompletion(next, index, pending.stars, pending.wpm, pending.seconds)
-      }
+      // A lost response can leave an already-counted ID in our queue.
+      // Keep pending work separate until we know the server accepted it.
+      const next = derived
       progressRef.current = next
       setProgress(next)
       setResultProgress(old => old ? next : null)
@@ -117,8 +136,10 @@ export function LearnPage() {
       setResultLeague(null)
       setLesson(null)
       setLoadingLesson(null)
+      lastCompletion.current = ''
+      setRejected(0)
       setSyncState('confirmed')
-      editionRef.current = 'typing-v4'
+      setEdition('typing-v4')
       setProgress(userId ? readProgressCache(userId) ?? initialProgress() : initialProgress())
     }
     if (authStatus !== 'signed-in' || !accessToken || !userId) {
@@ -153,7 +174,33 @@ export function LearnPage() {
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  function navigate(next: Page, settings = false) {
+  const routes = usePageHistory(page, userId, entry => {
+    if (!canLeave()) {
+      history.pushState({ rugo: { section: page } }, '')
+      return
+    }
+    if (entry.level !== undefined) {
+      setPage(entry.section)
+      startLesson(entry.level, true)
+      return
+    }
+    navigate(entry.section, false, true)
+    if (entry.source !== undefined && entry.section !== 'Learn') {
+      requestAnimationFrame(() => {
+        window.scrollTo(0, entry.scroll ?? 0)
+        document.querySelector<HTMLElement>(`[data-practice="${entry.source}"]`)?.focus({preventScroll:true})
+      })
+    }
+  })
+  function canLeave() {
+    return !document.querySelector('[data-unsaved="true"]') ||
+      window.confirm('Discard unsaved profile changes? Cancel to stay and save them.')
+  }
+  function navigate(next: Page, settings = false, restoring = false) {
+    if (!restoring) {
+      if (!canLeave()) return
+      routes.switchPage(next)
+    }
     setProfileSettings(settings)
     lessonRequestRef.current += 1
     resultRequestRef.current += 1
@@ -167,8 +214,10 @@ export function LearnPage() {
     setPage(next)
     window.scrollTo(0, 0)
   }
-  function startLesson(index: number) {
-    if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt('signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
+  function startLesson(index: number, restoring = false) {
+    if (!restoring && !canLeave()) return
+    if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt(signupIntent ? 'signup' : 'signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
+    if (!restoring) routes.enterLevel(index)
     resultRequestRef.current += 1
     play('select')
     setJustCleared(null)
@@ -178,19 +227,21 @@ export function LearnPage() {
     const delay = window.setTimeout(() => {
       if (lessonRequestRef.current === request) setLoadingLesson(index)
     }, 220)
-    const pending = key ? fetchLesson(editionRef.current, key) : Promise.resolve(null)
+    const pending = key ? fetchLesson(edition, key) : Promise.resolve(null)
     void pending.then(found => {
       window.clearTimeout(delay)
       if (lessonRequestRef.current !== request) return
       setResultProgress(null)
       setResultLeague(null)
       setServerLesson(found)
+      setLessonEdition(found?.edition_id ?? edition)
       setLoadingLesson(null)
       setLesson(index)
     })
     window.scrollTo(0, 0)
   }
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
+    routes.markFinished()
     const earnedStars = starsFor(true, accuracy)
     setJustCleared(index)
     setBeforeLesson(progressRef.current)
@@ -204,6 +255,7 @@ export function LearnPage() {
       const completion = { level_key: key, stars: earnedStars, wpm: Math.round(wpm), seconds: Math.round(seconds), completion_id: crypto.randomUUID() }
       // Persist the id before the first send. A retry is then the same
       // completion, so the server still counts it only once.
+      lastCompletion.current = completion.completion_id
       if (!enqueuePending(userId, completion)) setStorageUnavailable(true)
       setSyncState('saving')
       void refreshProgress(userId, accessToken)
@@ -226,7 +278,17 @@ export function LearnPage() {
     return () => controller.abort()
   }, [resultDay, accessToken, syncState, userId, beforeLesson])
 
-  const nextLessonIndex = Math.min(progress.completed || preferences.recommendedIndex, lessons.length - 1)
+  const nextLessonIndex = continueAt(progress.completed, preferences.recommendedIndex, lessons.length)
+  const savedRounds = useMemo(() => {
+    const rounds = new Map<number, number>()
+    if (lesson !== null || !userId) return rounds
+    for (let i = 0; i < lessons.length; i++) {
+      if (i > progress.completed && i !== nextLessonIndex) continue
+      const checkpoint = checkpointStore(userId, edition, i).read()
+      if (checkpoint) rounds.set(i, checkpoint.passed.length + 1)
+    }
+    return rounds
+  }, [userId, edition, lesson, progress.completed, nextLessonIndex])
   const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, undefined, syncState, beforeLesson) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
@@ -244,6 +306,8 @@ export function LearnPage() {
   if (firstVisit && authStatus === 'signed-out') {
     return <Onboarding finish={(index, next) => {
       savePreferences(next)
+      setSignupIntent(true)
+      try { sessionStorage.setItem('rugo-new-learner', 'yes') } catch { /* Keep in memory */ }
       if (index !== null) {
         pendingLesson.current = index
         openAuthPrompt('signup', 'Save your goal and start your first lesson.')
@@ -258,9 +322,10 @@ export function LearnPage() {
           ? <main key="loading" className="lesson-wait" role="status">
               <Mascot mood="thinking"/>
               <h1>Getting your lesson ready…</h1>
+              <button onClick={routes.close}>Cancel</button>
             </main>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
-              <Lesson key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={() => { lessonRequestRef.current += 1; resultRequestRef.current += 1; setLesson(null); setResultProgress(null); setResultLeague(null); setKeyboardLayout(readKeyboardLayout()); setPage('Learn'); window.scrollTo(0, 0) }} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
+              <Lesson onReplay={() => routes.markFinished(false)} userId={userId} edition={lessonEdition} key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={routes.close} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
             </motion.div>}
       </AnimatePresence>
     </>
@@ -280,9 +345,9 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath recommendation={preferences.recommendedIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
+          ? <LearningPath resume={index => savedRounds.get(index)} active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
-            ? <PracticePage progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
+            ? <PracticePage resume={index => savedRounds.get(index)} active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
             : page === 'Sprint'
               ? <SprintPage userId={userId} keyboardLayout={keyboardLayout} onBack={() => navigate('Practice')}/>
             : page === 'Leagues'
@@ -295,11 +360,17 @@ export function LearnPage() {
       </motion.div>
     </AnimatePresence>
     {(authStatus !== 'signed-out' || !['Quests', 'Leagues', 'Profile'].includes(page)) &&
-      <ProgressPanel goal={preferences.goal} progress={progress} navigate={navigate}/>}
-    {userId && (storageUnavailable || syncState === 'pending') && <p className="storage-notice" role="status">
-      {syncState === 'pending'
-        ? storageUnavailable ? 'Lesson unsaved. Keep this tab open and reconnect to retry.' : 'Lesson queued. Your rank will update when you reconnect.'
-        : 'Device storage unavailable. Stay online to save lessons.'}
-    </p>}
+      <ProgressPanel pending={syncState !== 'confirmed'} start={() => startLesson(nextLessonIndex)} goal={preferences.goal} progress={progress} navigate={navigate}/>}
+    {userId && (storageUnavailable || rejected > 0 || syncState !== 'confirmed') &&
+      <div className="storage-notice" role="status">
+        {syncState === 'saving' ? 'Saving your lesson…'
+          : syncState === 'unauthorized' ? 'Sign in again to send your saved lessons.'
+          : syncState === 'pending' ? (storageUnavailable ? 'Keep this tab open and reconnect to save.' : 'Lesson queued. Reconnect to confirm rewards.')
+          : rejected > 0 ? `Server declined ${rejected} ${rejected === 1 ? 'lesson' : 'lessons'}. Other lessons can still sync.`
+          : 'Device storage unavailable. Stay online to save lessons.'}
+        {syncState === 'unauthorized' ? <button onClick={() => openAuthPrompt('signin')}>Log in</button>
+          : accessToken && syncState !== 'saving' && (rejected > 0 || syncState === 'pending') &&
+          <button onClick={() => { setSyncState('saving'); void refreshProgress(userId, accessToken, true) }}>Retry save</button>}
+      </div>}
   </div>
 }
