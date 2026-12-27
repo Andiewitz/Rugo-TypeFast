@@ -179,10 +179,10 @@ export function AuthDialog({ mode, message, onClose }: { mode: 'signin' | 'signu
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-title"
-        initial={{ opacity: 0, y: 18, scale: .95 }}
+        initial={{ opacity: 0, y: 24, scale: .89 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 12, scale: .97 }}
-        transition={SPRING.snappy}
+        exit={{ opacity: 0, y: 12, scale: .95, transition: { duration: DUR.instant } }}
+        transition={{ ...SPRING.bouncy, damping: 23, opacity: { duration: DUR.quick } }}
       >
         <button type="button" className="auth-close" aria-label="Close" onClick={onClose}>×</button>
         <AnimatePresence mode="wait" initial={false} custom={direction}>

@@ -194,43 +194,47 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
 
       {profile && <div className="profile-edit" data-unsaved={changed}>
         {changed && <p role="status">Unsaved changes. Save your profile to apply them.</p>}
-        <button className="profile-edit-button" type="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-          {editing ? 'Hide settings' : 'Edit profile'}
+        <button className="profile-edit-button" type="button" aria-controls="profile-settings" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          <strong>{editing ? 'Hide settings' : 'Edit profile'}</strong>
           <span>{profile.visibility === 'public' && profile.show_on_leaderboard ? 'League visible' : 'League hidden'}</span>
         </button>
       </div>}
-      {profile && editing && <form className="profile-form" onChange={() => { dirty.current = true; setNotice(null) }} onSubmit={submit}>
-        <div className="profile-form-head">
-          <h2>Profile settings</h2>
-          <span>Anyone with your link can see this profile when it is public.</span>
+      {profile && <div id="profile-settings" className="profile-drawer" inert={!editing}>
+        <div className="profile-clip">
+          <form className="profile-form" onChange={() => { dirty.current = true; setNotice(null) }} onSubmit={submit}>
+            <div className="profile-form-head">
+              <h2>Profile settings</h2>
+              <span>Anyone with your link can see this profile when it is public.</span>
+            </div>
+            <div className="profile-form-row">
+              <label>Visibility
+                <select value={form.visibility} onChange={event => setForm(old => ({ ...old, visibility: event.target.value === 'private' ? 'private' : 'public' }))}>
+                  <option value="public">Public</option>
+                  <option value="private">Private</option>
+                </select>
+              </label>
+              <label className="profile-check">
+                <input type="checkbox" checked={form.show_on_leaderboard} onChange={event => setForm(old => ({ ...old, show_on_leaderboard: event.target.checked }))}/>
+                Show me on leaderboards
+              </label>
+            </div>
+            <p className="profile-hint">You appear on the daily leaderboard only when your profile is public and "Show me on leaderboards" is checked.</p>
+            <label>Handle
+              <input value={form.handle} onChange={event => setForm(old => ({ ...old, handle: event.target.value }))} maxLength={20} autoComplete="off" spellCheck={false}/>
+            </label>
+            <p className="profile-hint">3–20 lowercase letters, numbers, or underscores.</p>
+            <label>Display name
+              <input value={form.display_name} onChange={event => setForm(old => ({ ...old, display_name: event.target.value }))} maxLength={40}/>
+            </label>
+            <label>Avatar URL
+              <input type="url" value={form.avatar_url} onChange={event => setForm(old => ({ ...old, avatar_url: event.target.value }))} placeholder="https://example.com/avatar.png" spellCheck={false}/>
+            </label>
+            {formError && <p className="profile-error" role="alert">{formError}</p>}
+            {notice && <p className="profile-notice" role="status">{notice}</p>}
+            <button className="primary-button profile-save" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
+          </form>
         </div>
-        <div className="profile-form-row">
-          <label>Visibility
-            <select value={form.visibility} onChange={event => setForm(old => ({ ...old, visibility: event.target.value === 'private' ? 'private' : 'public' }))}>
-              <option value="public">Public</option>
-              <option value="private">Private</option>
-            </select>
-          </label>
-          <label className="profile-check">
-            <input type="checkbox" checked={form.show_on_leaderboard} onChange={event => setForm(old => ({ ...old, show_on_leaderboard: event.target.checked }))}/>
-            Show me on leaderboards
-          </label>
-        </div>
-        <p className="profile-hint">You appear on the daily leaderboard only when your profile is public and "Show me on leaderboards" is checked.</p>
-        <label>Handle
-          <input value={form.handle} onChange={event => setForm(old => ({ ...old, handle: event.target.value }))} maxLength={20} autoComplete="off" spellCheck={false}/>
-        </label>
-        <p className="profile-hint">3–20 lowercase letters, numbers, or underscores.</p>
-        <label>Display name
-          <input value={form.display_name} onChange={event => setForm(old => ({ ...old, display_name: event.target.value }))} maxLength={40}/>
-        </label>
-        <label>Avatar URL
-          <input type="url" value={form.avatar_url} onChange={event => setForm(old => ({ ...old, avatar_url: event.target.value }))} placeholder="https://example.com/avatar.png" spellCheck={false}/>
-        </label>
-        {formError && <p className="profile-error" role="alert">{formError}</p>}
-        {notice && <p className="profile-notice" role="status">{notice}</p>}
-        <button className="primary-button profile-save" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
-      </form>}
+      </div>}
 
       <ProfileStats stats={stats} week={profile?.stats.week}/>
 

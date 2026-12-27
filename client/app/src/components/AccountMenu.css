@@ -17,5 +17,20 @@
 .account-item:hover{background:#f0edff}
 .account-item.danger{color:#c83a3a}
 .account-item.danger:hover{background:#ffeaea}
-@media (max-width:600px){.account-menu{justify-content:flex-start}.account-name{max-width:120px}}
-@media (prefers-reduced-motion:reduce){.account-loading{animation:none}}
+.account-member { max-width: 100%; min-width: 0; }
+.account-avatar { flex-shrink: 0; }
+.account-dropdown { transform-origin: top right; max-width: 100%; }
+.account-chip[aria-expanded="true"] { border-color: #c4b6ff; background: #f3efff; }
+.account-chip[aria-expanded="false"] + .account-dropdown { pointer-events: none; }
+@media (max-width:600px) {
+  .account-menu { justify-content: flex-start; }
+  .account-name { max-width: 120px; }
+  .account-dropdown { left: 0; right: auto; transform-origin: top left; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-chip[aria-expanded="true"] .account-avatar { animation: avatar-tilt .42s ease-out; }
+}
+@keyframes avatar-tilt {
+  35% { rotate: -12deg; scale: 1.1; }
+  72% { rotate: 4deg; }
+}

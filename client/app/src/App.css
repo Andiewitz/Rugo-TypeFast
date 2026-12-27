@@ -107,3 +107,40 @@ button{cursor:pointer}.nav-item{width:100%;text-align:left;background:transparen
   .custom-practice-primary, .home-row-actions button:last-child, .lesson-paused button,
   .share-primary, .friend-league-row button):enabled:hover { background:#5032d7; }
 .storage-notice button { padding:6px 10px; margin-left:10px; border-radius:10px; background:#fff; color:#613c00; border:1px solid #daac52; font-weight:800; }
+
+.account-chevron, .profile-edit-button strong::after {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  color: var(--iris);
+  rotate: 45deg;
+  translate: 0 -2px;
+  flex-shrink: 0;
+}
+[aria-expanded="true"] .account-chevron,
+.profile-edit-button[aria-expanded="true"] strong::after { rotate: 225deg; translate: 0 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .account-chevron, .profile-edit-button strong::after {
+    transition: rotate .28s cubic-bezier(.24,1.5,.45,1), translate .2s;
+  }
+}
+
+/* Press into the key, then spring back. Keep transform free for Motion and
+   give the raised map stops and onboarding keys their own travel distance. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button) {
+    transition: background-color .15s, color .15s, border-color .15s, box-shadow .18s,
+      rotate .22s, scale .24s cubic-bezier(.18,1.7,.34,1), translate .2s cubic-bezier(.18,1.6,.34,1);
+  }
+  button:enabled:active:where(:not(.trail-stop, .guide-cta, .first-keys button, .nav-item, .account-menu button, .auth-submit, .league-me button)) {
+    scale: .97;
+    translate: 0 2px;
+    transition-duration: 0s;
+  }
+  :is(.lesson-close, .home-row-close, .auth-close, .result-exit):enabled:hover {
+    rotate: -8deg;
+    scale: 1.08;
+  }
+}

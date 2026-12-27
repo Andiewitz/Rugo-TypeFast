@@ -8,6 +8,7 @@ import './AccountMenu.css'
 export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
   const { status, user, signOut, openAuthPrompt } = useAuth()
   const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -16,7 +17,10 @@ export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') {
+        setOpen(false)
+        trigger.current?.focus()
+      }
     }
     document.addEventListener('mousedown', onPointer)
     document.addEventListener('keydown', onKey)
@@ -39,7 +43,23 @@ export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
   const initial = user ? (user.displayName || user.email).trim().charAt(0).toUpperCase() || '?' : '?'
 
   return (
-    <div className="account-menu" ref={menuRef}>
+    <div className="account-menu" ref={menuRef}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={event => {
+        if (!signedIn || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
+        event.preventDefault()
+        const down = event.key === 'ArrowDown'
+        setOpen(true)
+        requestAnimationFrame(() => {
+          const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+          if (!items.length) return
+          const index = items.findIndex(item => item === document.activeElement)
+          const next = index < 0 ? (down ? 0 : -1) : index + (down ? 1 : -1)
+          items.at(next % items.length)?.focus()
+        })
+      }}>
       <AnimatePresence mode="wait" initial={false}>
         {!signedIn ? (
           <motion.div
@@ -64,6 +84,7 @@ export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
           >
             <motion.button
               type="button"
+              ref={trigger}
               className="account-chip"
               aria-haspopup="menu"
               aria-expanded={open}
@@ -74,6 +95,7 @@ export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
             >
               <motion.span className="account-avatar" aria-hidden="true" initial={{ scale: .4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING.bouncy}>{initial}</motion.span>
               <span className="account-name">{user?.displayName || user?.email}</span>
+              <span className="account-chevron" aria-hidden="true"/>
             </motion.button>
 
             <AnimatePresence>
@@ -81,10 +103,10 @@ export function AccountMenu({ onOpenProfile }: { onOpenProfile: () => void }) {
                 <motion.div
                   className="account-dropdown"
                   role="menu"
-                  initial={{ opacity: 0, y: -8, scale: .96 }}
+                  initial={{ opacity: 0, y: -10, scale: .82 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: .97 }}
-                  transition={{ duration: DUR.quick, ease: EASE }}
+                  exit={{ opacity: 0, y: -6, scale: .93, transition: { duration: DUR.instant } }}
+                  transition={{ ...SPRING.bouncy, opacity: { duration: DUR.instant } }}
                 >
                   <motion.div className="account-dropdown-items" variants={listVariants} initial="hidden" animate="show">
                     <motion.div className="account-identity" variants={listItemVariants}>
