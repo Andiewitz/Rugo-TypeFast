@@ -35,7 +35,6 @@
 .profile-history{margin-top:28px;padding-top:20px;border-top:2px solid #eeeaff}
 .profile-history h2{font:600 20px Fredoka,sans-serif;color:#1f1a3d}
 .profile-history p{font-size:14px}
-.profile-loading{margin:0!important;text-align:center;font-weight:700}
 @media(max-width:600px){
   .profile-head{gap:14px}
   .profile-avatar{width:64px;height:64px;font-size:24px}

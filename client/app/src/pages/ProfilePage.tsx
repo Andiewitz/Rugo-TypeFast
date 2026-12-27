@@ -1,3 +1,4 @@
+import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { ProfileStats } from '../components/ProfileStats'
@@ -157,7 +158,7 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
   if (signedIn && loading && !profile) {
     return <main className="activity">
       <motion.section className="activity-card profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-        <p className="profile-loading" role="status">Loading your profile…</p>
+        <RugoLoader label="Gathering your stats…"/>
       </motion.section>
     </main>
   }

@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 // This fixture is local only. Intercept all API traffic before loading the app.
-test('passed rounds survive leaving and reopening a lesson', async ({ page }) => {
+async function setupLesson(page: Page) {
   const prompts = ['fad sad dad', 'gas sag fad']
   const submissions: string[] = []
   await page.route('**/v1/**', route => {
@@ -23,6 +23,33 @@ test('passed rounds survive leaving and reopening a lesson', async ({ page }) =>
     localStorage.setItem('rugo-identity-token', 'fixture.' + btoa(JSON.stringify(claims)) + '.fixture')
   })
   await page.goto('/')
+  return { prompts, submissions }
+}
+
+test('a slow lesson is cancellable and its loading bar respects reduced motion', async ({ page }) => {
+  await setupLesson(page)
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/lessons/c1l1*', async route => {
+    await pending
+    await route.fallback()
+  })
+  const level = page.getByRole('button', { name: /Start level 1: Home row/i })
+  await level.click()
+  const bar = page.getByRole('progressbar', { name: /your lesson/i })
+  await expect(bar).toBeVisible()
+  await expect(bar).not.toHaveAttribute('aria-valuenow')
+  const moving = () => bar.evaluate(el => el.getAnimations({ subtree: true }).length > 0)
+  await expect.poll(moving).toBe(true)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(moving).toBe(false)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  release()
+  await expect(level).toBeVisible()
+})
+
+test('passed rounds survive leaving and reopening a lesson', async ({ page }) => {
+  const { prompts, submissions } = await setupLesson(page)
   await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
   await page.getByRole('button', { name: 'Let’s practice' }).click()
   await expect(page.getByRole('textbox')).toBeFocused()

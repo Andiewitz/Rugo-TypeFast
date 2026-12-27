@@ -1,6 +1,6 @@
 import { observeStanding } from '../leagueMovement.ts'
 import { accountStorage } from '../accountStorage.ts'
-import { Mascot } from '../components/Mascot'
+import { RugoLoader } from '../components/RugoLoader'
 import { useCallback, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Sidebar } from '../components/Sidebar'
@@ -302,7 +302,9 @@ export function LearnPage() {
     if (authStatus === 'signed-in') resumeLesson(index)
   }, [prompt, authStatus])
 
-  if (firstVisit && authStatus === 'loading') return <main aria-busy="true"/>
+  if (firstVisit && authStatus === 'loading') return <main className="lesson-wait">
+    <RugoLoader label="Warming up the keys…"/>
+  </main>
   if (firstVisit && authStatus === 'signed-out') {
     return <Onboarding finish={(index, next) => {
       savePreferences(next)
@@ -319,10 +321,9 @@ export function LearnPage() {
     return <>
       <AnimatePresence mode="wait" initial={false}>
         {loadingLesson !== null
-          ? <main key="loading" className="lesson-wait" role="status">
-              <Mascot mood="thinking"/>
-              <h1>Getting your lesson ready…</h1>
-              <button onClick={routes.close}>Cancel</button>
+          ? <main key="loading" className="lesson-wait">
+              <RugoLoader label="Lining up your lesson…"/>
+              <button className="primary-button" onClick={routes.close}>Cancel</button>
             </main>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
               <Lesson onReplay={() => routes.markFinished(false)} userId={userId} edition={lessonEdition} key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={routes.close} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>

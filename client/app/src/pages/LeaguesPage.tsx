@@ -1,3 +1,4 @@
+import { RugoLoader } from '../components/RugoLoader'
 import { accountStorage } from '../accountStorage.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
@@ -27,8 +28,7 @@ function Countdown({ until }: { until: string }) {
 function LoadingCard() {
   return <main className="activity league-page">
     <motion.section className="activity-card league-card league-state-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-      <p className="league-loading" role="status">Loading today&apos;s league…</p>
-      <div className="league-loading-bars" aria-hidden="true"><span/><span/><span/></div>
+      <RugoLoader label="Checking today’s standings…"/>
     </motion.section>
   </main>
 }

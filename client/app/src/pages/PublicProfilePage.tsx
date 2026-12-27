@@ -1,3 +1,4 @@
+import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { Mascot } from '../components/Mascot'
@@ -43,7 +44,7 @@ export function PublicProfilePage({ handle }: { handle: string }) {
     </header>
 
     <motion.section className="activity-card profile-card public-profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-      {view.status === 'loading' && <p className="profile-loading" role="status">Loading profile…</p>}
+      {view.status === 'loading' && <RugoLoader label="Finding this typist…"/>}
 
       {view.status === 'not_found' && <div className="public-profile-empty">
         <span className="profile-eyebrow">Public profile</span>

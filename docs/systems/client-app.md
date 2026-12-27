@@ -122,7 +122,7 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Loading states
 
-`components/Skeleton.tsx` is the shared shimmer placeholder. It covers the account control while the stored session is exchanged, and Rugo appears on slower lesson requests. Skeletons are hidden from assistive technology and stop shimmering under reduced motion.
+`components/RugoLoader.tsx` shows Rugo typing above an indeterminate progress bar during the first session check, slower lesson requests and initial profile and league fetches. The label describes the current task. Requests control when the loader disappears, with no minimum display time. Lesson loading keeps its Cancel action. The smaller account control uses `Skeleton` while the session is exchanged. Both placeholders stay still under reduced motion.
 
 ## Motion
 

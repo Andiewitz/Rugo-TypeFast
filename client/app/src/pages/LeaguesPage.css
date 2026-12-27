@@ -2,12 +2,6 @@
 .league-state-icon { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 12px; border: 3px solid #e3dffb; border-radius: 50%; background: #f4f2ff; color: #6c4dff; }
 .league-state-card p { max-width: 420px; }
 .league-state-card .primary-button { margin-top: 18px; }
-.league-loading { margin: 0 !important; text-align: center; font-weight: 800; color: #4a2fd1 !important; }
-.league-loading-bars { display: grid; gap: 10px; margin-top: 18px; }
-.league-loading-bars span { display: block; height: 44px; border-radius: 12px; background: linear-gradient(90deg, #f4f2ff, #e9e4ff, #f4f2ff); background-size: 200% 100%; animation: league-shimmer 1.2s linear infinite; }
-.league-loading-bars span:nth-child(2) { width: 82%; margin: 0 auto; }
-.league-loading-bars span:nth-child(3) { width: 64%; margin: 0 auto; }
-@keyframes league-shimmer { to { background-position: -200% 0; } }
 .league-page .league-content { max-width: 700px; margin: auto; container: league / inline-size; }
 .league-head, .league-eyebrow, .league-totals, .league-switch { display: flex; align-items: center; }
 .league-head { justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
@@ -58,7 +52,6 @@
 .league-switch button[aria-pressed="true"] { color: var(--iris); border-color: currentColor; }
 .league-rules { margin: 12px 0 16px; color: var(--muted); font-size: 14px; line-height: 1.55; }
 .league-rules summary { width: fit-content; cursor: pointer; font-weight: 800; }
-.league-loading-bars { width: 100%; }
 @container league (max-width: 440px) {
   .league-head { display: block; margin-bottom: 14px; }
   .league-me { padding: 18px 16px; }
@@ -66,9 +59,6 @@
   .league-me p { font-size: 14px; }
   .league-totals { font-size: 13px; gap: 8px; }
   .league-switch { margin-top: 18px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .league-loading-bars span { animation: none; }
 }
 .league-state-card .mascot-character { width: 145px; margin-bottom: 12px; }
 @media (max-width: 850px) {

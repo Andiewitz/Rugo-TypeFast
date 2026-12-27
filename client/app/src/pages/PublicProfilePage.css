@@ -2,7 +2,6 @@
 .public-profile-top{max-width:720px;margin:0 auto 18px}
 .public-profile-brand{display:inline-flex;align-items:center;gap:10px;color:#c4510a;font:700 30px/1 Fredoka,sans-serif;text-decoration:none}
 .public-profile-card{width:100%;max-width:720px;min-height:240px;margin:0 auto}
-.public-profile-card>.profile-loading{margin:auto!important}
 .public-profile-empty{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:240px}
 .public-profile-empty h1{font:600 32px Fredoka,sans-serif;color:#1f1a3d}
 .public-profile-empty p{margin-top:8px!important;color:#5e5a80!important;font-size:16px!important;line-height:1.5!important}
