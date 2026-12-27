@@ -33,3 +33,86 @@
   .round-summary { gap:10px; }
   .round-summary p { font-size:14px; }
 }
+
+.round-cheer { position: relative; flex: none; }
+.round-cheer .mascot { display: block; }
+.round-saved {
+  vertical-align: middle;
+  margin: 0 7px 2px 0;
+  color: white;
+  padding: 2px;
+  background: #0a926b;
+  border-radius: 50%;
+}
+.round-saved path { stroke-width: 3; }
+.round-options kbd { display: inline-block; box-shadow: 0 2px #ffffff77; }
+.round-options button:focus-visible { outline: 3px solid #ffaf36; outline-offset: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .round-track [data-latest] {
+    position: relative;
+    background: #dfd9fa;
+  }
+  .round-track [data-latest]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: #29c691;
+    transform-origin: left;
+    animation: bank-round .5s cubic-bezier(.23,1,.32,1) both;
+  }
+  .round-cheer::before, .round-cheer::after {
+    content: '';
+    position: absolute;
+    top: 22%;
+    left: 0;
+    width: 16%;
+    height: 20%;
+    background: #ffb219;
+    clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+    animation: cheer-flash .62s .16s ease-out both;
+  }
+  .round-cheer::after {
+    left: auto;
+    right: 0;
+    top: 35%;
+    background: #9264ff;
+    animation-delay: .28s;
+  }
+  .round-summary h1 { animation: round-title .36s cubic-bezier(.2,1.4,.35,1); transform-origin: left; }
+  .round-summary p { animation: action-rise .32s .07s backwards; }
+  .round-break .lesson-exercise, .rehearsal-break .run-card {
+    animation: preview-rise .32s cubic-bezier(.23,1,.32,1) backwards;
+  }
+  .round-saved path {
+    stroke-dasharray: 22;
+    animation: check-saved .32s .18s ease-out backwards;
+  }
+  .round-options .run-primary { animation: action-rise .32s .1s backwards; }
+  .round-options kbd { animation: enter-key .35s .52s; }
+  .round-options button:hover kbd { background: #ffffff28; }
+}
+@keyframes bank-round {
+  from { transform: scaleX(0); }
+  55% { transform: scale(1,1.4); box-shadow: 0 0 0 4px #29c6913d; }
+  to { transform: none; box-shadow: 0 0 0 8px transparent; }
+}
+@keyframes cheer-flash {
+  from { transform: translateY(10px) rotate(-35deg) scale(0); }
+  40% { transform: translateY(-6px) scale(1.25); }
+  to { transform: translateY(-18px) rotate(45deg) scale(0); }
+}
+@keyframes round-title {
+  from { opacity: .4; transform: translateX(12px) scale(.9); }
+}
+@keyframes preview-rise {
+  from { opacity: .45; transform: translateY(16px) scale(.99); }
+}
+@keyframes check-saved {
+  from { stroke-dashoffset: 22; }
+}
+@keyframes enter-key {
+  40% { transform: translateY(2px); box-shadow: 0 0 transparent; background: #ffffff40; }
+  72% { transform: translateY(-2px); }
+}

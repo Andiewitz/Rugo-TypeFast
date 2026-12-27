@@ -78,12 +78,12 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
   }, [state])
   if (state.result && !state.result.passed) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={0} bestBefore={bestWpm} result={state.result} onRetry={onRetry} onContinue={onClose} round={round} onRehearse={rehearse} retryRound daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
 
-  // Only animate the welcome. Starting a later round should accept input immediately.
+  // Keep the text still on subsequent rounds. The header and keys move around it.
   const step = (delay: number) => entrance
     ? { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: DUR.base, ease: EASE, delay } }
     : { initial: false as const }
 
-  return <motion.main className="lesson-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
+  return <motion.main className={entrance ? 'lesson-screen' : 'lesson-screen round-start'} initial={entrance ? { opacity: 0 } : false} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
     <motion.div {...step(.02)}>
       <LessonHeader untimed={warmup} paused={state.paused} pause={pause} progress={(round + (warmup ? 0 : state.input.length / text.length)) / ROUNDS_PER_LEVEL * 100} combo={state.combo} wpm={state.wpm} accuracy={state.accuracy} hasTyped={state.hasTyped} hasError={hasError} mistakeCount={state.mistakeCount} maxMistakes={meta.maxMistakes} elapsedMs={state.elapsedMs} bestWpm={bestWpm} milestone={state.milestone} onDismissMilestone={state.dismissMilestone} onClose={pause}/>
     </motion.div>

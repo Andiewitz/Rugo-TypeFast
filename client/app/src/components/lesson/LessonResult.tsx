@@ -71,7 +71,7 @@ export function LessonResult({ round = 0, onRehearse, retries, index, maxMistake
           </motion.div>
           <motion.div className="result-stat result-stat-xp" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .46 }}>
             <span>{daily?.sync === "rejected" ? "XP unsaved" : daily && daily.sync !== "confirmed" ? "XP pending" : "XP earned"}</span><div><strong>+<AnimatedNumber value={result.passed ? xpReward : 0}/></strong><small>XP</small></div>
-            {result.passed && xpReward > 0 && <motion.span className="result-xp-float" aria-hidden="true" initial={{ opacity: 0, y: 6 }} animate={{ opacity: [0, 1, 1, 0], y: -26 }} transition={{ duration: 1.4, delay: .9, ease: 'easeOut' }}>+{xpReward} XP</motion.span>}
+            {result.passed && xpReward > 0 && <motion.span className="result-xp-float" aria-hidden="true" initial={{ opacity: 0, y: 6 }} animate={{ opacity: [0, 1, 1, 0], y: -4, scale: [0.8, 1.08, 1, 1] }} transition={{ duration: 1.4, delay: .9, ease: 'easeOut' }}>+{xpReward} XP</motion.span>}
           </motion.div>
         </div>
         {daily && <DailyLoopCard daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>}
@@ -96,7 +96,11 @@ export function LessonResult({ round = 0, onRehearse, retries, index, maxMistake
         {!result.passed ? 'Leave lesson' : stars < 3 ? 'Retry for 3 stars' : 'Practice again'}
       </button>
       <button type="button" autoFocus={!result.passed} className="result-continue" onClick={result.passed ? onNext ?? onContinue : onRetry}>
-        {!result.passed ? (retryRound ? 'Retry round' : 'Try again') : onNext ? <>Next lesson<small>{lessons[index+1]?.name}</small></> : 'Done for today'}
+        {!result.passed ? (retryRound ? 'Retry round' : 'Try again') : onNext ? <><span className="next-lesson-label">Next lesson
+          <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3 10h13m-5-6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+        </span><small>{lessons[index+1]?.name}</small></> : 'Done for today'}
       </button>
     </footer>
   </motion.main>

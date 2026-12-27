@@ -163,3 +163,20 @@
 }
 .key-repair { margin:16px auto 0; font-weight:800; text-align:center; color:#992638; }
 .key-repair kbd { background:#fee5ec; padding:1px 6px; border-radius:4px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .round-start .lesson-goals span:first-child {
+    animation: next-round .33s cubic-bezier(.2,1.4,.35,1);
+  }
+  .round-start .keyboard-rows { animation: keys-ready .25s ease-out; }
+  .round-start .lesson-exercise { animation: exercise-ready .5s ease-out; }
+}
+@keyframes next-round {
+  from { opacity: .5; transform: translateX(-14px); color: var(--iris); }
+}
+@keyframes keys-ready {
+  from { opacity: .65; transform: translateY(12px); }
+}
+@keyframes exercise-ready {
+  25% { box-shadow: 0 0 0 5px #7658ff24; border-color: #957eff; }
+}
