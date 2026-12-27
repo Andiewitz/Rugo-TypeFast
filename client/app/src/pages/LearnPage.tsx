@@ -1,3 +1,4 @@
+import { ActionDialog } from '../components/ActionDialog'
 import { observeStanding } from '../leagueMovement.ts'
 import { accountStorage } from '../accountStorage.ts'
 import { RugoLoader } from '../components/RugoLoader'
@@ -174,33 +175,13 @@ export function LearnPage() {
     document.addEventListener('visibilitychange', refresh)
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  const routes = usePageHistory(page, userId, entry => {
-    if (!canLeave()) {
-      history.pushState({ rugo: { section: page } }, '')
-      return
-    }
-    if (entry.level !== undefined) {
-      setPage(entry.section)
-      startLesson(entry.level, true)
-      return
-    }
-    navigate(entry.section, false, true)
-    if (entry.source !== undefined && entry.section !== 'Learn') {
-      requestAnimationFrame(() => {
-        window.scrollTo(0, entry.scroll ?? 0)
-        document.querySelector<HTMLElement>(`[data-practice="${entry.source}"]`)?.focus({preventScroll:true})
-      })
-    }
-  })
-  function canLeave() {
-    return !document.querySelector('[data-unsaved="true"]') ||
-      window.confirm('Discard unsaved profile changes? Cancel to stay and save them.')
+  const [pendingLeave, setPendingLeave] = useState<{ proceed: () => void; cancel?: () => void } | null>(null)
+  function checkProfile(proceed: () => void, cancel?: () => void) {
+    if (page === 'Profile' && document.querySelector('[data-unsaved="true"]')) {
+      setPendingLeave({ proceed, cancel })
+    } else proceed()
   }
-  function navigate(next: Page, settings = false, restoring = false) {
-    if (!restoring) {
-      if (!canLeave()) return
-      routes.switchPage(next)
-    }
+  function showPage(next: Page, settings = false) {
     setProfileSettings(settings)
     lessonRequestRef.current += 1
     resultRequestRef.current += 1
@@ -214,10 +195,14 @@ export function LearnPage() {
     setPage(next)
     window.scrollTo(0, 0)
   }
-  function startLesson(index: number, restoring = false) {
-    if (!restoring && !canLeave()) return
+  function startLesson(index: number) {
+    checkProfile(() => {
+      if (authStatus === 'signed-in') routes.enterLevel(index)
+      loadLesson(index)
+    })
+  }
+  function loadLesson(index: number) {
     if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt(signupIntent ? 'signup' : 'signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
-    if (!restoring) routes.enterLevel(index)
     resultRequestRef.current += 1
     play('select')
     setJustCleared(null)
@@ -239,6 +224,26 @@ export function LearnPage() {
       setLesson(index)
     })
     window.scrollTo(0, 0)
+  }
+  const routes = usePageHistory(page, userId, entry => checkProfile(() => {
+    if (entry.level !== undefined) {
+      setPage(entry.section)
+      loadLesson(entry.level)
+      return
+    }
+    showPage(entry.section)
+    if (entry.source !== undefined && entry.section !== 'Learn') {
+      requestAnimationFrame(() => {
+        window.scrollTo(0, entry.scroll ?? 0)
+        document.querySelector<HTMLElement>(`[data-practice="${entry.source}"]`)?.focus({preventScroll:true})
+      })
+    }
+  }, () => history.pushState({ rugo: { section: page } }, '')))
+  function navigate(next: Page, settings = false) {
+    checkProfile(() => {
+      routes.switchPage(next)
+      showPage(next, settings)
+    })
   }
   function finish(index: number, seconds: number, wpm: number, accuracy: number) {
     routes.markFinished()
@@ -333,6 +338,17 @@ export function LearnPage() {
   }
 
   return <div className="app-shell">
+    {page === 'Profile' && <ActionDialog open={Boolean(pendingLeave)} warning
+      title="Leave without saving?" message="Your profile changes will be lost."
+      cancelLabel="Keep editing" onCancel={() => {
+        setPendingLeave(null)
+        pendingLeave?.cancel?.()
+      }}>
+      <button className="run-discard" onClick={() => {
+        setPendingLeave(null)
+        pendingLeave?.proceed()
+      }}>Discard changes</button>
+    </ActionDialog>}
     <Sidebar page={page} navigate={navigate} keyboardLayout={keyboardLayout}/>
     <AnimatePresence mode="wait" initial={false} custom={direction}>
       <motion.div

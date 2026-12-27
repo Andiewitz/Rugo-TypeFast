@@ -119,7 +119,7 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
       <p id="lesson-instructions" className="screen-reader-only">Round {round + 1} of {ROUNDS_PER_LEVEL}. Type: {text.replaceAll('\n', ' [Enter] ').replaceAll('\t', ' [Tab] ')}. Correct mistakes to finish. {warmup ? 'Untimed rehearsal.' : `You may make up to ${meta.maxMistakes} mistakes in this round.`} {state.paused ? 'Lesson paused.' : ''}</p>
       <AnimatePresence>{!focused && !state.paused && !state.done && <motion.p className="lesson-focus-hint" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick }}>Timer paused · Click here to continue</motion.p>}</AnimatePresence>
       {inputNotice && <p className="lesson-input-notice" role="status">{inputNotice}</p>}
-      {state.paused && <BreakMenu round={round} resume={pause} leave={leave} discard={discard}/>}
+      <BreakMenu paused={state.paused} round={round} resume={pause} leave={leave} discard={discard}/>
     </motion.section>
     {hasError && !state.paused && <p className="key-repair" role="status">
       You pressed <kbd>{describeKey(state.input[mismatch])}</kbd>. Press Backspace, then <kbd>{describeKey(text[mismatch])}</kbd>.

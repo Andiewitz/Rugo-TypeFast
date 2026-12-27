@@ -126,6 +126,8 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Motion
 
+`ActionDialog` uses the native modal focus trap for lesson pauses, sprint resets and unsaved profile changes. The safe action receives focus on open and when the question changes. Escape backs out one step at a time. Closing releases focus immediately, even while the card settles away. The sprint clock continues during confirmation. Leaving the browser tab with unsaved changes still uses the browser’s own warning.
+
 `src/motion/` holds the timing system: `tokens.ts` defines the durations, one easing curve, three springs, and the page and list variants, and `AnimatedNumber` counts a value up.
 
 The page body is a `motion.div.page-slot` keyed by page and swapped through `AnimatePresence mode="wait"`; the wrapper carries the column sizing that the screen used to own.

@@ -1,3 +1,4 @@
+import { ActionDialog } from '../components/ActionDialog'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Icon } from '../components/Icon'
@@ -8,6 +9,7 @@ import type { KeyboardLayoutId } from '../keyboardLayouts.ts'
 import './SprintPage.css'
 
 export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string; onBack: () => void; keyboardLayout?: KeyboardLayoutId }) {
+  const [pending, setPending] = useState<'restart' | 'leave' | null>(null)
   const [textIndex, setTextIndex] = useState(0)
   const [record, setRecord] = useState(false)
   const [input, setInput] = useState('')
@@ -24,6 +26,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
     setNow(current)
     if (!sprintFinished(startedAt, current)) return
     const final = sprintStats(text, input, SPRINT_SECONDS * 1000)
+    setPending(null)
     setResult(final)
     setRecord(final.wpm > best)
     if (final.wpm > best) {
@@ -49,10 +52,10 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
   }
 
   const running = startedAt !== null && !result
-  function allowReset() {
-    if (!running || window.confirm('End this sprint? Your current attempt will be lost.')) return true
-    inputRef.current?.focus()
-    return false
+  function requestReset(action: 'restart' | 'leave') {
+    if (running) setPending(action)
+    else if (action === 'restart') restart()
+    else onBack()
   }
 
   function restart() {
@@ -97,7 +100,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
         </div>
         <div className="sprint-actions">
           <button type="button" className="sprint-primary" onClick={restart}>Try another sprint</button>
-          <button type="button" className="sprint-secondary" onClick={() => { if (allowReset()) onBack() }}>Back to practice</button>
+          <button type="button" className="sprint-secondary" onClick={() => requestReset('leave')}>Back to practice</button>
         </div>
       </motion.div> : <>
         <div className="sprint-stats" aria-live="polite">
@@ -116,10 +119,22 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
         <textarea autoFocus ref={inputRef} id="sprint-input" className="sprint-input" value={input} onChange={event => change(event.target.value)} onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()} rows={3} spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="Start typing to start the timer…" disabled={Boolean(result)}/>
         <TypingKeyboard nextKey={text[input.length]} hasError={input.length > 0 && input.at(-1) !== text[input.length-1]} layout={keyboardLayout}/>
         <div className="sprint-actions">
-          <button type="button" className="sprint-secondary" onClick={() => { if (allowReset()) restart() }}>{running ? 'Restart with new passage' : 'New passage'}</button>
-          <button type="button" className="sprint-secondary" onClick={() => { if (allowReset()) onBack() }}>Back to practice</button>
+          <button type="button" className="sprint-secondary" onClick={() => requestReset('restart')}>{running ? 'Restart with new passage' : 'New passage'}</button>
+          <button type="button" className="sprint-secondary" onClick={() => requestReset('leave')}>Back to practice</button>
         </div>
       </>}
     </motion.section>
+    {running && <ActionDialog open={pending !== null} warning title="End this sprint?"
+      message="You’ll lose this attempt. The clock keeps running while you decide."
+      cancelLabel="Keep typing" onCancel={() => {
+        setPending(null)
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }}>
+      <button className="run-discard" onClick={() => {
+        setPending(null)
+        if (pending === 'restart') restart()
+        else onBack()
+      }}>{pending === 'restart' ? 'Start a new sprint' : 'End sprint'}</button>
+    </ActionDialog>}
   </main>
 }
