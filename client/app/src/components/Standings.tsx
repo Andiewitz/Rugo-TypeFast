@@ -14,14 +14,21 @@ function Avatar({ entry }: { entry: LeagueEntry }) {
   </span>
 }
 
-export function Standings({ league, friends }: { league: DailyLeague; friends: string[] }) {
+type WatchAction = (handle: string) => string | null
+
+export function Standings({ league, friends, add, remove }: {
+  league: DailyLeague; friends: string[]; add: WatchAction; remove: WatchAction
+}) {
+  const [notice, setNotice] = useState('')
   const reduced = useReducedMotion()
   const { entries, me } = league
   if (!entries.length) return <div className="standings-empty">
     <h2>It’s a fresh day</h2>
     <p>No public scores yet. Today’s first finisher will appear here.</p>
   </div>
-  return <ol className="standings" aria-label="Today’s top typists" data-podium={entries.length >= 3}>
+  return <>
+    <p className="standing-notice" role="status">{notice}</p>
+    <ol className="standings" aria-label="Today’s top typists" data-podium={entries.length >= 3}>
     {entries.map(entry => {
       const own = me.opted_in && me.handle === entry.handle
       const watched = friends.includes(entry.handle.toLowerCase())
@@ -36,7 +43,15 @@ export function Standings({ league, friends }: { league: DailyLeague; friends: s
         </a>
         <div className="standing-score"><b>{entry.lessons}</b> {entry.lessons === 1 ? 'lesson' : 'lessons'}</div>
         <span className="standing-extra">{entry.best_wpm} WPM · {entry.xp} XP</span>
+        {!own && <button type="button" className="watch-toggle" aria-pressed={watched}
+          aria-label={`Watch @${entry.handle}`} onClick={() => {
+            const error = (watched ? remove : add)(entry.handle)
+            setNotice(error ?? (watched ? `Removed @${entry.handle} from Watching.` : `Watching @${entry.handle} on this device · ${friends.length + 1}/8`))
+          }}>
+          <span aria-hidden="true">{watched ? '✓ Watching' : '+ Watch'}</span>
+        </button>}
       </motion.li>
     })}
-  </ol>
+    </ol>
+  </>
 }

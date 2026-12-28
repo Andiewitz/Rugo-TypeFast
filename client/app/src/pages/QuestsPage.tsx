@@ -1,3 +1,4 @@
+import { nextUtcMidnight } from '../dayBoundary'
 import type { SyncState } from '../dailyLoop.ts'
 import { motion } from 'motion/react'
 import { Mascot } from '../components/Mascot'
@@ -29,14 +30,14 @@ export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson,
   return <main className="activity quests-page">
     <motion.section className="activity-card quests-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
       <header className="quests-head">
-        <span className="league-eyebrow"><Icon name="target" size={16}/> Resets at midnight UTC</span>
+        <span className="league-eyebrow"><Icon name="target" size={16}/> Resets at {nextUtcMidnight().toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })} local · Midnight UTC</span>
         <h1>Today’s quests</h1>
       </header>
       <section className="quest-focus" aria-labelledby="quest-current">
         <div>
           <span className="quest-counter">{summary.done} of {summary.total} complete</span>
           <h2 id="quest-current">{next ? next.title : 'You did it!'}</h2>
-          <p>{next ? questHint(next, progress) : 'All four quests finished. A fresh set arrives at midnight UTC.'}</p>
+          <p>{next?.id === 'focus' && 'Optional 10-minute challenge · '}{next ? questHint(next, progress) : 'All four quests finished. A fresh set arrives at midnight UTC.'}</p>
           <button className="primary-button" type="button" onClick={signedIn ? startLesson : signIn}>
             {!signedIn ? 'Log in or sign up' : next ? 'Start a lesson' : 'Practice more'}
           </button>
@@ -49,8 +50,8 @@ export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson,
       </p>}
 
       <div className="quests-list">
-        {[...quests].sort((a, b) => Number(a.done) - Number(b.done)).map((quest, index) => <motion.article
-          aria-current={quest === next ? "step" : undefined} className={`quest-card ${quest.done ? 'is-done' : ''}`}
+        {quests.filter(quest => quest !== next).sort((a, b) => Number(a.done) - Number(b.done)).map((quest, index) => <motion.article
+          className={`quest-card ${quest.done ? 'is-done' : ''}`}
           key={quest.id}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}

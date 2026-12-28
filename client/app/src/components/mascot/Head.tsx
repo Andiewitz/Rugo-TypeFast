@@ -3,7 +3,10 @@ import type { RugoMood } from './expressions'
 function Eye({ x, mood }: { x: number; mood: RugoMood }) {
   const look = mood === 'curious' ? 5 : mood === 'thinking' ? -3 : x < 100 ? 2 : -2
   if (mood === 'celebrate' || mood === 'proud') {
-    return <path d={`M${x-11} 79 q11 -18 22 0`} fill="none" stroke="#302039" strokeWidth="6" strokeLinecap="round"/>
+    return <>
+      {mood === 'celebrate' && <g className="rugo-cheer-look"><Eye x={x} mood="happy"/></g>}
+      <path className="rugo-cheer-squint" d={`M${x-11} 79 q11 -18 22 0`} fill="none" stroke="#302039" strokeWidth="6" strokeLinecap="round"/>
+    </>
   }
   return <g className="rugo-eye">
     <ellipse cx={x} cy="74" rx="17" ry="21" fill="white"/>
@@ -21,7 +24,7 @@ function Smile({ mood }: { mood: RugoMood }) {
   if (['thinking', 'encourage', 'curious'].includes(mood)) {
     return <path d={mood === 'thinking' ? 'M89 114Q96 108 105 112' : 'M84 109Q100 122 117 108'} stroke="#582138" strokeWidth="4" strokeLinecap="round" fill="none"/>
   }
-  return <g>
+  return <g className="rugo-smile">
     <path d="M76 105Q100 111 124 105Q118 126 100 126T76 105" fill="#512136"/>
     <path d="M86 120Q100 111 114 120Q101 131 86 120Z" fill="#ff6371"/>
     <path d="M80 106L85 114L90 107M111 107L116 114L120 106" fill="white"/>

@@ -108,3 +108,22 @@
 }
 .standing-person { text-decoration: none; color: inherit; }
 .standing-person:hover strong, .standing-person:focus-visible strong { text-decoration: underline; color: var(--deep-iris); }
+.standing-notice:not(:empty) { margin: 10px 0; background: var(--mist); color: var(--deep-iris); padding: 10px 14px; font: 800 14px Nunito; border-radius: 12px; }
+.watch-toggle {
+  grid-row: 3; grid-column: 3 / -1; justify-self: start;
+  color: var(--deep-iris); background: white; padding: 6px 12px; margin-top: 5px;
+  border: 1px solid #dcd6f9; border-bottom-width: 3px; border-radius: 12px;
+  font: 850 13px Nunito; min-height: 40px;
+}
+.watch-toggle[aria-pressed=true] { color: #106856; background: #e4fbf4; border-color: #bbebde; }
+@container league (min-width:470px) {
+  .standings[data-podium=true] li:nth-child(-n+3) .watch-toggle { grid-row: 5; grid-column: 1; justify-self: center; margin-top: 12px; }
+}
+@container league (max-width:315px) { .watch-toggle { grid-column: 2/-1; } }
+@media(prefers-reduced-motion:no-preference) {
+  .watch-toggle { transition: background .18s ease-in-out, transform .18s ease-in-out; }
+  .watch-toggle:active { transform: scale(.95); }
+  .watch-toggle[aria-pressed=true] span { display: inline-block; animation: watch-added .28s ease-in-out; }
+  .standing-notice:not(:empty) { animation: watch-added .24s ease-in-out; }
+}
+@keyframes watch-added { from { opacity: .35; transform: translateY(4px); } 65% { transform: translateY(-2px); } }

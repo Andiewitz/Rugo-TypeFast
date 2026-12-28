@@ -56,6 +56,7 @@ export function useTypingLesson(text: string, minWpm: number, maxMistakes: numbe
       const nextCombo = attempts.combo + added.length
       const reached = [5, 10, 20, 30, 50, 75, 100].filter(n => attempts.combo < n && nextCombo >= n).pop()
       if (!allCorrect) { if (mistakeCount + newMistakes <= maxMistakes) play('mistake'); setMilestone(null) }
+      else if (next === text) setMilestone(null)
       else if (reached) { play(reached >= 20 ? 'bigCombo' : 'combo'); setMilestone({ count: reached, id: ++milestoneId.current }) }
       else play('tap')
       setAttempts(prev => {
@@ -71,7 +72,7 @@ export function useTypingLesson(text: string, minWpm: number, maxMistakes: numbe
         samples.current.push({ seconds, wpm: calculateWpm(correct, seconds * 1000) })
       }
     }
-    if (next.length < input.length) setMilestone(null)
+    if (next.length < input.length) { setMilestone(null); play('erase') }
     setInput(next)
     if (next === text || mistakeCount + newMistakes > maxMistakes) { bankedMs.current = currentTime(); runningSince.current = null; setElapsedMs(bankedMs.current) }
   }
@@ -102,7 +103,7 @@ export function useTypingLesson(text: string, minWpm: number, maxMistakes: numbe
     const history = [...samples.current]
     if (history.length === 0 || seconds - history[history.length - 1].seconds > 0.1) history.push({ seconds, wpm })
     else history[history.length - 1] = { seconds, wpm }
-    play(passed ? (isFinalRound ? 'success' : 'select') : 'mistake')
+    play(passed ? (isFinalRound ? 'success' : 'cheer') : 'mistake')
     const roundResult = { seconds, wpm, accuracy, passed, reason, mistakeCount, correctChars, attempts: attempts.total, correctAttempts: attempts.correct, samples: history, mistakes: { ...mistakes.current } }
     setResult(roundResult)
     onComplete(roundResult)

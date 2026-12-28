@@ -149,15 +149,20 @@
 .guide-choices b:last-child { font-size:25px; }
 .guide-summary { display:flex; justify-content:center; flex-wrap:wrap; gap:12px; margin:22px auto 0; }
 .guide-summary strong { background:var(--mist); color:var(--deep-iris); border-radius:14px; padding:10px 18px; }
-.guide textarea, .pace { width:min(100%,580px); text-align:left; padding:16px; font:600 clamp(17px,2vw,22px)/1.6 'JetBrains Mono',monospace; }
+.guide textarea, .guide .pace { width:min(100%,580px); text-align:left; padding:16px; font:600 clamp(17px,2vw,22px)/1.6 'JetBrains Mono',monospace; }
 .guide textarea { border-radius:16px; border:2px solid var(--hairline); resize:none; }
-.pace { margin:16px auto 6px; }
-.pace .right { color:var(--leaf); }
-.pace .wrong { background:#ffe0de; color:#b93525; }
-.pace .cursor { background:var(--iris); color:white; }
+.guide .pace { margin:16px auto 6px; }
+.guide .pace .right { color:var(--leaf); }
+.guide .pace .wrong { background:#ffe0de; color:#b93525; }
+.guide .pace .cursor { background:var(--iris); color:white; }
 @media(max-height:760px) {
   .guide section { padding-block:20px 48px; }
   .guide section > .mascot { width:100px; margin-bottom:14px; }
   .guide-choices button { padding:9px 14px; }
 }
 .guide section:focus { outline:none; }
+.guide .guide-example { width: min(100%, 440px); min-height: 0; margin-top: 24px; padding: 22px; }
+.guide .guide-example:focus-within { border-color: var(--iris); }
+.guide .guide-example .lesson-text { margin: 0; font: 650 36px/1.6 'JetBrains Mono',monospace; letter-spacing: .25em; text-align: center; }
+.guide .guide-example textarea { position: absolute; inset: 0; width: 100%; height: 100%; }
+.guide .guide-reason { max-width: 490px; font-size: 16px; }

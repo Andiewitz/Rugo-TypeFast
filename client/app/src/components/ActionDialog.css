@@ -79,3 +79,43 @@ dialog.run-card:not([open]) { pointer-events: none; }
   from { opacity: .4; transform: translateY(9px); }
   70% { opacity: 1; transform: translateY(-2px); }
 }
+
+.dialog-rugo { width: 106px; margin: auto; position: relative; }
+.dialog-rugo > span {
+  position: absolute;
+  right: -27px;
+  top: 2px;
+  width: 40px;
+  height: 38px;
+  border-radius: 14px 14px 14px 4px;
+  color: white;
+  background: #724dee;
+  box-shadow: 0 3px #4f30bf;
+  display: grid;
+  place-items: center;
+  font: 600 27px/1 var(--display);
+  rotate: 9deg;
+  transform-origin: bottom left;
+}
+.dialog-story[data-warning=true] .dialog-rugo > span {
+  color: #763d10;
+  background: #ffce52;
+  box-shadow: 0 3px #ee9b22;
+}
+@media (max-height: 540px) { .dialog-rugo { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .run-card[open] .dialog-rugo > span { animation: thought-pop .48s .13s ease-in-out backwards; }
+  .run-card[open] .dialog-rugo .rugo-head { animation: listen-in .62s ease-in-out; }
+  .run-card[open] .dialog-story h1 { animation: action-rise .34s .05s backwards; }
+  .run-card[open] .dialog-story p { animation: action-rise .32s .11s backwards; }
+  .run-card[open] .run-save, .run-card[open] .run-discard { animation: action-rise .32s .16s backwards; }
+}
+@keyframes thought-pop {
+  from { opacity: 0; transform: rotate(-24deg) scale(.15); }
+  53% { transform: rotate(9deg) scale(1.21); }
+  79% { transform: rotate(-5deg) scale(.92); }
+}
+@keyframes listen-in {
+  30% { transform: translateY(8px) rotate(-8deg); }
+  64% { transform: translateY(-3px) rotate(12deg); }
+}

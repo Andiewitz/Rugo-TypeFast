@@ -50,8 +50,8 @@ func (s *Store) Profile(ctx context.Context, userID uuid.UUID) (profile.Profile,
 // request loses the insert but still reads the row the winner created.
 func (s *Store) EnsureProfile(ctx context.Context, userID uuid.UUID, handle string) (profile.Profile, error) {
 	saved, err := scanProfile(s.pool.QueryRow(ctx, `
-		INSERT INTO profiles (user_id, handle, display_name)
-		SELECT id, $2, LEFT(COALESCE(NULLIF(display_name, ''), 'Typist'), 40)
+		INSERT INTO profiles (user_id, handle, display_name, visibility, show_on_leaderboard)
+		SELECT id, $2, LEFT(COALESCE(NULLIF(display_name, ''), 'Typist'), 40), 'private', false
 		FROM users
 		WHERE id = $1 AND deleted_at IS NULL
 		ON CONFLICT (user_id) DO NOTHING
@@ -77,7 +77,11 @@ func (s *Store) UpdateProfile(ctx context.Context, userID uuid.UUID, changes pro
 			display_name = COALESCE($3::text, display_name),
 			avatar_url = CASE WHEN $4::text IS NULL THEN avatar_url ELSE NULLIF($4::text, '') END,
 			visibility = COALESCE($5::text, visibility),
-			show_on_leaderboard = COALESCE($6::bool, show_on_leaderboard),
+			show_on_leaderboard = CASE
+				WHEN COALESCE($5::text, visibility) = 'private' THEN false
+				WHEN visibility = 'private' THEN COALESCE($6::bool, false)
+				ELSE COALESCE($6::bool, show_on_leaderboard)
+			END,
 			updated_at = $7
 		WHERE user_id = $1
 		RETURNING `+profileColumns,

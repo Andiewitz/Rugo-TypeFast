@@ -17,7 +17,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: remote ? undefined : {
-    command: 'npm run preview --workspace @rugo/app -- --host 127.0.0.1 --port 4173 --strictPort',
+    command: 'npm run preview --workspace @rugo/app -- --host 127.0.0.1 --port 4173 --strictPort --bypass-lock',
     cwd: '../..',
     url: local,
     timeout: 30_000,

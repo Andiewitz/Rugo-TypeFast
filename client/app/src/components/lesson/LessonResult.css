@@ -157,3 +157,4 @@
 @keyframes details-in {
   from { opacity: .5; translate: 0 -8px; }
 }
+.result-celebration .rugo-jump { width: min(320px, 34vh, 100%); }

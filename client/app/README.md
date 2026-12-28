@@ -28,7 +28,7 @@ Public profiles are readable at `/u/{handle}`. The route is resolved in `App.tsx
 - `motion` drives the micro-interactions: page swaps, the gliding navigation pill, spring level nodes, per-keystroke typing feedback, counted-up stats, the results choreography, and auth step transitions. `MotionConfig` turns transforms off when the reader prefers reduced motion, and CSS-only effects carry their own media query
 - `src/curriculum.ts` - chapters, levels, and authored lesson content
 - `src/courseProgress.ts`, `src/progress.ts`, `src/dailyProgress.ts` - progress, scoring, and streaks in local storage
-- `src/sound/` - Howler.js cues
+- `src/sound/` - Web Audio instrument and cues
 - `src/assets/` - images and fonts
 
 ## Checks

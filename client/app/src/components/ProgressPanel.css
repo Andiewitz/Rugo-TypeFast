@@ -46,3 +46,4 @@
   .goal-complete .progress-fill::after { animation: none; display: none; }
   .streak-status-button { transition: none; }
 }
+.progress-panel .stat.card > span { white-space: normal; line-height: 1.35; letter-spacing: .045em; }

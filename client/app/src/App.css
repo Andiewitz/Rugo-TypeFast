@@ -144,3 +144,22 @@ button{cursor:pointer}.nav-item{width:100%;text-align:left;background:transparen
     scale: 1.08;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-item.active .nav-item-icon { animation: nav-hop .42s ease-in-out; }
+  .nav-item.active [data-icon=settings] { animation: nav-dial .5s ease-in-out; }
+  .nav-item.active [data-icon=trophy] { animation: nav-trophy .5s ease-in-out; }
+  .nav-item.active [data-icon=target] { animation: nav-aim .48s ease-in-out; }
+}
+@keyframes nav-hop {
+  25% { scale: 1.14 .86; }
+  55% { translate: 0 -5px; scale: .95 1.07; rotate: -6deg; }
+  82% { translate: 0 1px; scale: 1.05 .96; }
+}
+@keyframes nav-dial { 65% { rotate: 192deg; } to { rotate: 180deg; } }
+@keyframes nav-trophy {
+  32% { rotate: -15deg; translate: 0 -4px; }
+  60% { rotate: 12deg; }
+  80% { rotate: -5deg; }
+}
+@keyframes nav-aim { 35% { scale: .75; } 63% { scale: 1.23; } }

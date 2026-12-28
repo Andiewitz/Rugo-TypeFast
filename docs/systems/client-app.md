@@ -35,17 +35,17 @@ App (MotionConfig)
 | --- | --- | --- |
 | `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
 | `Practice` | `PracticePage` | Replay unlocked lessons, 60-second sprint entry, custom-text entry |
-| `Sprint` | `SprintPage` | 60-second timed sprint with live WPM, accuracy, and a local best |
+| `Sprint` | `SprintPage` | 60-second timed sprint with word-aligned match, speed and local records |
 | `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice, local friend watch list |
 | `Quests` | `QuestsPage` | Four daily quests from today's lessons, best WPM, and typing time |
 | `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, achievements, share profile, archived course history |
 | `Settings` | `SettingsPage` | Keyboard layout choice (QWERTY, Dvorak, Colemak), build version |
 
-Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navigation.
+Lesson inputs mount on activation while the surrounding content animates. Back during an attempt opens the pause menu. Passed rounds save on this device. Sprint and Custom use focused history entries without the dashboard. Their dialogs guard Back and active work triggers the browser unload warning. Custom drafts live only in memory.
 
 ## State
 
-`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. Requests taking longer than 220 ms show a waiting screen. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
+`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. The waiting screen appears immediately and runs alongside the request. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
 
 On sign-in, `LearnPage` loads progress only from the server: it fetches `GET /v1/progress`, derives display state with `progressFromSnapshot` (`progressServer.ts`), and shows the per-account cache only until that fetch lands. There is no merge-on-sign-in any more.
 
@@ -62,7 +62,8 @@ One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServ
 These values stay on this device and tolerate blocked or broken storage:
 
 - `rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, and completion time.
-- `rugo-sprint-best-<user_id|guest>`: best 60-second sprint WPM per account or guest.
+- `rugo-sprint-best-<user_id|guest>`: read-only legacy sprint best.
+- `rugo-sprint-v2-<user_id|guest>` stores only the last and best fresh sprint speeds on this device.
 - `rugo-friends-v1:<user_id>`: up to 8 friend handles for the league watch list.
 - `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
 - `rugo-profile-handle-v1:<user_id>`: last valid public handle, used for invite links.
@@ -98,7 +99,7 @@ After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, dail
 
 ## Practice modes
 
-`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, continues across passages separated by spaces until zero and keeps a local best per account. Changing passages mid-sprint asks for confirmation. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. An expected Tab inserts indentation and Shift+Tab still moves focus. A fully correct custom attempt finishes automatically. Otherwise the learner can edit or submit at the end. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
+`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The focused sprint starts with the first committed input. Its 60-second clock continues through blur and confirmation. A space commits one word. Minimum edits align characters in each word, an exact two-word join costs one separator and an unfinished suffix costs nothing. Final match divides matches by matches plus edits. Five matches make one standard word. Speed appears after five seconds. Two missed examples of the same letter pair offer a local untimed drill. Same-text repeats skip records. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. An expected Tab inserts indentation and Shift+Tab still moves focus. A fully correct custom attempt finishes automatically. Otherwise the learner can edit or submit at the end. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
 
 ## Profile
 
@@ -122,7 +123,7 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Loading states
 
-`components/RugoLoader.tsx` shows Rugo typing above an indeterminate progress bar during the first session check, slower lesson requests and initial profile and league fetches. The label describes the current task. Requests control when the loader disappears, with no minimum display time. Lesson loading keeps its Cancel action. The smaller account control uses `Skeleton` while the session is exchanged. Both placeholders stay still under reduced motion.
+`components/RugoLoader.tsx` shows a full-body leap above four keys and an indeterminate bar during the first session check, lesson requests and initial profile and league fetches. The first beat lasts 1,040 ms in parallel with the request. Slow requests keep the stripes moving. Background refreshes and reduced motion skip the extra wait. Lesson loading keeps its Cancel action. The smaller account control uses `Skeleton` while the session is exchanged. Both placeholders stay still under reduced motion.
 
 ## Motion
 
@@ -136,13 +137,13 @@ The page body is a `motion.div.page-slot` keyed by page and swapped through `Ani
 
 Rugo is a front-facing Rugops with round cheeks, low brow scales, a freckled snout, short arms, three-toed feet and a striped tail. The navigation mark and public profile reuse the same SVG head as the full character. Walking alternates the feet on the same body. Keep the simplified browser icon in `src/favicon.svg` in sync with the face. Vite versions its URL when the artwork changes.
 
-Rugo waves on the welcome screen and celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. The latest progress segment fills on a clear, then a check marks a successful save and the Enter key taps once. Starting the next round mounts the typing field immediately. Only the round label and keyboard move, keeping the prompt still. The finish screen staggers earned stars, floats a small XP badge above the score and points toward the next lesson once. None of these animations start another round or advance the lesson. Feedback appears on individual keys, keeping the text still on mistakes. Pause is beside the sound control. Results keep the chart, daily progress and sharing in an optional disclosure.
+Rugo waves on the welcome screen and celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. A clear fills the next segment, plays Rugo's two-part call during a jump and reveals the scores in order. The learner chooses when to advance. Starting the next round mounts and focuses the typing field immediately behind a short takeoff scene. A keystroke dismisses it and goes straight into the field. A tap dismisses it as well. Reduced motion, resumes and retries skip the takeoff. The finish screen staggers earned stars, floats a small XP badge above the score and points toward the next lesson once. None of these animations start another round or advance the lesson. Feedback appears on individual keys, keeping the text still on mistakes. The on-screen keyboard depresses and rebounds the key actually typed, including repeats. A green key confirms a match and a coral key flags a mistake. Pause is beside the sound control. Closing a pause dialog restores typing focus and the stopwatch together, including when the browser silently restores native focus. Results keep the chart, daily progress and sharing in an optional disclosure.
 
-`MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. Nothing in CSS sets a `transform` transition on an element framer-motion drives.
+`MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. The button release and keystroke effects use the Web Animations API with a motion preference check. Button release uses individual scale and translate properties so the page and menu transitions can own transform.
 
 ## Sound
 
-`SoundProvider` exposes `enabled`, `toggle`, and `play`. `components/sound` maps cues to locally generated clips played through Howler.js. `SoundToggle` appears in the sidebar, in lessons, and on results.
+`SoundProvider` exposes `enabled`, `toggle`, and `play`. `sound/score.ts` synthesizes each cue with Web Audio. Short, varied wooden taps and a softer erase sound keep rapid typing distinct. Opening and closing menus invert a two-note phrase. Rugo calls out on a clear, with a longer cadence at the finish. The sound control also appears in sprint and custom practice. Muting closes the instrument immediately, including scheduled notes. Browsers without Web Audio retain visual feedback.
 
 ## Build version
 
@@ -157,3 +158,13 @@ npm run test:lesson
 ```
 
 Course behavior is documented in [`learning-path.md`](learning-path.md).
+
+## Profile audiences
+
+The owner and visitor routes share the cover, identity and course records. The owner has an achievements collection and a device-only sprint record. The public link opens the independent visitor route, which reads only the public service response. Private owners have no share controls. The editor keeps Save and Cancel within reach, warns about handle changes, and resets league consent when switching to private.
+
+Learn and Practice prioritize the most recently saved checkpoint. Older records without timestamps remain readable. Course practice can filter replays by chapter. The daily lesson goal shows minutes and seconds, while the separate optional ten-minute quest uses completed lesson time. Free practice has no lesson credit. The results page combines unconfirmed daily rewards in one status until the server responds.
+
+The activity league offers Watch and Unwatch on public entries. Name links open public profiles. Manual handles remain unverified, and missing scores only indicate that no public top-20 entry matched. The eight-handle watchlist is scoped to the current account on this browser.
+
+Custom practice preserves indentation, final spaces and line breaks. The target scrolls within a bounded area to keep the current line visible. Round previews reuse the lesson text and caret in a scrollable two-line window. Reduced motion removes decorative transitions and keyboard-guide expansion.

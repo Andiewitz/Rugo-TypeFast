@@ -17,3 +17,5 @@
   .public-profile-card{padding:24px}
   .public-profile-empty h1{font-size:27px}
 }
+.public-profile-top, .public-profile-card.identity { max-width: 1040px; padding: 0; }
+.public-profile-empty { background: white; border-radius: 22px; padding: 28px; }

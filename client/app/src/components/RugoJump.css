@@ -1,0 +1,127 @@
+.rugo-jump {
+  --jump: .88s;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 10 / 7;
+  isolation: isolate;
+  pointer-events: none;
+}
+.rugo-jump .mascot.mascot-character {
+  display: block;
+  position: absolute;
+  width: 46%;
+  height: auto;
+  margin: 0;
+  bottom: 4%;
+  left: 27%;
+  transform-origin: 50% 97%;
+}
+.jump-sun {
+  position: absolute;
+  inset: 8% 19% 3%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff9da, #ffe69a);
+  box-shadow: 0 0 0 9px #ffefbb66;
+}
+.jump-shadow {
+  position: absolute;
+  bottom: 1%;
+  left: 27%;
+  width: 46%;
+  height: 8%;
+  border-radius: 50%;
+  background: #49308925;
+}
+.jump-side { position: absolute; inset: 0; }
+.jump-side + .jump-side { transform: scaleX(-1); }
+.jump-side i { position: absolute; display: block; }
+.jump-star {
+  top: 25%; left: 14%; width: 10%; height: 17%;
+  clip-path: polygon(50% 0,65% 34%,100% 50%,65% 66%,50% 100%,35% 66%,0 50%,35% 34%);
+  background: #ffac18;
+}
+.jump-star:nth-child(2) { left: 7%; top: 57%; width: 6%; height: 10%; background: #9563f9; }
+.jump-side + .jump-side .jump-star:first-child { top: 51%; left: 7%; }
+.jump-side + .jump-side .jump-star:nth-child(2) { top: 18%; left: 18%; }
+.jump-ribbon, .jump-dust { opacity: 0; border-radius: 20px; }
+.jump-ribbon { width: 3%; height: 10%; top: 21%; left: 30%; background: #23c8a0; }
+.jump-ribbon:nth-child(4) { top: 46%; left: 24%; background: #ff7090; }
+.jump-dust { bottom: 4%; left: 27%; width: 8%; height: 8%; background: #c5b5ff; }
+.jump-dust:last-child { bottom: 9%; width: 5%; height: 6%; }
+.rugo-cheer-look { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rugo-jump .mascot.mascot-character { animation: jump-arc var(--jump) both; }
+  .rugo-jump .rugo-head { animation: jump-nod var(--jump) ease-in-out; }
+  .rugo-jump .rugo-tail { animation: jump-tail var(--jump) ease-in-out; }
+  .rugo-jump .rugo-wave { animation: jump-reach var(--jump) ease-in-out both; }
+  .rugo-jump .rugo-foot { animation: jump-kick var(--jump) ease-in-out; }
+  .rugo-jump .rugo-foot-right { animation-name: jump-tuck; }
+  .rugo-jump .rugo-cheer-look { display: inline; animation: jump-look var(--jump) step-end both; }
+  .rugo-jump .rugo-cheer-squint { animation: jump-squint var(--jump) step-end both; }
+  .rugo-jump .rugo-smile { transform-origin: 100px 106px; animation: jump-call var(--jump) ease-in-out both; }
+  .rugo-jump .rugo-scarf { transform-origin: 67px 136px; animation: jump-flutter var(--jump) ease-in-out; }
+  .jump-shadow { animation: jump-shadow var(--jump) ease-in-out; }
+  .jump-sun { animation: jump-halo .62s cubic-bezier(.22,1.4,.36,1) both; }
+  .jump-star { animation: jump-spark .63s .18s cubic-bezier(.2,1,.34,1) both; }
+  .jump-star:nth-child(2) { animation-delay: .29s; }
+  .jump-ribbon { animation: jump-toss .68s .18s ease-out; }
+  .jump-ribbon:nth-child(4) { animation: jump-spray .69s .23s ease-out; }
+  .jump-dust { animation: jump-puff .31s .635s ease-out; }
+  .jump-dust:last-child { animation-delay: .67s; }
+}
+/* Takeoff at 140ms, apex at 390ms, contact at 635ms. The score uses the same beats. */
+@keyframes jump-arc {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  12% { transform: scale(1.12,.82); animation-timing-function: ease-in; }
+  18% { transform: translateY(-5%) scale(.91,1.1); animation-timing-function: cubic-bezier(.18,.68,.43,1); }
+  44% { transform: translateY(-42%) rotate(-8deg); animation-timing-function: cubic-bezier(.52,0,.82,.39); }
+  72% { transform: translateY(0) rotate(3deg); animation-timing-function: ease-out; }
+  77% { transform: scale(1.12,.84); animation-timing-function: ease-out; }
+  89% { transform: translateY(-4%) scale(.97,1.04); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes jump-nod {
+  14%, 78% { transform: translateY(10px) rotate(5deg); }
+  39% { transform: translateY(-5px) rotate(-5deg); }
+}
+@keyframes jump-tail { 18% { transform: rotate(16deg); } 68% { transform: rotate(-22deg); } }
+@keyframes jump-reach {
+  0%, 14% { transform: rotate(53deg); }
+  35%, 59% { transform: rotate(-20deg) translateX(6px); }
+  76% { transform: rotate(22deg); }
+  90% { transform: rotate(-8deg); }
+  100% { transform: none; }
+}
+@keyframes jump-kick { 42%, 53% { transform: translate(-11px,-8px) rotate(34deg); } }
+@keyframes jump-tuck { 38%, 51% { transform: translate(8px,5px) rotate(-22deg); } }
+@keyframes jump-flutter { 26% { transform: rotate(-17deg); } 63% { transform: rotate(34deg); } }
+@keyframes jump-look { 0%, 91%, 100% { opacity: 1; } 15% { opacity: 0; } }
+@keyframes jump-squint { 0%, 91%, 100% { opacity: 0; } 15% { opacity: 1; } }
+@keyframes jump-call {
+  0%, 12%, 100% { transform: scale(.9,.68); }
+  23%, 47% { transform: scale(1.04,1.2); }
+  32%, 75% { transform: scale(.94,.83); }
+}
+@keyframes jump-shadow { 39%, 50% { transform: scale(.47,.69); opacity: .48; } 76% { transform: scaleX(1.14); } }
+@keyframes jump-halo { from { transform: scale(.54); opacity: .15; } }
+@keyframes jump-spark {
+  from { opacity: 0; transform: translate(140%,70%) scale(.15) rotate(-64deg); }
+  48% { opacity: 1; transform: scale(1.4) rotate(12deg); }
+  to { transform: scale(1); }
+}
+@keyframes jump-toss {
+  0% { opacity: 0; transform: translate(450%,300%); }
+  44% { opacity: 1; transform: translate(-150%,-180%) rotate(-130deg); }
+  100% { opacity: 0; transform: translate(-430%,190%) rotate(-240deg); }
+}
+@keyframes jump-spray {
+  0% { opacity: 0; transform: translate(200%,100%); }
+  43% { opacity: 1; transform: translate(-390%,-240%) rotate(150deg); }
+  100% { opacity: 0; transform: translate(-680%,180%) rotate(260deg); }
+}
+@keyframes jump-puff {
+  0% { opacity: 0; transform: scale(.1); }
+  42% { opacity: .85; }
+  100% { opacity: 0; transform: translate(-170%,-64%) scale(1.25); }
+}

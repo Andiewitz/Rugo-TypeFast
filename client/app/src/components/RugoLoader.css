@@ -1,7 +1,8 @@
 .rugo-loader {
-  width: min(280px, 100%);
+  position: relative;
+  width: min(294px, 100%);
   margin: auto;
-  padding: 24px 0;
+  padding: 18px 0;
   display: grid;
   justify-items: center;
   gap: 18px;
@@ -9,104 +10,101 @@
   font: 550 20px/1.2 Fredoka, sans-serif;
   text-align: center;
 }
-.loader-stage {
+.lesson-wait, .flight-screen {
   position: relative;
   display: grid;
   justify-items: center;
-  padding-bottom: 4px;
+  align-content: center;
+  gap: 12px;
+  isolation: isolate;
+  min-height: 100dvh;
+  padding: 24px 16px;
+  background: radial-gradient(ellipse at center, #fff 0%, #fcfaff 34%, #ece6ff 100%);
 }
-.loader-stage .mascot-small {
-  width: 114px;
-  height: auto;
-  margin-bottom: -5px;
-  transform-origin: 50% 100%;
+.lesson-wait { position: fixed; inset: 0; z-index: 12; overflow: auto; align-content: safe center; }
+.lesson-wait .meadow, .flight-screen .meadow { z-index: -1; }
+.lesson-wait .rugo-loader, .flight-screen .rugo-loader {
+  width: min(350px, 90vw, 48vh);
+  min-width: min(250px, 87vw);
+  font-size: clamp(22px, 3.7vh, 29px);
+  gap: clamp(12px, 2.7vh, 22px);
 }
-.loader-stage::before, .loader-stage::after {
-  content: '';
-  position: absolute;
-  top: 48px;
-  left: 0;
-  width: 20px;
-  height: 24px;
-  background: #ffb627;
-  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+.lesson-wait button.primary-button {
+  color: #6044bf; background: white; border: 2px solid #e0dbfa;
+  box-shadow: 0 3px #ded6f9; min-height: 44px; padding: 8px 28px;
 }
-.loader-stage::after {
-  top: 12px;
-  left: auto;
-  right: 4px;
-  width: 15px;
-  height: 18px;
-  background: #9878ff;
-}
-.loader-keys {
-  position: relative;
-  display: flex;
-  gap: 5px;
-}
+.loader-keys { display: flex; gap: 5px; margin-top: -12px; }
 .loader-keys kbd {
   display: grid;
   place-items: center;
-  width: 39px;
-  height: 38px;
+  width: 38px;
+  height: 36px;
   border-radius: 11px;
   background: white;
   border: 2px solid #ded7fc;
   box-shadow: 0 4px #bcb0f5;
   color: #6242dc;
-  font: 650 23px/1 Fredoka, sans-serif;
+  font: 650 22px/1 Fredoka, sans-serif;
 }
 .loader-track {
-  width: 100%;
-  padding: 3px;
+  width: 94%;
+  padding: 4px;
   background: #e5defb;
   border-radius: 20px;
   box-shadow: inset 0 2px #37247513;
 }
 .loader-runner {
-  height: 14px;
-  width: 40%;
+  height: 15px;
+  width: 60%;
   border-radius: inherit;
-  background: repeating-linear-gradient(-55deg, #ffffff24 0 9px, transparent 9px 18px), #18bf8c;
+  background: repeating-linear-gradient(-55deg, #ffffff30 0 10px, transparent 10px 20px), #18bf8c;
+  background-size: 49px 100%;
   box-shadow: inset 0 -3px #02775433, inset 0 3px #ffffff47;
-  transform: translateX(75%);
 }
 @media (prefers-reduced-motion: no-preference) {
   .rugo-loader { animation: loader-arrive .18s ease-out both; }
-  .loader-stage .mascot-small { animation: loader-peek 2s ease-in-out infinite; }
-  .loader-stage::before, .loader-stage::after { animation: loader-twinkle 1s ease-in-out infinite alternate; }
-  .loader-stage::after { animation-delay: -.8s; }
-  .loader-keys kbd { animation: loader-type 2s ease-in-out infinite; }
-  .loader-keys kbd:nth-child(2) { animation-delay: .22s; }
-  .loader-keys kbd:nth-child(3) { animation-delay: .44s; }
-  .loader-keys kbd:nth-child(4) { animation-delay: .66s; }
-  .loader-runner { animation: loader-sweep 2s ease-in-out infinite; }
+  .loader-keys kbd { animation: loader-type 1.18s .185s ease-in-out infinite; }
+  .loader-keys kbd:nth-child(2) { animation-delay: .283s; }
+  .loader-keys kbd:nth-child(3) { animation-delay: .381s; }
+  .loader-keys kbd:nth-child(4) { animation-delay: .479s; }
+  .loader-runner { animation: loader-sweep .89s ease-in-out both, loader-stripes .84s linear infinite; }
+  .loader-track[data-timed] .loader-runner { --distance: 100%; }
+  .lesson-wait .meadow, .flight-screen .meadow { animation: hills-rise .49s cubic-bezier(.18,.75,.38,1) both; }
 }
-@keyframes loader-arrive {
-  from { opacity: 0; transform: translateY(5px); }
-}
-@keyframes loader-peek {
-  0%, 100% { transform: rotate(-7deg); }
-  24% { transform: translateY(4px); }
-  46% { transform: rotate(7deg); }
-  68% { transform: translateY(-6px) rotate(3deg); }
-}
+@keyframes hills-rise { from { transform: translateY(32px); opacity: .3; } }
+@keyframes loader-arrive { from { opacity: .4; transform: translateY(5px); } }
 @keyframes loader-type {
-  0%, 25%, 100% { transform: none; }
-  4%, 10% {
-    transform: translateY(4px);
+  0%, 29%, 100% { transform: none; }
+  6%, 15% {
+    transform: translateY(4px) scale(.95);
     background: #6946ea;
     border-color: #6946ea;
     color: white;
     box-shadow: 0 0 #4825b7;
   }
-  16% { transform: translateY(-4px); background: white; color: #6242dc; border-color: #ded7fc; box-shadow: 0 4px #bcb0f5; }
+  21% { transform: translateY(-5px); }
 }
-@keyframes loader-sweep {
-  0%, 100% { transform: translateX(0); }
-  45%, 55% { transform: translateX(150%); }
+@keyframes loader-sweep { from { width: 6%; } to { width: var(--distance, 88%); } }
+@keyframes loader-stripes { to { background-position: 49px 0; } }
+
+.flight-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  cursor: pointer;
 }
-@keyframes loader-twinkle {
-  from { transform: scale(.55) rotate(-20deg); }
-  to { transform: scale(1.15) rotate(15deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .flight-screen { animation: fly-through 1.2s ease-in-out both; }
+  .flight-screen .loader-keys kbd { animation-iteration-count: 1; }
+}
+@keyframes fly-through {
+  from { opacity: .82; }
+  12%, 84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (max-height: 415px) {
+  .lesson-wait .rugo-jump, .flight-screen .rugo-jump { width: 155px; }
+  .lesson-wait, .flight-screen { padding: 5px; gap: 3px; }
+  .lesson-wait .rugo-loader, .flight-screen .rugo-loader { padding: 6px; gap: 10px; font-size: 18px; }
 }

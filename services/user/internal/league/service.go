@@ -90,8 +90,7 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	dayEnd := day.AddDate(0, 0, 1)
 
-	// Own ensures the learner has a profile row. Existing profile defaults
-	// are public and opted in; the Profile page explains how to opt out.
+	// Own creates a private, unlisted profile on first use.
 	own, err := s.profiles.Own(ctx, userID)
 	if err != nil {
 		return Board{}, err

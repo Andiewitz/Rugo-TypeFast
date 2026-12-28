@@ -84,3 +84,26 @@
 }
 .course-recap { text-align:center; margin:20px auto; padding:18px; color:#352a67; background:#f2efff; border-radius:20px; }
 .course-recap h2 { font:600 26px Fredoka,sans-serif; margin:0; }
+.chapter-picker { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 18px; }
+.chapter-picker select, .chapter-picker button {
+  min-height: 44px; min-width: 0; max-width: 100%; padding: 8px 12px;
+  border-radius: 14px; border: 1px solid var(--hairline);
+  color: var(--deep-iris); background: white; font: 850 15px Nunito;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .chapter-path .trail { animation: reveal-chapter .26s ease-in-out; }
+  .chapter-picker button { transition: transform .15s ease-in-out; }
+  .chapter-picker button:active { transform: scale(.96); }
+}
+@keyframes reveal-chapter { from { opacity: .5; transform: translateY(8px); } }
+.chapter-path.path { gap: 16px; }
+.chapter-path .chapter-picker { margin: 0; width: 100%; }
+.chapter-path .trail-levels { margin-block: 24px 0; }
+.chapter-path .trail-stop { scroll-margin-bottom: 12px; }
+@media (min-width: 900px) and (max-height: 850px) {
+  .learning:has(.chapter-path) { padding-block: 18px 24px; }
+  .chapter-path .trail header { padding-block: 12px; }
+  .chapter-path .trail-coach .mascot.mascot-character { width: 105px; }
+  .chapter-path .trail-stop { min-height: 100px; }
+}
+@media(min-width: 900px) and (min-height: 760px) { .chapter-picker .jump-current { display: none; } }

@@ -1,3 +1,4 @@
+import { GuidedSample } from './GuidedSample'
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { useAuth } from '../auth/AuthProvider'
@@ -12,7 +13,7 @@ import {
 } from '../onboarding'
 import './Onboarding.css'
 
-const steps = ['welcome', 'keys', 'experience', 'placement', 'goal', 'result'] as const
+const steps = ['welcome', 'keys', 'experience', 'placement', 'sample', 'goal', 'result'] as const
 type Step = typeof steps[number]
 const experienceOptions = [
   ['new', 'I’m new to typing', 'Show me where to put my fingers.'],
@@ -82,7 +83,6 @@ function Placement({ finish }: { finish: (sample: string, ms: number) => void })
 
 export function Onboarding({ finish }: { finish: (index: number | null, preferences: OnboardingState) => void }) {
   const { openAuthPrompt, status } = useAuth()
-  const { play } = useSound()
   const [step, setStep] = useState<Step>('welcome')
   const [experience, setExperience] = useState<OnboardingExperience>('new')
   const [goal, setGoal] = useState<OnboardingGoal>('steady')
@@ -90,19 +90,17 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
   const placement = score ?? placementFromWpm(0, 'new')
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (step !== 'placement') section.current?.focus({preventScroll:true})
+    if (step !== 'placement' && step !== 'sample') section.current?.focus({preventScroll:true})
   }, [step])
   const welcome = step === 'welcome'
-  const position = steps.indexOf(step)
+  const position = steps.indexOf(step) - Number(['sample','goal','result'].includes(step))
   const [visited, setVisited] = useState<Step[]>([])
   function back() {
-    play('select')
     setStep(visited.at(-1) ?? 'welcome')
     setVisited(old => old.slice(0, -1))
     window.scrollTo(0, 0)
   }
   function go(next: Step) {
-    play('select')
     setVisited(old => [...old, step])
     setStep(next)
     window.scrollTo(0,0)
@@ -120,7 +118,7 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
       <SoundToggle compact/>
       {welcome && status === 'signed-out' && <button className="guide-login" onClick={() => openAuthPrompt('signin')}>Log in</button>}
     </header>
-    <motion.section key={step} initial={{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.26}}
+    <motion.section key={step} initial={{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.26,ease:'easeInOut'}}
       aria-label="Getting started" tabIndex={-1} ref={section}>
       {welcome && <>
         <div className="guide-art">
@@ -145,19 +143,20 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
           <button key={id} onClick={() => {
             setExperience(id)
             setScore(null)
-            go(id === 'new' ? 'goal' : 'placement')
+            go(id === 'new' ? 'sample' : 'placement')
           }}>
             <b>{['A','Aa','Aa!'][i]}</b><span><strong>{title}</strong>{detail}</span><b>›</b>
           </button>)}</div>
       </>}
+      {step === 'sample' && <GuidedSample next={() => go('goal')}/> }
       {step === 'placement' && <Placement finish={(text,ms) => {
         setScore(text ? placementFromSample(text,ms,experience) : null)
         go('goal')
       }}/>}
       {step === 'goal' && <>
         <Mascot mood="happy"/>
-        <h1>Pick a daily goal</h1>
-        <p>How much time can you set aside each day?</p>
+        <h1>Pick a daily lesson goal</h1>
+        <p>Time in completed lessons counts toward this goal.</p>
         <div className="guide-choices">{goals.map(([id,label]) =>
           <button key={id} aria-pressed={goal === id} onClick={() => setGoal(id)}>
             <b>{goalMinutes(id)}</b><span><strong>{goalMinutes(id)} minutes</strong>{label}</span>
@@ -169,6 +168,8 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
         <Mascot mood="celebrate"/>
         <h1>Your path is ready!</h1>
         <p>{placement.label}</p>
+        {score && <p className="guide-reason">{placement.reason} Earlier chapters stay unearned.</p>}
+        {score && placement.recommendedIndex > 0 && <button className="guide-link" onClick={() => setScore(null)}>Start with chapter one instead</button>}
         <div className="guide-summary">
           {score && <><strong>{score.wpm} WPM</strong><strong>{score.accuracy}% accuracy</strong></>}
           <strong>{goalMinutes(goal)} min a day</strong>

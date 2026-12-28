@@ -1,40 +1,59 @@
-import { createContext, useCallback, useContext, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Howl } from 'howler'
-import tap from '../assets/sounds/tap.wav'
-import mistake from '../assets/sounds/mistake.wav'
-import select from '../assets/sounds/select.wav'
-import combo from '../assets/sounds/combo.wav'
-import bigCombo from '../assets/sounds/bigCombo.wav'
-import success from '../assets/sounds/success.wav'
+import { makeVoice, type SoundCue } from './score'
 
-export type SoundCue = 'tap' | 'mistake' | 'select' | 'combo' | 'bigCombo' | 'success'
 type SoundSettings = { enabled: boolean; toggle: () => void; play: (cue: SoundCue) => void }
 const SoundContext = createContext<SoundSettings | null>(null)
-const files: Record<SoundCue, string> = { tap, mistake, select, combo, bigCombo, success }
-const volumes: Record<SoundCue, number> = { tap: .24, mistake: .28, select: .28, combo: .36, bigCombo: .38, success: .4 }
-const players = new Map<SoundCue, Howl>()
-let lastTap = 0
-function playCue(cue: SoundCue) {
-  if (cue === 'tap') { const now = Date.now(); if (now - lastTap < 90) return; lastTap = now }
-  try {
-    let player = players.get(cue)
-    if (!player) { player = new Howl({ src: [files[cue]], volume: volumes[cue], preload: true }); players.set(cue, player) }
-    const id = player.play()
-    if (cue === 'tap') player.rate(.97 + (lastTap % 7) * .01, id)
-  } catch { /* Sound should never interrupt a lesson. */ }
+
+function createInstrument() {
+  const context = new AudioContext({ latencyHint: 'interactive' })
+  return { context, sound: makeVoice(context) }
 }
+
 function initialSound() { try { return localStorage.getItem('rugo-sound-enabled') !== 'false' } catch { return true } }
 export function SoundProvider({ children }: { children: ReactNode }) {
   const [enabled, setEnabled] = useState(initialSound)
-  const play = useCallback((cue: SoundCue) => { if (enabled) playCue(cue) }, [enabled])
+  const muted = useRef(!enabled)
+  const instrument = useRef<ReturnType<typeof createInstrument> | null>(null)
+  const stop = useCallback(() => {
+    const active = instrument.current
+    instrument.current = null
+    if (active) void active.context.close().catch(() => {})
+  }, [])
+  useEffect(() => stop, [stop])
+
+  const playCue = useCallback((cue: SoundCue) => {
+    if (muted.current || document.hidden || navigator.userActivation?.hasBeenActive === false) return
+    try {
+      const { context, sound } = instrument.current ??= createInstrument()
+      if (context.state !== 'running') void context.resume().catch(() => {})
+      sound(cue)
+    } catch { /* Audio support or permission must never block a key. */ }
+  }, [])
+  const play = useCallback((cue: SoundCue) => { if (enabled) playCue(cue) }, [enabled, playCue])
   const toggle = useCallback(() => {
     const next = !enabled
     try { localStorage.setItem('rugo-sound-enabled', String(next)) } catch { /* Keep the in-memory preference. */ }
+    muted.current = !next
     setEnabled(next)
-    if (!next) players.forEach(player => player.stop())
-    else playCue('select')
-  }, [enabled])
+    if (!next) stop()
+    else playCue('open')
+  }, [enabled, playCue, stop])
+
+  // One activation per control, including Enter and Space. Controls with
+  // their own outcome cue opt out, so a save or a cheer never double-clicks.
+  useEffect(() => {
+    function activated(event: MouseEvent) {
+      const button = event.target instanceof Element && event.target.closest('button')
+      if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true' ||
+        button.closest('[data-own-sound], .sound-toggle, .first-keys')) return
+      const expanded = button.getAttribute('aria-expanded')
+      play(expanded === null ? 'select' : expanded === 'true' ? 'close' : 'open')
+    }
+    document.addEventListener('click', activated, true)
+    return () => document.removeEventListener('click', activated, true)
+  }, [play])
+
   return <SoundContext.Provider value={{ enabled, toggle, play }}>{children}</SoundContext.Provider>
 }
 export function useSound() {
@@ -42,4 +61,3 @@ export function useSound() {
   if (!sound) throw new Error('useSound requires SoundProvider')
   return sound
 }
-
