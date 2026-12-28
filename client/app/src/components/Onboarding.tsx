@@ -83,7 +83,6 @@ function Placement({ finish }: { finish: (sample: string, ms: number) => void })
 
 export function Onboarding({ finish }: { finish: (index: number | null, preferences: OnboardingState) => void }) {
   const { openAuthPrompt, status } = useAuth()
-  const { play } = useSound()
   const [step, setStep] = useState<Step>('welcome')
   const [experience, setExperience] = useState<OnboardingExperience>('new')
   const [goal, setGoal] = useState<OnboardingGoal>('steady')
@@ -97,13 +96,11 @@ export function Onboarding({ finish }: { finish: (index: number | null, preferen
   const position = steps.indexOf(step) - Number(['sample','goal','result'].includes(step))
   const [visited, setVisited] = useState<Step[]>([])
   function back() {
-    play('select')
     setStep(visited.at(-1) ?? 'welcome')
     setVisited(old => old.slice(0, -1))
     window.scrollTo(0, 0)
   }
   function go(next: Step) {
-    play('select')
     setVisited(old => [...old, step])
     setStep(next)
     window.scrollTo(0,0)

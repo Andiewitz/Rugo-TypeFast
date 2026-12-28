@@ -265,3 +265,39 @@ test('small viewports keep the path and practice on screen with reduced motion',
   await expect(page.locator('.pace-panel')).toBeVisible()
   expect(await page.locator('.pace-panel').evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0)
 })
+
+test('sound starts on interaction, mute cuts scheduled notes and the setting persists', async ({ page }) => {
+  await page.addInitScript(() => {
+    const record = (state: string) => {
+      document.documentElement.dataset.audio = state
+    }
+    window.AudioContext = class extends AudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options)
+        this.onstatechange = () => record(this.state)
+      }
+      createOscillator() {
+        const osc = super.createOscillator()
+        document.documentElement.dataset.notes = String(Number(document.documentElement.dataset.notes || 0) + 1)
+        return osc
+      }
+    }
+  })
+  await setupLesson(page)
+  const root = page.locator('html')
+  const mute = page.getByRole('button', { name: 'Mute sound effects' })
+  await expect(mute).toBeVisible()
+  await expect(root).not.toHaveAttribute('data-notes')
+  await page.getByRole('button', { name: 'Show next Rugo expression' }).click()
+  await expect(root).toHaveAttribute('data-audio', 'running')
+  expect(Number(await root.getAttribute('data-notes'))).toBeGreaterThan(6)
+  await mute.click()
+  await expect(root).toHaveAttribute('data-audio', 'closed')
+  await page.reload()
+  const enable = page.getByRole('button', { name: 'Enable sound effects' })
+  await expect(enable).toBeVisible()
+  await page.getByRole('button', { name: 'Practice', exact: true }).click()
+  await expect(root).not.toHaveAttribute('data-notes')
+  await enable.click()
+  await expect(root).toHaveAttribute('data-audio', 'running')
+})

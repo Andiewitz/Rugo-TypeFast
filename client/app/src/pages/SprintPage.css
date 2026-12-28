@@ -104,3 +104,5 @@
 /* Native dialogs can restore focus without dispatching a React focus event. */
 .pace-field:focus-within + .pace-hint button,
 .pace-field:not(:focus-within) + .pace-hint > span { display: none; }
+.sprint-frame .pace-tools button.sound-toggle { padding: 0; }
+.pace-tools > span { margin-left: auto; }

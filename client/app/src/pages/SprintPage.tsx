@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useSound } from '../sound/SoundProvider'
+import { SoundToggle } from '../components/SoundToggle'
 import { ActionDialog } from '../components/ActionDialog'
 import { Mascot } from '../components/Mascot'
 import { TypingKeyboard } from '../components/lesson/TypingKeyboard'
@@ -15,6 +17,7 @@ const duration = SPRINT_SECONDS * 1000
 const seed = () => Math.floor(Math.random() * 4294967296)
 
 export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string; onBack: () => void; keyboardLayout: KeyboardLayoutId }) {
+  const { play } = useSound()
   const reduced = useReducedMotion()
   const [run, setRun] = useState(seed)
   const [retry, setRetry] = useState(false)
@@ -47,6 +50,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
     const remaining = sprintRemainingMs(started, performance.now())
     if (!remaining && !done) {
       setPending(null)
+      play('success')
       if (!retry) setSaved(saveSprint(sprintSpeed(score.matches, duration)!, userId))
     }
     setLeft(remaining)
@@ -79,6 +83,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
     if (sprintFinished(started, now) || value === input) return
     if (started === null && value) setStarted(now)
     if (value.length < input.length) setErased(n => n + input.length - value.length)
+    play(value.length < input.length ? 'erase' : 'tap')
     setInput(value)
   }
   function restart(same = false) {
@@ -114,6 +119,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
         <span role="status" className="screen-reader-only">{seconds <= 10 ? 'Ten seconds left' : running ? 'Sprint started' : ''}</span>
       </section>
       <div className="pace-tools">
+        <SoundToggle compact/>
         <button aria-expanded={guide} onClick={() => { setGuide(!guide); field.current?.focus() }}>Keyboard guide · {guide ? 'On' : 'Off'}</button>
         <span>{retry ? 'Repeat · Unranked' : history.last !== null ? 'Device best · ' + history.best + ' WPM' : legacy ? 'Previous format · ' + legacy + ' WPM' : 'First sprint · Set your baseline'}</span>
       </div>
@@ -135,7 +141,11 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
       </div>
       {exercise && drill === null && <button className="pace-drill" onClick={() => setDrill('')}>Practice “{exercise.pair}” · Two missed words, no timer</button>}
       {exercise && drill !== null && (activeDrill ? <label className="pace-drill">Type at your own pace · {exercise.text}
-        <input autoFocus value={drill} onChange={e => setDrill(e.target.value)} autoComplete="off" spellCheck={false}/>
+        <input autoFocus value={drill} onChange={e => {
+          const text = e.target.value
+          play(text === exercise.text ? 'save' : exercise.text.startsWith(text) ? 'tap' : 'mistake')
+          setDrill(text)
+        }} autoComplete="off" spellCheck={false}/>
         {!exercise.text.startsWith(drill) && 'Backspace to correct the word.'}
       </label> : <p role="status">Both words matched. Nice recovery!</p>)}
       {!exercise && <p>{score.edits ? 'Try the same text slowly. Check the last letter before each space.' : 'Try a fresh passage and keep your rhythm steady.'}</p>}

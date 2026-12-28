@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useSound } from '../sound/SoundProvider'
 import { Mascot } from './Mascot'
 import './ActionDialog.css'
 
@@ -17,6 +18,13 @@ export function ActionDialog({ open, title, context, message, warning, cancelLab
   const ref = useRef<HTMLDialogElement>(null)
   const safeAction = useRef<HTMLButtonElement>(null)
   const id = useId()
+  const { play } = useSound()
+  const previous = useRef('')
+  useLayoutEffect(() => {
+    const current = open ? title : ''
+    if (previous.current !== current) play(open ? 'open' : 'close')
+    previous.current = current
+  }, [open, title, play])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -38,7 +46,7 @@ export function ActionDialog({ open, title, context, message, warning, cancelLab
       <h1 id={id}>{title}</h1>
       <p id={id + '-message'}>{message}</p>
     </div>
-    <button ref={safeAction} className="run-primary" onClick={onCancel}>{cancelLabel}</button>
+    <button data-own-sound ref={safeAction} className="run-primary" onClick={onCancel}>{cancelLabel}</button>
     {children}
   </dialog>
 }

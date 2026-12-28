@@ -61,8 +61,8 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
             <strong>{locked ? 'Locked' : activeChapter && active > completed ? 'Recommended for you' :
               cleared === chapter.drills.length ? 'Complete' : `${cleared} of ${chapter.drills.length} levels complete`}</strong>
           </div>
-          {activeChapter && <button className="trail-coach" aria-label="Show next Rugo expression" onClick={() => {
-            play('select')
+          {activeChapter && <button data-own-sound className="trail-coach" aria-label="Show next Rugo expression" onClick={() => {
+            play('cheer')
             setPose((pose+1) % greetingExpressions.length)
           }}>
             <Mascot mood={pose ? expression.mood : justCleared !== null ? 'celebrate' : 'happy'}/>

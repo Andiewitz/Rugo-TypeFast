@@ -19,7 +19,6 @@ import { QuestsPage } from './QuestsPage'
 import { ProfilePage } from './ProfilePage'
 import { SettingsPage } from './SettingsPage'
 import { initialProgress, lessons, type Page, type Progress } from '../progress'
-import { useSound } from '../sound/SoundProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { starsFor } from '../components/lesson/stars'
 import { nextUtcMidnight, utcDayKey } from '../dayBoundary.ts'
@@ -38,7 +37,6 @@ import { DUR, EASE, pageVariants } from '../motion/tokens'
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Custom', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
 
 export function LearnPage() {
-  const { play } = useSound()
   const { status: authStatus, accessToken, openAuthPrompt, prompt, user } = useAuth()
   const userId = user?.id ?? ''
   const [preferences, setPreferences] = useState(() => readOnboarding() ?? defaultOnboardingState())
@@ -205,7 +203,6 @@ export function LearnPage() {
   function loadLesson(index: number) {
     if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt(signupIntent ? 'signup' : 'signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
     resultRequestRef.current += 1
-    play('select')
     setJustCleared(null)
     const request = ++lessonRequestRef.current
     const key = levelKey(index)

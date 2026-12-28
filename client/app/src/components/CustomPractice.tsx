@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { useBackGuard } from '../pages/useBackGuard'
+import { useSound } from '../sound/SoundProvider'
+import { SoundToggle } from './SoundToggle'
 import { ActionDialog } from './ActionDialog'
 import { Icon } from './Icon'
 import { TypingKeyboard } from './lesson/TypingKeyboard'
@@ -12,6 +14,7 @@ import './CustomPractice.css'
 type Mode = 'setup' | 'practice' | 'done'
 
 export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: KeyboardLayoutId; onBack: () => void }) {
+  const { play } = useSound()
   const [confirm, setConfirm] = useState<'exit' | 'edit' | 'sample' | null>(null)
   const target = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<Mode>('setup')
@@ -93,6 +96,10 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
       setStartedAt(start)
       setNow(start)
     }
+    if (input !== next) {
+      play(next === text ? 'success' : next.length < input.length ? 'erase' :
+        next.at(-1) === text[next.length - 1] ? 'tap' : 'mistake')
+    }
     setInput(next)
     if (next === text) {
       const elapsed = start === null ? 0 : performance.now() - start
@@ -120,6 +127,7 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
           <h1>Custom text practice</h1>
           <p>Type your own sentence, paragraph, or code snippet. This is practice only; it does not change your lesson progress.</p>
         </div>
+        <SoundToggle compact/>
         <button type="button" className="custom-practice-back" onClick={exit}>Back to practice</button>
       </header>
 

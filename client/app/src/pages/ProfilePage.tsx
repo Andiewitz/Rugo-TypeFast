@@ -5,6 +5,7 @@ import { sprintHistory } from '../sprintPassages'
 import { legacySprintBest } from '../sprint'
 import { ActionDialog } from '../components/ActionDialog'
 import { Mascot } from '../components/Mascot'
+import { useSound } from '../sound/SoundProvider'
 import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
@@ -58,6 +59,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
   syncVersion: number
   signIn: () => void
 }) {
+  const { play } = useSound()
   const dirty = useRef(false)
   const [editing, setEditing] = useState(showSettings)
   const [profile, setProfile] = useState<OwnProfile | null>(null)
@@ -153,6 +155,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
     cachePublicHandle(userId, result.profile)
     request.current++
     closeEditor()
+    play('save')
     setNotice('Profile saved.')
   }
 
@@ -200,7 +203,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
             ? 'Public · League ' + (profile.show_on_leaderboard ? 'enabled' : 'off')
             : 'Private · Only you'}</span>}
           actions={<>
-            <button className="identity-button solid" ref={editButton} onClick={() => { setEditing(true); setNotice(null) }}>Edit profile</button>
+            <button className="identity-button solid" aria-expanded={editing} ref={editButton} onClick={() => { setEditing(true); setNotice(null) }}>Edit profile</button>
             {shareLink && <>
               <a className="identity-button" href={shareLink} target="_blank" rel="noreferrer">View as visitor</a>
               <ShareProfile key={profile.handle} handle={profile.handle}/>

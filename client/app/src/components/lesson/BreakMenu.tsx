@@ -34,7 +34,7 @@ export function BreakMenu({ paused, round, resume, leave, discard }: BreakProps)
         if (!leave()) setError('Couldn’t save on this device. Stay here to keep your progress.')
       }}>Save &amp; leave</button></div>
     </div>
-    <button className="run-discard" onClick={() => {
+    <button data-own-sound={!confirm || undefined} className="run-discard" onClick={() => {
       if (!confirm) { setError(''); setConfirm(true) }
       else if (!discard()) setError('Couldn’t remove the saved round. Check browser storage.')
     }}>{confirm ? 'Yes, discard run' : 'Discard run'}</button>

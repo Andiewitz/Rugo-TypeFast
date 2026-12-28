@@ -52,7 +52,7 @@ Close, Pause and Escape open a modal. Resume keeps the current line. Save & leav
 
 ## Sound
 
-- Sound effects use Howler.js with short locally generated cues for starting a lesson, typing, mistakes, combo milestones, and results. Five, ten, twenty, thirty, fifty, seventy-five, and one hundred correct keys each trigger a short milestone, and larger milestones have a distinct cue.
+- Web Audio synthesizes short cues for starting a lesson, typing, mistakes, combo milestones, and results. Five, ten, twenty, thirty, fifty, seventy-five, and one hundred correct keys each trigger a short milestone, and larger milestones have a distinct cue.
 - Rugo reacts to long combos and offers encouragement after a mistake.
 - The Sound control is available on the learning path, during lessons, and on results; the setting persists on the device. Sounds start only after interaction and can be muted.
 

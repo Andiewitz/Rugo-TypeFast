@@ -143,7 +143,7 @@ Rugo waves on the welcome screen and celebrates a completed exercise once. The f
 
 ## Sound
 
-`SoundProvider` exposes `enabled`, `toggle`, and `play`. `components/sound` maps cues to locally generated clips played through Howler.js. `SoundToggle` appears in the sidebar, in lessons, and on results.
+`SoundProvider` exposes `enabled`, `toggle`, and `play`. `sound/score.ts` synthesizes each cue with Web Audio. Short, varied wooden taps and a softer erase sound keep rapid typing distinct. Opening and closing menus invert a two-note phrase. Rugo calls out on a clear, with a longer cadence at the finish. The sound control also appears in sprint and custom practice. Muting closes the instrument immediately, including scheduled notes. Browsers without Web Audio retain visual feedback.
 
 ## Build version
 
