@@ -94,7 +94,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
     requestAnimationFrame(() => field.current?.focus())
   }
 
-  return <main className="pace">
+  return <main className="sprint-frame">
     <header className="pace-bar">
       <button aria-label="Back to practice" onClick={() => running || activeDrill ? setPending('leave') : onBack()}>‹ Practice</button>
       <h1>60-second sprint</h1>

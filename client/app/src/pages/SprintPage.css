@@ -1,4 +1,4 @@
-.pace {
+.sprint-frame {
   --line: #dedaf5;
   width: min(880px, 100%);
   margin: auto;
@@ -10,7 +10,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .pace-bar h1 { font: 600 clamp(19px, 4vw, 27px) var(--display); text-align: center; }
-.pace button:not(.run-card button) {
+.sprint-frame button:not(.run-card button) {
   border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 14px;
   padding: 8px 16px; min-height: 44px; background: white; color: var(--deep-iris);
   font-size: 15px; font-weight: 850; cursor: pointer;
@@ -64,11 +64,11 @@
 .pace-result .pace-stats div { flex: 1; text-align: center; min-width: 0; }
 .pace-result .pace-stats div b { display: block; font-size: 27px; color: var(--ink); }
 .pace-actions { margin-top: 22px; justify-content: center; }
-.pace .pace-actions button.pace-primary { background: var(--iris); color: white; border-color: var(--deep-iris); }
+.sprint-frame .pace-actions button.pace-primary { background: var(--iris); color: white; border-color: var(--deep-iris); }
 .pace-drill { display: block; width: 100%; padding: 12px; color: var(--leaf); }
 .pace-drill input { display: block; width: 100%; font: 600 20px Nunito; padding: 12px; border-radius: 10px; margin-top: 8px; }
 @media (max-width: 560px), (max-height: 540px) {
-  .pace { padding-block: 10px; }
+  .sprint-frame { padding-block: 10px; }
   .pace-bar { gap: 6px; }
   .pace-bar button:not(.run-card button), .pace-tools button:not(.run-card button) { font-size: 13px; padding: 5px 8px; flex-shrink: 0; }
   .pace-panel { margin: 12px 0; padding: 16px; border-radius: 19px; }
@@ -82,9 +82,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .pace-panel { animation: pace-arrive .26s ease-in-out both; }
   .pace-rail div { transition: transform .105s linear; }
-  .pace button:not(.run-card button) { transition: transform .16s ease-in-out, box-shadow .16s ease-in-out; }
-  .pace button:not(.run-card button):hover { transform: translateY(-2px); box-shadow: 0 4px 10px #38278012; }
-  .pace button:not(.run-card button):active { transform: translateY(2px) scale(.97); }
+  .sprint-frame button:not(.run-card button) { transition: transform .16s ease-in-out, box-shadow .16s ease-in-out; }
+  .sprint-frame button:not(.run-card button):hover { transform: translateY(-2px); box-shadow: 0 4px 10px #38278012; }
+  .sprint-frame button:not(.run-card button):active { transform: translateY(2px) scale(.97); }
   .pace-result > * { animation: pace-arrive .3s ease-in-out backwards; }
   .pace-result .pace-stats { animation-delay: .09s; }
   .pace-actions { animation-delay: .16s; }
