@@ -287,13 +287,21 @@ export function LearnPage() {
   const nextLessonIndex = continueAt(progress.completed, preferences.recommendedIndex, lessons.length)
   const savedRounds = useMemo(() => {
     const rounds = new Map<number, number>()
-    if (lesson !== null || !userId) return rounds
+    let recent: number | null = null
+    let latest = -1
+    if (lesson !== null || !userId) return { rounds, recent }
     for (let i = 0; i < lessons.length; i++) {
       if (i > progress.completed && i !== nextLessonIndex) continue
       const checkpoint = checkpointStore(userId, edition, i).read()
-      if (checkpoint) rounds.set(i, checkpoint.passed.length + 1)
+      if (!checkpoint) continue
+      rounds.set(i, checkpoint.passed.length + 1)
+      const time = checkpoint.savedAt ?? 0
+      if (time > latest || (time === latest && i === nextLessonIndex)) {
+        latest = time
+        recent = i
+      }
     }
-    return rounds
+    return { rounds, recent }
   }, [userId, edition, lesson, progress.completed, nextLessonIndex])
   const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, undefined, syncState, beforeLesson) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
@@ -366,9 +374,9 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath guest={authStatus !== 'signed-in'} resume={index => savedRounds.get(index)} active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
+          ? <LearningPath recent={savedRounds.recent} guest={authStatus !== 'signed-in'} resume={index => savedRounds.rounds.get(index)} active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
-            ? <PracticePage resume={index => savedRounds.get(index)} active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} openCustom={() => navigate('Custom')}/>
+            ? <PracticePage recent={savedRounds.recent} userId={userId} resume={index => savedRounds.rounds.get(index)} active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} openCustom={() => navigate('Custom')}/>
             : page === 'Leagues'
               ? <LeaguesPage userId={userId} syncVersion={accountSyncVersion} key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile', true)}/>
             : page === 'Quests'

@@ -53,7 +53,7 @@ export function dailyQuests(totals: QuestTotals): Quest[] {
     {
       id: 'focus',
       title: 'Focus time',
-      detail: 'Type for 10 minutes today',
+      detail: 'Spend 10 minutes in completed lessons today',
       valueLabel: `${minutes} / 10 min`,
       percent: Math.min(100, seconds / 600 * 100),
       done: seconds >= 600,

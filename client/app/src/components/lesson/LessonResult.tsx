@@ -71,7 +71,7 @@ export function LessonResult({ round = 0, onRehearse, retries, index, maxMistake
           </motion.div>
           <motion.div className="result-stat result-stat-xp" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING.soft, delay: .46 }}>
             <span>{daily?.sync === "rejected" ? "XP unsaved" : daily && daily.sync !== "confirmed" ? "XP pending" : "XP earned"}</span><div><strong>+<AnimatedNumber value={result.passed ? xpReward : 0}/></strong><small>XP</small></div>
-            {result.passed && xpReward > 0 && <motion.span className="result-xp-float" aria-hidden="true" initial={{ opacity: 0, y: 6 }} animate={{ opacity: [0, 1, 1, 0], y: -4, scale: [0.8, 1.08, 1, 1] }} transition={{ duration: 1.4, delay: .9, ease: 'easeOut' }}>+{xpReward} XP</motion.span>}
+            {result.passed && xpReward > 0 && (!daily || daily.sync === "confirmed") && <motion.span className="result-xp-float" aria-hidden="true" initial={{ opacity: 0, y: 6 }} animate={{ opacity: [0, 1, 1, 0], y: -4, scale: [0.8, 1.08, 1, 1] }} transition={{ duration: 1.4, delay: .9, ease: 'easeOut' }}>+{xpReward} XP</motion.span>}
           </motion.div>
         </div>
         {daily && <DailyLoopCard daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>}

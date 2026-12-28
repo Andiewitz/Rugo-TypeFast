@@ -15,10 +15,11 @@ export function ProgressPanel({progress, navigate, goal, start, pending}: {pendi
   const streakState = streakSummary(progress.dates)
   const boundaries = dayBoundarySummary()
   const count = streakState.current
-  const stats = [{icon:'fire', value: count, label:'STREAK'}, {icon:'bolt', value: progress.xp, label:'TOTAL XP'}, {icon:'star', value: progress.bestWpm, label:'BEST WPM'}] as const
+  const stats = [{icon:'fire', value: count, label:'STREAK'}, {icon:'bolt', value: progress.xp, label:'TOTAL XP'}, {icon:'star', value: progress.bestWpm, label:'LESSON WPM'}] as const
   const minutes = goalMinutes(goal)
   const percent = Math.min(100, progress.todaySeconds / (minutes * 60) * 100)
-  const elapsed = Math.min(minutes, Math.floor(progress.todaySeconds / 60))
+  const seconds = Math.min(minutes * 60, Math.floor(progress.todaySeconds))
+  const elapsed = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
   const weekday = dayKeyToDate(boundaries.utcDay)!.getUTCDay()
   const monday = addDays(boundaries.utcDay, -(weekday + 6) % 7)
   const [xpFlash, setXpFlash] = useState(false)
@@ -56,11 +57,11 @@ export function ProgressPanel({progress, navigate, goal, start, pending}: {pendi
       </div>
     </section>
     <section className="card goals">
-      <h2>My daily goal</h2>
+      <h2>Daily lesson goal</h2>
       <p className="goals-note">Time spent in completed lessons</p>
       <div className="goal">
-        <div><span>Type for {minutes} minutes</span><span>{elapsed} / {minutes}</span></div>
-        <div className="progress-track" role="progressbar" aria-label="Daily typing time" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
+        <div><span>{percent === 100 ? 'Goal met!' : 'Lesson time'}</span><span>{elapsed} / {minutes}:00</span></div>
+        <div className="progress-track" role="progressbar" aria-label="Daily lesson time" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
           <div className={percent === 100 ? 'progress-fill green' : 'progress-fill'} style={{width:percent+'%'}}/>
         </div>
       </div>

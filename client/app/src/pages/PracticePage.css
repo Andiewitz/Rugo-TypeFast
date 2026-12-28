@@ -25,3 +25,20 @@
 .practice-tools span { margin-top:6px; font-size:15px; }
 .practice-tools button { font-size:15px; }
 .practice-card h2 { font:600 24px var(--display); margin:0; }
+.practice-card .practice-tools { margin: 20px 0 30px; }
+.practice-tools svg { color: #ae520a; margin-bottom: 8px; }
+.practice-custom svg { color: var(--iris); }
+.practice-tools button { min-height: 44px; }
+.practice-filter { max-width: 100%; padding: 12px; font: 800 15px Nunito; color: var(--ink); margin-top: 14px; border: 1px solid var(--hairline); border-radius: 12px; }
+.continue-run {
+  display: grid; gap: 4px; width: 100%; text-align: left; margin: 8px 0 20px; padding: 16px 18px;
+  background: #e0faf0; border: 1px solid #bbead9; border-bottom-width: 4px; border-radius: 18px;
+  color: #146551; font: 800 14px Nunito;
+}
+.continue-run strong { font: 600 22px var(--display); }
+@media (prefers-reduced-motion:no-preference) {
+  .continue-run, .practice-tools button, .practice-tools svg { transition: transform .18s ease-in-out; }
+  .continue-run:hover { transform: translateY(-2px); }
+  .practice-tools > div:hover svg { transform: rotate(-8deg) scale(1.12); }
+  .continue-run:active, .practice-tools button:active { transform: scale(.98) translateY(2px); }
+}

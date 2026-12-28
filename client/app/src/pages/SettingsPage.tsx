@@ -23,7 +23,7 @@ export function SettingsPage({ goal, onGoalChange, onLayoutChange }: SettingsPro
       <motion.section className="activity-card info-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
         <h1>Settings</h1>
         <section className="keyboard-settings" aria-labelledby="goal-title">
-          <h2 id="goal-title">Daily practice goal</h2>
+          <h2 id="goal-title">Daily lesson goal</h2>
           <p>Choose a target for this device. Your lesson history stays the same.</p>
           <div className="goal-options">
             {(['casual','steady','serious'] as const).map(option =>
@@ -33,7 +33,7 @@ export function SettingsPage({ goal, onGoalChange, onLayoutChange }: SettingsPro
         </section>
         <section className="keyboard-settings" aria-labelledby="keyboard-settings-title">
           <h2 id="keyboard-settings-title">Keyboard layout</h2>
-          <p>Changes the on-screen guide and finger hints. Your physical keyboard settings stay the same.</p>
+          <p>Sets the keyboard guide and finger hints on this device. Your physical keyboard settings stay the same.</p>
           <div className="keyboard-layout-options" role="radiogroup" aria-label="On-screen keyboard layout">
             {KEYBOARD_LAYOUT_IDS.map(id => <button
               key={id}

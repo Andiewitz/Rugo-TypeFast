@@ -9,10 +9,15 @@ export function DailyLoopCard({ daily, onOpenQuests, onOpenLeagues }: {
   onOpenQuests?: () => void
   onOpenLeagues?: () => void
 }) {
+  if (daily.sync !== 'confirmed') return <section className="daily-loop-card" role="status">
+    <div>{daily.sync === 'saving' ? 'Confirming your lesson and daily rewards…'
+      : daily.sync === 'pending' ? 'Keep this tab open and reconnect to confirm your lesson and daily rewards.'
+      : daily.sync === 'unauthorized' ? 'Return to the path and sign in again to save this lesson.'
+      : 'Lesson declined. Return to the path to review and retry.'}</div>
+  </section>
   const questPercent = daily.questsTotal > 0 ? daily.questsDone / daily.questsTotal * 100 : 0
   const earned = daily.newQuests
-  const questLabel = daily.sync !== 'confirmed' ? 'Awaiting sync'
-    : earned.length ? `Completed · ${earned.join(', ')}`
+  const questLabel = earned.length ? `Completed · ${earned.join(', ')}`
     : daily.allQuestsDone ? 'All done!' : `Next · ${daily.nextQuestTitle}`
   return <section className="daily-loop-card" aria-label="Your daily progress">
     <button type="button" onClick={onOpenQuests}>

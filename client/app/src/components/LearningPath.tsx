@@ -9,6 +9,7 @@ import './LearningPath.css'
 
 type PathProps = {
   guest: boolean
+  recent: number | null
   resume: (index: number) => number | undefined
   active: number
   completed: number
@@ -19,7 +20,7 @@ type PathProps = {
   hasLegacy: boolean
 }
 
-export function LearningPath({ guest, resume, active, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
+export function LearningPath({ guest, recent, resume, active, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
   const { play } = useSound()
   const [pose, setPose] = useState(0)
   const currentChapter = Math.floor(active / LEVELS_PER_CHAPTER)
@@ -31,15 +32,19 @@ export function LearningPath({ guest, resume, active, completed, stars, unearned
     if (!section) return
     const node = section.querySelector('.next-stop')
     if (selected === null && justCleared !== null) section.scrollIntoView({block:'start'})
-    if (node && node.getBoundingClientRect().bottom > window.innerHeight - 32) {
+    if (recent === null && node && node.getBoundingClientRect().bottom > window.innerHeight - 32) {
       node.scrollIntoView({block:'center'})
     }
-  }, [currentChapter, active, justCleared, selected])
+  }, [currentChapter, active, justCleared, selected, recent])
   const graduated = completed === lessons.length && !unearnedLevels.length
   const review = stars.indexOf(Math.min(...stars))
 
   return <main id="learn" className="learning"><div className="path chapter-path">
     {hasLegacy && <p className="course-migration-note">The course now has more levels. Your previous progress, XP, and records are saved on this device.</p>}
+    {recent !== null && <button className="continue-run" onClick={() => start(recent)}>
+      <span>Saved on this device · Round {resume(recent)} of 10</span>
+      <strong>Continue {lessons[recent].name} →</strong>
+    </button>}
     <div className="chapter-picker">
       <select value={chapterShown} aria-label="Browse chapters" onChange={e => select(Number(e.target.value))}>
         {chapters.map((chapter,i) => <option key={chapter.title} value={i}>

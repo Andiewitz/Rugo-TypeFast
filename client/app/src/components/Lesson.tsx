@@ -144,7 +144,7 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
     if (!result.passed) {
       const updated = recordRetry(retries, result)
       setRetries(updated)
-      setSaveError(!store.save({ rounds, passed: completedRounds, retries: updated }))
+      setSaveError(!store.save({ savedAt: Date.now(), rounds, passed: completedRounds, retries: updated }))
       return
     }
     const next = [...completedRounds, result]
@@ -154,7 +154,7 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
       setFinalResult(final)
       onFinish(index, final.seconds + retries.seconds, final.wpm, final.accuracy)
     } else {
-      setSaveError(!store.save({ rounds, passed: next, retries }))
+      setSaveError(!store.save({ savedAt: Date.now(), rounds, passed: next, retries }))
       setReady(true)
       setCompletedRounds(next)
       setRound(round + 1)
@@ -162,7 +162,7 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
     }
   }
   function leave() {
-    if (!store.save({ rounds, passed: completedRounds, retries })) return false
+    if (!store.save({ savedAt: Date.now(), rounds, passed: completedRounds, retries })) return false
     onClose()
     return true
   }

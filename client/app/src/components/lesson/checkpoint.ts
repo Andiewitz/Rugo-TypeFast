@@ -5,6 +5,7 @@ import type { LessonResultData } from './useTypingLesson.ts'
 import type { RetrySummary } from './aggregateRounds.ts'
 
 export type Checkpoint = {
+  savedAt?: number
   retries?: RetrySummary
   rounds: string[]
   passed: LessonResultData[]
