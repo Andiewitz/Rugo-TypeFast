@@ -84,3 +84,37 @@ test('sprint offers an unbroken minute of text including the boundary spaces', (
   assert.equal(final.accuracy, 100)
   assert.equal(final.correctChars, sample.length)
 })
+
+import { scoreWords, sprintDrill, sprintSpeed } from '../client/app/src/sprintScoring.ts'
+import { sprintPassage } from '../client/app/src/sprintPassages.ts'
+
+test('one omission stops at a word boundary and backspace can repair it', () => {
+  const target = 'the quick brown fox'.split(' ')
+  const missed = scoreWords(target, 'the qick brown ')
+  assert.equal(missed.matches, 15)
+  assert.equal(missed.match, 94)
+  assert.equal(missed.words[2].edits, 0)
+  assert.equal(missed.cursor, 3)
+  assert.equal(scoreWords(target, 'the quick bro').match, 100)
+  assert.equal(scoreWords(target, 'the  quick brown ').edits, 1)
+  assert.equal(scoreWords(target, 'thequick brown ').edits, 1)
+  assert.equal(scoreWords(target, 'the qquick brown ').edits, 1)
+  assert.equal(scoreWords(target, 'the quick brown fox').matches, 19)
+  assert.equal(scoreWords(target, '').match, 0)
+  assert.equal(sprintSpeed(3, 4999), null)
+  assert.equal(sprintSpeed(228, 60000), 46)
+})
+
+test('coaching requires two independent examples and never uses typed text', () => {
+  const words = ['quick','quiet','quill']
+  assert.equal(sprintDrill(scoreWords(words,'qick quiet ').words), null)
+  assert.equal(sprintDrill(scoreWords(words,'qick qiet ').words).text, 'quick quiet quick quiet')
+})
+
+test('the same seed reproduces a full minute without repeating a prompt', () => {
+  const passages = sprintPassage(42)
+  assert.equal(new Set(passages).size, passages.length)
+  assert.ok(passages.join(' ').length > 2500)
+  assert.deepEqual(sprintPassage(42), passages)
+  assert.notEqual(sprintPassage(43)[0], passages[0])
+})
