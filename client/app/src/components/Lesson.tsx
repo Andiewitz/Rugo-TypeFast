@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useBackGuard } from '../pages/useBackGuard'
 import { lessons } from '../progress'
 import { LessonResult } from './lesson/LessonResult'
 import { LessonHeader } from './lesson/LessonHeader'
@@ -54,7 +55,9 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [inputNotice, setInputNotice] = useState('')
   const [focused, setFocused] = useState(true)
-  useEffect(() => { inputRef.current?.focus() }, [])
+  useBackGuard(!state.result && (state.hasTyped || state.paused), () => {
+    if (!state.paused) state.togglePause()
+  })
   function pause() { const wasPaused = state.paused; state.togglePause(); if (wasPaused) requestAnimationFrame(() => inputRef.current?.focus()) }
   useEffect(() => {
     function escape(event: KeyboardEvent) {
@@ -83,21 +86,21 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
     ? { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: DUR.base, ease: EASE, delay } }
     : { initial: false as const }
 
-  return <motion.main className={entrance ? 'lesson-screen' : 'lesson-screen round-start'} initial={entrance ? { opacity: 0 } : false} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
+  return <motion.main className={entrance ? 'lesson-screen' : 'lesson-screen round-start'} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
     <motion.div {...step(.02)}>
       <LessonHeader untimed={warmup} paused={state.paused} pause={pause} progress={(round + (warmup ? 0 : state.input.length / text.length)) / ROUNDS_PER_LEVEL * 100} combo={state.combo} wpm={state.wpm} accuracy={state.accuracy} hasTyped={state.hasTyped} hasError={hasError} mistakeCount={state.mistakeCount} maxMistakes={meta.maxMistakes} elapsedMs={state.elapsedMs} bestWpm={bestWpm} milestone={state.milestone} onDismissMilestone={state.dismissMilestone} onClose={pause}/>
     </motion.div>
     <motion.section
       className={`lesson-exercise ${state.paused ? 'is-paused' : ''}`}
       aria-labelledby="exercise-title"
-      initial={entrance ? { opacity: 0, y: 24, scale: .985 } : false}
+      initial={false}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: entrance ? .44 : .28, ease: EASE }}
     >
       <div className="lesson-exercise-heading"><h1 id="exercise-title">{`Chapter ${meta.chapterIndex + 1} · Level ${meta.levelIndex + 1} · ${meta.name}`}</h1><div className="lesson-goals"><span aria-live="polite">Round {round + 1} / {ROUNDS_PER_LEVEL}</span>{warmup ? <span>Untimed rehearsal · No score</span> : <><span>Goal: {meta.minWpm} WPM</span><span className={state.mistakeCount >= meta.maxMistakes - 1 ? 'mistakes-warning' : ''} role="status">Mistakes this round: {state.mistakeCount} / {meta.maxMistakes}</span></>}</div></div>
       <label className="lesson-input-label" htmlFor="lesson-typing">Type the exercise below</label>
       <LessonText text={text} input={state.input} />
-      <textarea ref={inputRef} id="lesson-typing" className="lesson-typing-input" value={state.input} onChange={e => { setInputNotice(''); state.change(e.target.value) }} onFocus={e => {
+      <textarea autoFocus ref={inputRef} id="lesson-typing" className="lesson-typing-input" value={state.input} onChange={e => { setInputNotice(''); state.change(e.target.value) }} onFocus={e => {
         alignCaret(e.currentTarget)
         setFocused(true)
         state.setClockFocus(true)
@@ -216,11 +219,11 @@ export function Lesson(props: LessonProps) {
   const meta = lessonMeta(props.index, props.serverLesson)
   const preview = <p className="round-preview">{ROUNDS_PER_LEVEL} rounds · {meta.minWpm} WPM · Up to {meta.maxMistakes} mistakes per round<br/>Passed rounds save on this device.</p>
   const [showIntro, setShowIntro] = useState(Boolean(props.showIntro && !saved))
-  return <AnimatePresence mode="wait" initial={false}>
+  return <>
     {showIntro
       ? props.index === 0
         ? <HomeRowIntro key="intro" preview={preview} onStart={() => setShowIntro(false)} onClose={props.onClose}/>
         : <ChapterIntro key="intro" preview={preview} lessonIndex={props.index} onStart={() => setShowIntro(false)} onClose={props.onClose}/>
       : <LessonRun saved={saved} key="run" {...props}/>}
-  </AnimatePresence>
+  </>
 }

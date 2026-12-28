@@ -1,13 +1,23 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { BackGuard } from './useBackGuard'
+import { useContext, useEffect, useEffectEvent, useRef } from 'react'
 import type { Page } from '../progress'
 
 type Entry = { section: Page; level?: number; owner?: string; scroll?: number; source?: number; finished?: boolean }
 
 export function usePageHistory(page: Page, userId: string, restore: (entry: Entry) => void) {
+  const guard = useContext(BackGuard)
+  const closing = useRef(false)
   const pending = useRef<Entry | null>(null)
   const onPop = useEffectEvent((event: PopStateEvent) => {
     const entry = event.state?.rugo as Entry | undefined
+    const allowed = closing.current
+    closing.current = false
     if (!entry) return
+    if (!allowed && guard?.current) {
+      history.pushState(guard.current.state, '')
+      guard.current.interrupt()
+      return
+    }
     if (entry.finished) {
       history.replaceState({ rugo: { section: entry.section } }, '')
       restore({ section: entry.section })
@@ -56,7 +66,11 @@ export function usePageHistory(page: Page, userId: string, restore: (entry: Entr
   }
 
   function close() {
-    if (history.state?.rugo?.level !== undefined) history.back()
+    if (closing.current) return
+    if (history.state?.rugo?.level !== undefined || page === 'Sprint' || page === 'Custom') {
+      closing.current = true
+      history.back()
+    }
     else restore({ section: page })
   }
   function markFinished(finished = true) {

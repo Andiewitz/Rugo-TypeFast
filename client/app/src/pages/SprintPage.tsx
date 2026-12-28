@@ -1,3 +1,4 @@
+import { useBackGuard } from './useBackGuard'
 import { ActionDialog } from '../components/ActionDialog'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { motion } from 'motion/react'
@@ -52,6 +53,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
   }
 
   const running = startedAt !== null && !result
+  useBackGuard(running, () => setPending('leave'))
   function requestReset(action: 'restart' | 'leave') {
     if (running) setPending(action)
     else if (action === 'restart') restart()

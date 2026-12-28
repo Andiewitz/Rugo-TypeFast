@@ -41,7 +41,7 @@ App (MotionConfig)
 | `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, achievements, share profile, archived course history |
 | `Settings` | `SettingsPage` | Keyboard layout choice (QWERTY, Dvorak, Colemak), build version |
 
-Leaving a lesson returns to the path. `window.scrollTo(0, 0)` runs on every navigation.
+Lesson inputs mount on activation while the surrounding content animates. Back during an attempt opens the pause menu. Passed rounds save on this device. Sprint and Custom use focused history entries without the dashboard. Their dialogs guard Back and active work triggers the browser unload warning. Custom drafts live only in memory.
 
 ## State
 

@@ -1,3 +1,4 @@
+import { CustomPractice } from '../components/CustomPractice'
 import { ActionDialog } from '../components/ActionDialog'
 import { observeStanding } from '../leagueMovement.ts'
 import { accountStorage } from '../accountStorage.ts'
@@ -34,7 +35,7 @@ import { writeCachedHandle } from '../share.ts'
 import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
-const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
+const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Custom', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
 
 export function LearnPage() {
   const { play } = useSound()
@@ -337,6 +338,9 @@ export function LearnPage() {
     </>
   }
 
+  if (page === 'Sprint') return <SprintPage key={userId} userId={userId} keyboardLayout={keyboardLayout} onBack={routes.close}/>
+  if (page === 'Custom') return <CustomPractice keyboardLayout={keyboardLayout} onBack={routes.close}/>
+
   return <div className="app-shell">
     {page === 'Profile' && <ActionDialog open={Boolean(pendingLeave)} warning
       title="Leave without saving?" message="Your profile changes will be lost."
@@ -364,9 +368,7 @@ export function LearnPage() {
         {page === 'Learn'
           ? <LearningPath resume={index => savedRounds.get(index)} active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
-            ? <PracticePage resume={index => savedRounds.get(index)} active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} keyboardLayout={keyboardLayout}/>
-            : page === 'Sprint'
-              ? <SprintPage userId={userId} keyboardLayout={keyboardLayout} onBack={() => navigate('Practice')}/>
+            ? <PracticePage resume={index => savedRounds.get(index)} active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} openCustom={() => navigate('Custom')}/>
             : page === 'Leagues'
               ? <LeaguesPage userId={userId} syncVersion={accountSyncVersion} key={accessToken ?? 'signed-out'} accessToken={accessToken} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to join the daily league.')} startLesson={() => startLesson(nextLessonIndex)} openProfile={() => navigate('Profile', true)}/>
             : page === 'Quests'

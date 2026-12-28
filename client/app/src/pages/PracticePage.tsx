@@ -1,16 +1,11 @@
-import { useState } from 'react'
 import { motion } from 'motion/react'
 import { chapters, lessons, type Progress } from '../progress'
 import { EASE, SPRING } from '../motion/tokens'
-import { CustomPractice } from '../components/CustomPractice'
-import type { KeyboardLayoutId } from '../keyboardLayouts.ts'
 import './PracticePage.css'
 
-export function PracticePage({ resume, active, progress, start, openSprint, keyboardLayout }: { resume: (index: number) => number | undefined; active: number; progress: Progress; start: (index: number) => void; openSprint?: () => void; keyboardLayout?: KeyboardLayoutId }) {
-  const [custom, setCustom] = useState(false)
+export function PracticePage({ resume, active, progress, start, openSprint, openCustom }: { resume: (index: number) => number | undefined; active: number; progress: Progress; start: (index: number) => void; openSprint?: () => void; openCustom: () => void }) {
   const available = lessons.map((_, i) => i).filter(i => i <= progress.completed && i !== active)
   available.unshift(active)
-  if (custom) return <CustomPractice keyboardLayout={keyboardLayout} onBack={() => setCustom(false)}/>
   return <main className="activity"><motion.section className="activity-card practice-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
     <h1>Practice studio</h1>
     <p>Race the clock or bring your own words.</p>
@@ -21,7 +16,7 @@ export function PracticePage({ resume, active, progress, start, openSprint, keyb
       </div>}
       <div className="practice-custom">
         <div><strong>Custom text</strong><span>Practice your own sentence, paragraph, or code.</span></div>
-        <button type="button" onClick={() => setCustom(true)}>Open custom text</button>
+        <button type="button" onClick={openCustom}>Open custom text</button>
       </div>
     </div>
     <h2>Course practice</h2>

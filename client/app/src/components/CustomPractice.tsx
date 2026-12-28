@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
+import { useBackGuard } from '../pages/useBackGuard'
+import { ActionDialog } from './ActionDialog'
 import { Icon } from './Icon'
 import { TypingKeyboard } from './lesson/TypingKeyboard'
 import { EASE, SPRING } from '../motion/tokens'
@@ -10,6 +12,7 @@ import './CustomPractice.css'
 type Mode = 'setup' | 'practice' | 'done'
 
 export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: KeyboardLayoutId; onBack: () => void }) {
+  const [confirm, setConfirm] = useState<'exit' | 'edit' | 'sample' | null>(null)
   const [mode, setMode] = useState<Mode>('setup')
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -25,6 +28,34 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
     const timer = window.setInterval(() => setNow(performance.now()), 100)
     return () => window.clearInterval(timer)
   }, [mode, startedAt])
+
+  const dirty = mode !== 'done' && draft.length > 0
+  useBackGuard(dirty, () => setConfirm('exit'))
+
+  function edit() {
+    setMode('setup')
+    setInput('')
+    setStartedAt(null)
+    setResult(null)
+  }
+  function sample() {
+    setDraft(CUSTOM_SAMPLE_TEXT)
+    setError('')
+  }
+  function exit() {
+    if (dirty) setConfirm('exit')
+    else onBack()
+  }
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.repeat || confirm) return
+      event.preventDefault()
+      if (dirty) setConfirm('exit')
+      else onBack()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [dirty, confirm, onBack])
 
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -80,15 +111,16 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
           <h1>Custom text practice</h1>
           <p>Type your own sentence, paragraph, or code snippet. This is practice only; it does not change your lesson progress.</p>
         </div>
-        <button type="button" className="custom-practice-back" onClick={onBack}>Back to practice</button>
+        <button type="button" className="custom-practice-back" onClick={exit}>Back to practice</button>
       </header>
 
       {mode === 'setup' && <form className="custom-practice-form" onSubmit={start}>
         <label htmlFor="custom-practice-text">Your practice text</label>
-        <textarea id="custom-practice-text" value={draft} onChange={event => { setDraft(event.target.value); setError(null) }} rows={5} maxLength={CUSTOM_TEXT_MAX + 50} placeholder="Paste or type the text you want to practice…" spellCheck={false}/>
+        <p>20–600 characters · Kept only while this page is open.</p>
+        <textarea id="custom-practice-text" value={draft} onChange={event => { setDraft(event.target.value); setError(event.target.value.length > CUSTOM_TEXT_MAX ? 'Shorten this passage to 600 characters.' : null) }} rows={5} aria-invalid={draft.length > CUSTOM_TEXT_MAX} placeholder="Paste or type the text you want to practice…" spellCheck={false}/>
         <div className="custom-practice-meta">
           <span>{draft.length} / {CUSTOM_TEXT_MAX} characters</span>
-          <button type="button" className="custom-practice-sample" onClick={() => { setDraft(CUSTOM_SAMPLE_TEXT); setError(null) }}>Use a sample</button>
+          <button type="button" className="custom-practice-sample" onClick={() => draft ? setConfirm('sample') : sample()}>Use a sample</button>
         </div>
         {error && <p className="custom-practice-error" role="alert">{error}</p>}
         <div className="custom-practice-actions">
@@ -97,9 +129,9 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
       </form>}
 
       {mode === 'practice' && <>
-        <div className="custom-practice-stats" aria-live="polite">
+        <div className="custom-practice-stats">
           <div><span>WPM</span><strong>{live.wpm}</strong></div>
-          <div><span>Accuracy</span><strong>{live.accuracy}%</strong></div>
+          <div><span>Final match</span><strong>{live.accuracy}%</strong></div>
           <div><span>Progress</span><strong>{input.length} / {text.length}</strong></div>
         </div>
         <div className="custom-practice-text" aria-label="Custom practice text">{[...text].map((char, index) => {
@@ -127,7 +159,7 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
         </div>}
         <TypingKeyboard nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])} layout={keyboardLayout}/>
         <div className="custom-practice-actions">
-          <button type="button" className="custom-practice-secondary" onClick={() => { setMode('setup'); setInput(''); setStartedAt(null); setResult(null) }}>Edit text</button>
+          <button type="button" className="custom-practice-secondary" onClick={() => input && mode === 'practice' ? setConfirm('edit') : edit()}>Edit text</button>
         </div>
       </>}
 
@@ -139,16 +171,29 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
           'Try the same text again slowly. Check the highlighted characters before submitting.'}</p>
         <div className="custom-practice-result-grid">
           <div><strong>{result.wpm}</strong><span>WPM</span></div>
-          <div><strong>{result.accuracy}%</strong><span>Accuracy</span></div>
+          <div><strong>{result.accuracy}%</strong><span>Final match</span></div>
           <div><strong>{result.correctChars}</strong><span>Correct keys</span></div>
           <div><strong>{Math.round(result.seconds)}s</strong><span>Time</span></div>
         </div>
         <div className="custom-practice-actions">
           <button type="button" className="custom-practice-primary" onClick={practiceAgain}>Practice again</button>
-          <button type="button" className="custom-practice-secondary" onClick={() => { setMode('setup'); setInput(''); setStartedAt(null); setResult(null) }}>Edit text</button>
-          <button type="button" className="custom-practice-secondary" onClick={onBack}>Back to practice</button>
+          <button type="button" className="custom-practice-secondary" onClick={edit}>Edit text</button>
+          <button type="button" className="custom-practice-secondary" onClick={exit}>Back to practice</button>
         </div>
       </motion.div>}
     </motion.section>
+    <ActionDialog open={!!confirm} warning
+      title={confirm === 'sample' ? 'Replace this text?' : confirm === 'edit' ? 'Restart with edits?' : 'Leave custom practice?'}
+      message={confirm === 'edit' ? 'Your passage stays here. Your current attempt will be cleared.' : 'Your draft and any typing in this attempt will be lost.'}
+      cancelLabel={mode === 'setup' ? 'Keep editing' : 'Keep typing'}
+      onCancel={() => { setConfirm(null); inputRef.current?.focus() }}>
+      {confirm === 'exit' && mode === 'practice' && <button onClick={() => { setConfirm(null); edit() }}>Edit text</button>}
+      <button className="run-discard" onClick={() => {
+        setConfirm(null)
+        if (confirm === 'sample') sample()
+        else if (confirm === 'edit') edit()
+        else onBack()
+      }}>{confirm === 'sample' ? 'Replace text' : confirm === 'edit' ? 'Edit passage' : 'Discard and leave'}</button>
+    </ActionDialog>
   </main>
 }
