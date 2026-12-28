@@ -2,7 +2,9 @@ import { CustomPractice } from '../components/CustomPractice'
 import { ActionDialog } from '../components/ActionDialog'
 import { observeStanding } from '../leagueMovement.ts'
 import { accountStorage } from '../accountStorage.ts'
-import { RugoLoader } from '../components/RugoLoader'
+import { beatLength, useOpeningBeat } from '../motion/openingBeat'
+import { useSound } from '../sound/SoundProvider'
+import { LessonSky } from '../components/RugoLoader'
 import { useCallback, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Sidebar } from '../components/Sidebar'
@@ -37,6 +39,8 @@ import { DUR, EASE, pageVariants } from '../motion/tokens'
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Custom', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
 
 export function LearnPage() {
+  const opening = useOpeningBeat()
+  const { play } = useSound()
   const { status: authStatus, accessToken, openAuthPrompt, prompt, user } = useAuth()
   const userId = user?.id ?? ''
   const [preferences, setPreferences] = useState(() => readOnboarding() ?? defaultOnboardingState())
@@ -206,13 +210,12 @@ export function LearnPage() {
     setJustCleared(null)
     const request = ++lessonRequestRef.current
     const key = levelKey(index)
-    // Fast responses go directly to the exercise. Only show a loader on slower connections.
-    const delay = window.setTimeout(() => {
-      if (lessonRequestRef.current === request) setLoadingLesson(index)
-    }, 220)
+    setLoadingLesson(index)
+    const duration = beatLength()
+    if (duration) play('launch')
     const pending = key ? fetchLesson(edition, key) : Promise.resolve(null)
-    void pending.then(found => {
-      window.clearTimeout(delay)
+    const beat = new Promise(resolve => window.setTimeout(resolve, duration))
+    void Promise.all([pending, beat]).then(([found]) => {
       if (lessonRequestRef.current !== request) return
       setResultProgress(null)
       setResultLeague(null)
@@ -313,9 +316,7 @@ export function LearnPage() {
     if (authStatus === 'signed-in') resumeLesson(index)
   }, [prompt, authStatus])
 
-  if (firstVisit && authStatus === 'loading') return <main className="lesson-wait">
-    <RugoLoader label="Warming up the keys…"/>
-  </main>
+  if (firstVisit && (opening || authStatus === 'loading')) return <LessonSky label="Warming up the keys…"/>
   if (firstVisit && authStatus === 'signed-out') {
     return <Onboarding finish={(index, next) => {
       savePreferences(next)
@@ -330,12 +331,9 @@ export function LearnPage() {
 
   if (loadingLesson !== null || lesson !== null) {
     return <>
-      <AnimatePresence mode="wait" initial={false}>
+      <AnimatePresence initial={false}>
         {loadingLesson !== null
-          ? <main key="loading" className="lesson-wait">
-              <RugoLoader label="Lining up your lesson…"/>
-              <button className="primary-button" onClick={routes.close}>Cancel</button>
-            </main>
+          ? <LessonSky key="loading" label="Lining up your lesson…" cancel={routes.close}/>
           : <motion.div key={`lesson-${lesson}`} className="lesson-focused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.quick, ease: EASE }}>
               <Lesson onReplay={() => routes.markFinished(false)} userId={userId} edition={lessonEdition} key={lesson ?? 0} serverLesson={serverLesson} showIntro={isFirstClear(progress, lesson ?? 0)} isFirstClear={isFirstClear(progress, lesson ?? 0)} onNext={lesson !== null && lesson < lessons.length - 1 ? () => startLesson(lesson + 1) : undefined} index={lesson ?? 0} bestWpm={progress.bestWpm} onClose={routes.close} onFinish={finish} daily={resultDaily ?? currentDaily} onOpenQuests={() => openResultPage('Quests')} onOpenLeagues={() => openResultPage('Leagues')} keyboardLayout={keyboardLayout}/>
             </motion.div>}

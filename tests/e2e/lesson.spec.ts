@@ -301,3 +301,22 @@ test('sound starts on interaction, mute cuts scheduled notes and the setting per
   await enable.click()
   await expect(root).toHaveAttribute('data-audio', 'running')
 })
+
+test('an instant lesson still shows a full jump and can be cancelled during the beat', async ({ page }) => {
+  await setupLesson(page)
+  const start = page.getByRole('button', { name: /Start level 1: Home row/i })
+  const response = page.waitForResponse(r => r.url().includes('/lessons/c1l1'))
+  await start.click()
+  await response
+  const bar = page.getByRole('progressbar', { name: /your lesson/i })
+  await expect(bar).toBeVisible()
+  const jump = page.locator('.lesson-wait .rugo-jump .mascot')
+  await expect.poll(() => jump.evaluate(el => el.getAnimations().map(a => (a as CSSAnimation).animationName))).toContain('jump-arc')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(start).toBeVisible()
+  await start.click()
+  await expect(bar).toBeVisible()
+  await page.waitForTimeout(480)
+  await expect(bar).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Let’s practice' })).toBeVisible()
+})

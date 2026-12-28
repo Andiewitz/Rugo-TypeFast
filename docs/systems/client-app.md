@@ -45,7 +45,7 @@ Lesson inputs mount on activation while the surrounding content animates. Back d
 
 ## State
 
-`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. Requests taking longer than 220 ms show a waiting screen. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
+`LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. The waiting screen appears immediately and runs alongside the request. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
 
 On sign-in, `LearnPage` loads progress only from the server: it fetches `GET /v1/progress`, derives display state with `progressFromSnapshot` (`progressServer.ts`), and shows the per-account cache only until that fetch lands. There is no merge-on-sign-in any more.
 
@@ -123,7 +123,7 @@ When the saved profile is public, `ProfilePage` shows a **Share profile** sectio
 
 ## Loading states
 
-`components/RugoLoader.tsx` shows Rugo typing above an indeterminate progress bar during the first session check, slower lesson requests and initial profile and league fetches. The label describes the current task. Requests control when the loader disappears, with no minimum display time. Lesson loading keeps its Cancel action. The smaller account control uses `Skeleton` while the session is exchanged. Both placeholders stay still under reduced motion.
+`components/RugoLoader.tsx` shows a full-body leap above four keys and an indeterminate bar during the first session check, lesson requests and initial profile and league fetches. The first beat lasts 1,040 ms in parallel with the request. Slow requests keep the stripes moving. Background refreshes and reduced motion skip the extra wait. Lesson loading keeps its Cancel action. The smaller account control uses `Skeleton` while the session is exchanged. Both placeholders stay still under reduced motion.
 
 ## Motion
 

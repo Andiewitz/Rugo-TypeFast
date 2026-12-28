@@ -1,3 +1,4 @@
+import { useOpeningBeat } from '../motion/openingBeat'
 import { ProfileHeader, ShareProfile } from '../components/ProfileHeader'
 import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useState } from 'react'
@@ -17,24 +18,26 @@ type ProfileView =
   | { status: 'unavailable' }
 
 export function PublicProfilePage({ handle }: { handle: string }) {
-  const [view, setView] = useState<ProfileView>({ status: 'loading' })
+  const opening = useOpeningBeat()
+  const [response, setResponse] = useState<ProfileView>({ status: 'loading' })
 
+  const view: ProfileView = opening ? { status: 'loading' } : response
   useEffect(() => {
     let active = true
     fetchPublicProfile(handle).then(result => {
       if (!active) return
-      if ('profile' in result) setView({ status: 'ready', profile: result.profile })
-      else setView({ status: result.error })
+      if ('profile' in result) setResponse({ status: 'ready', profile: result.profile })
+      else setResponse({ status: result.error })
     })
     return () => { active = false }
   }, [handle])
 
   useEffect(() => {
-    if (view.status !== 'ready') return
+    if (response.status !== 'ready') return
     const previous = document.title
-    document.title = `${view.profile.display_name} (@${view.profile.handle}) · Rugo`
+    document.title = `${response.profile.display_name} (@${response.profile.handle}) · Rugo`
     return () => { document.title = previous }
-  }, [view])
+  }, [response])
 
   return <main className="public-profile">
     <header className="public-profile-top">

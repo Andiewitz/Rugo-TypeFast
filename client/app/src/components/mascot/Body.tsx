@@ -36,7 +36,7 @@ export function Body({ mood }: { mood: RugoMood }) {
     <ellipse cx="100" cy="163" rx="30" ry="24" fill="#ffde97"/>
     <Foot/>
     <Foot right/>
-    <path d="M67 136Q36 118 12 148L30 147L28 159Q53 157 67 136" fill="#008678"/>
+    <path className="rugo-scarf" d="M67 136Q36 118 12 148L30 147L28 159Q53 157 67 136" fill="#008678"/>
     <Forearm left raised={cheer}/>
     <Forearm left={false} raised={cheer || mood === 'happy' || mood === 'curious'}/>
     <path d="M55 122Q100 133 145 122L142 140L97 158L58 140Z" fill="#008678"/>

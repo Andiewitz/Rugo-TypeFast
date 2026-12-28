@@ -1,3 +1,4 @@
+import { useOpeningBeat } from '../motion/openingBeat'
 import { AccountMenu } from '../components/AccountMenu'
 import { ProfileHeader, ShareProfile } from '../components/ProfileHeader'
 import { achievementsFor } from '../achievements'
@@ -60,6 +61,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
   signIn: () => void
 }) {
   const { play } = useSound()
+  const opening = useOpeningBeat()
   const dirty = useRef(false)
   const [editing, setEditing] = useState(showSettings)
   const [profile, setProfile] = useState<OwnProfile | null>(null)
@@ -191,6 +193,8 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
     </section>
     {local}
   </main>
+
+  if (opening) return <main className="identity"><RugoLoader label="Gathering your stats…"/></main>
 
   return <main className="identity" data-unsaved={changed}>
     <div inert={editing && !!profile}>

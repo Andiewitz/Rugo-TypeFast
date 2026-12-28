@@ -122,7 +122,6 @@
   .keyboard-key.active-key, .keyboard-space.active-key { transform: none; }
 }
 
-.lesson-wait { min-height:100dvh; display:grid; justify-items:center; align-content:center; gap:24px; background:var(--paper); }
 .lesson-focused .lesson-screen { background:var(--paper); }
 .lesson-content { width:min(94%,1120px); padding-block:clamp(14px,3vh,32px); }
 .lesson-topbar .lesson-pause-button { padding:0 16px; min-height:42px; height:44px; font-size:14px; }

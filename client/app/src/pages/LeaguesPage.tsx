@@ -1,3 +1,4 @@
+import { useOpeningBeat } from '../motion/openingBeat'
 import { RugoLoader } from '../components/RugoLoader'
 import { accountStorage } from '../accountStorage.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -42,6 +43,7 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
   startLesson: () => void
   openProfile: () => void
 }) {
+  const opening = useOpeningBeat()
   const [status, setStatus] = useState<Status>('idle')
   const [league, setLeague] = useState<DailyLeague | null>(null)
   const storage = accountStorage(userId)
@@ -99,6 +101,8 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
       </motion.section>
     </main>
   }
+
+  if (opening) return <LoadingCard/>
 
   if (status === 'unauthorized') {
     return <main className="activity league-page">
