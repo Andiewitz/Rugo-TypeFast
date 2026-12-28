@@ -13,6 +13,12 @@ test('a guest can finish the warm-up and type a custom exercise', async ({ page 
   }
   await button('Continue').click()
   await button(/new to typing/i).click()
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await page.keyboard.type('fx')
+  await expect(page.getByRole('status')).toContainText('Backspace')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type('j jf')
+  await button('Choose my goal').click()
   await button(/quick warm-up/i).click()
   await button('Set my goal').click()
   await button('Explore my path').click()

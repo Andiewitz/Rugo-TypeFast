@@ -8,6 +8,7 @@ import { useSound } from '../sound/SoundProvider'
 import './LearningPath.css'
 
 type PathProps = {
+  guest: boolean
   resume: (index: number) => number | undefined
   active: number
   completed: number
@@ -18,26 +19,37 @@ type PathProps = {
   hasLegacy: boolean
 }
 
-export function LearningPath({ resume, active, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
+export function LearningPath({ guest, resume, active, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
   const { play } = useSound()
   const [pose, setPose] = useState(0)
   const currentChapter = Math.floor(active / LEVELS_PER_CHAPTER)
+  const [selected, select] = useState<number | null>(null)
+  const chapterShown = selected ?? currentChapter
   const current = useRef<HTMLElement>(null)
   useEffect(() => {
     const section = current.current
     if (!section) return
     const node = section.querySelector('.next-stop')
-    if (currentChapter || justCleared !== null) section.scrollIntoView({block:'start'})
+    if (selected === null && justCleared !== null) section.scrollIntoView({block:'start'})
     if (node && node.getBoundingClientRect().bottom > window.innerHeight - 32) {
       node.scrollIntoView({block:'center'})
     }
-  }, [currentChapter, active, justCleared])
+  }, [currentChapter, active, justCleared, selected])
   const graduated = completed === lessons.length && !unearnedLevels.length
   const review = stars.indexOf(Math.min(...stars))
 
   return <main id="learn" className="learning"><div className="path chapter-path">
     {hasLegacy && <p className="course-migration-note">The course now has more levels. Your previous progress, XP, and records are saved on this device.</p>}
+    <div className="chapter-picker">
+      <select value={chapterShown} aria-label="Browse chapters" onChange={e => select(Number(e.target.value))}>
+        {chapters.map((chapter,i) => <option key={chapter.title} value={i}>
+          {i+1} · {chapter.title}{i === currentChapter ? ' · Current' : i * LEVELS_PER_CHAPTER > completed ? ' · Locked' : ''}
+        </option>)}
+      </select>
+      {chapterShown !== currentChapter && <button onClick={() => select(null)}>Back to my lesson</button>}
+    </div>
     {chapters.map((chapter, chapterIndex) => {
+      if (chapterIndex !== chapterShown) return null
       const first = chapterIndex * LEVELS_PER_CHAPTER
       const activeChapter = chapterIndex === currentChapter
       const locked = first > completed && !activeChapter
@@ -68,7 +80,7 @@ export function LearningPath({ resume, active, completed, stars, unearnedLevels,
         <div className="trail-levels">
           {chapter.drills.map((drill, i) => {
             const index = first+i
-            return <LevelNode key={drill.name} index={index} stars={stars[index] || 0} start={start}
+            return <LevelNode guest={guest} key={drill.name} index={index} stars={stars[index] || 0} start={start}
               resume={resume(index)} current={index === active && completed < lessons.length}
               done={index < completed && !unearnedLevels.includes(index)}
               available={index <= completed || index === active} justCleared={justCleared === index}/>

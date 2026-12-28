@@ -84,3 +84,15 @@
 }
 .course-recap { text-align:center; margin:20px auto; padding:18px; color:#352a67; background:#f2efff; border-radius:20px; }
 .course-recap h2 { font:600 26px Fredoka,sans-serif; margin:0; }
+.chapter-picker { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 18px; }
+.chapter-picker select, .chapter-picker button {
+  min-height: 44px; min-width: 0; max-width: 100%; padding: 8px 12px;
+  border-radius: 14px; border: 1px solid var(--hairline);
+  color: var(--deep-iris); background: white; font: 850 15px Nunito;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .chapter-path .trail { animation: reveal-chapter .26s ease-in-out; }
+  .chapter-picker button { transition: transform .15s ease-in-out; }
+  .chapter-picker button:active { transform: scale(.96); }
+}
+@keyframes reveal-chapter { from { opacity: .5; transform: translateY(8px); } }

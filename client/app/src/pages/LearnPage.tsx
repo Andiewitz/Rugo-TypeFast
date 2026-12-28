@@ -366,7 +366,7 @@ export function LearnPage() {
         transition={{ duration: DUR.base, ease: EASE }}
       >
         {page === 'Learn'
-          ? <LearningPath resume={index => savedRounds.get(index)} active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
+          ? <LearningPath guest={authStatus !== 'signed-in'} resume={index => savedRounds.get(index)} active={nextLessonIndex} unearnedLevels={progress.unearnedLevels} hasLegacy={Boolean(progress.legacyCourse || progress.previousCourse)} stars={progress.stars} completed={progress.completed} justCleared={justCleared} start={startLesson} />
           : page === 'Practice'
             ? <PracticePage resume={index => savedRounds.get(index)} active={nextLessonIndex} progress={progress} start={startLesson} openSprint={() => navigate('Sprint')} openCustom={() => navigate('Custom')}/>
             : page === 'Leagues'

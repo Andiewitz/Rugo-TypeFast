@@ -9,7 +9,7 @@ import { ChapterIntro } from './lesson/ChapterIntro'
 import { alignCaret } from './lesson/edits'
 import { RoundReady } from './lesson/RoundReady'
 import { describeKey } from './lesson/mistakes'
-import { displayLessonCharacter } from './lesson/characters'
+import { LessonText } from './lesson/LessonText'
 import { TypingKeyboard } from './lesson/TypingKeyboard'
 import { useTypingLesson, type LessonResultData } from './lesson/useTypingLesson'
 import { createRounds, ROUNDS_PER_LEVEL } from './lesson/rounds'
@@ -33,19 +33,6 @@ function lessonMeta(index: number, serverLesson?: ServerLesson | null): LessonMe
   }
   const bundled = bundledLessons[index]
   return { minWpm: bundled.minWpm, maxMistakes: bundled.maxMistakes, caseSensitive: bundled.caseSensitive, name: bundled.name, chapterIndex: bundled.chapterIndex, levelIndex: bundled.levelIndex }
-}
-
-// Only the newest character animates, so a long exercise never repaints its
-// whole text on each keystroke.
-function LessonText({ text, input }: { text: string; input: string }) {
-  return <div className="lesson-text" aria-hidden="true">{[...text].map((char, i) => {
-    const newest = i === input.length - 1
-    const className = i < input.length
-      ? `${char === input[i] ? 'typed-correct' : 'typed-error'}${newest ? (char === input[i] ? ' just-typed' : ' just-mistyped') : ''}`
-      : i === input.length ? 'typing-cursor' : ''
-    const pop = newest && char.trim() !== ''
-    return <span key={i} className={className}>{pop ? <i className="char-pop">{displayLessonCharacter(char)}</i> : displayLessonCharacter(char)}</span>
-  })}</div>
 }
 
 function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, warmup, leave, discard, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; rehearse: () => void; warmup: boolean; leave: () => boolean; discard: () => boolean; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {

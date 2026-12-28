@@ -67,3 +67,5 @@ The home path, streak button, course practice and daily actions share the next a
 Each section and lesson has a browser history entry. Closing a lesson returns to the section that launched it. A reload of an active lesson in the same account reopens its last checkpoint. Unsaved profile edits trigger a prompt before navigation and a browser warning before reload.
 
 Learn and Practice show the saved round number for a resumable level. Between rounds, the learner can preview the next prompt without starting its timer. The save indicator requires a successful device read-back.
+
+New learners can try a five-key untimed sample with the real lesson renderer, input rules and Backspace repair before choosing a daily lesson goal. The sample awards no credit. Placement explains the recommendation and offers chapter one. The path displays one chapter at a time, with locked previews and a return to the current lesson. Guest course actions disclose signup.
