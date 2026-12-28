@@ -59,7 +59,7 @@ func TestProfiles(t *testing.T) {
 	}
 	var own ownProfilePayload
 	decode(t, first.body, &own)
-	if own.Handle == "" || own.DisplayName != strings.Repeat("A", 40) || own.Visibility != "public" || !own.ShowOnLeaderboard {
+	if own.Handle == "" || own.DisplayName != strings.Repeat("A", 40) || own.Visibility != "private" || own.ShowOnLeaderboard {
 		t.Fatalf("created profile = %+v", own)
 	}
 	if own.AvatarURL != "" || own.Stats.XP != 0 || own.Stats.LevelsCleared != 0 {
@@ -72,7 +72,7 @@ func TestProfiles(t *testing.T) {
 		"display_name":        "Andrei",
 		"avatar_url":          "https://example.com/avatar.png",
 		"visibility":          "private",
-		"show_on_leaderboard": false,
+		"show_on_leaderboard": true,
 	}, token.AccessToken)
 	if updated.status != http.StatusOK {
 		t.Fatalf("update profile = %d: %s", updated.status, updated.body)
@@ -98,6 +98,11 @@ func TestProfiles(t *testing.T) {
 	public := h.request(t, http.MethodPatch, "/v1/profile", map[string]any{"visibility": "public"}, token.AccessToken)
 	if public.status != http.StatusOK {
 		t.Fatalf("make public = %d: %s", public.status, public.body)
+	}
+
+	decode(t, public.body, &own)
+	if own.ShowOnLeaderboard {
+		t.Fatal("publishing a profile must not enable league participation")
 	}
 
 	// The public payload is case-insensitive, never contains the email or

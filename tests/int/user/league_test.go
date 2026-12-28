@@ -54,8 +54,8 @@ func TestDailyLeague(t *testing.T) {
 		token string
 		patch map[string]any
 	}{
-		{aliceToken.AccessToken, map[string]any{"handle": "league_alice", "display_name": "Alice"}},
-		{bobToken.AccessToken, map[string]any{"handle": "league_bob", "show_on_leaderboard": false}},
+		{aliceToken.AccessToken, map[string]any{"handle": "league_alice", "display_name": "Alice", "visibility": "public", "show_on_leaderboard": true}},
+		{bobToken.AccessToken, map[string]any{"handle": "league_bob", "visibility": "public", "show_on_leaderboard": false}},
 		{carolToken.AccessToken, map[string]any{"handle": "league_carol", "visibility": "private"}},
 	} {
 		if created := h.request(t, http.MethodGet, "/v1/profile", nil, setup.token); created.status != http.StatusOK {

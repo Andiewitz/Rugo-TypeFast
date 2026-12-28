@@ -250,6 +250,8 @@ A profile is the public face of an account: a unique handle, a display name, an 
 | `PATCH` | `/v1/profile` | any of `{handle, display_name, avatar_url, visibility, show_on_leaderboard}`; returns the fresh profile |
 | `GET` | `/v1/profiles/{handle}` | — a public profile and stats; `404 profile_not_found` when private or missing |
 
+New profiles start private with league participation off. Publishing and joining the league are separate choices. Saving a private profile clears participation. Migration `0009_profile_consent.sql` preserves all previously stored settings.
+
 The first read is the create: `EnsureProfile` inserts the row with `display_name` copied from `users.display_name` (or `Typist`) and a generated `typist_<12 hex>` handle, so the profile tab works before the account picks a handle. Two simultaneous first reads are safe: the loser of the `ON CONFLICT (user_id)` insert reads the row the winner created. Handles are 3–20 lowercase letters, numbers, or underscores; a case-insensitive duplicate is `409 handle_taken`. Avatar URLs must be `http` or `https` and at most 500 characters.
 
 - **Private means indistinguishable from missing.** `GET /v1/profiles/{handle}` answers `404` for a private profile, so a stranger cannot enumerate who opted out. The owner still sees it through `GET /v1/profile`.

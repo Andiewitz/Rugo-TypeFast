@@ -15,8 +15,8 @@ const emptyForm: ProfileChanges = {
   handle: '',
   display_name: '',
   avatar_url: '',
-  visibility: 'public',
-  show_on_leaderboard: true,
+  visibility: 'private',
+  show_on_leaderboard: false,
 }
 
 function formFrom(profile: OwnProfile): ProfileChanges {
@@ -25,7 +25,7 @@ function formFrom(profile: OwnProfile): ProfileChanges {
     display_name: profile.display_name,
     avatar_url: profile.avatar_url,
     visibility: profile.visibility,
-    show_on_leaderboard: profile.show_on_leaderboard,
+    show_on_leaderboard: profile.visibility === 'public' && profile.show_on_leaderboard,
   }
 }
 
