@@ -114,10 +114,8 @@
   .identity-avatar { animation: portrait-pop .4s cubic-bezier(.3,1.55,.5,1) both; }
   .identity-cover span { animation: twinkle 3.5s ease-in-out infinite alternate; }
   .identity-cover span:last-child { animation-delay: -1.6s; }
-  .profile-editor { animation: edit-in .25s ease-in-out; }
   .identity-grid .identity-card { animation: portrait-pop .34s ease-in-out backwards; }
   .identity-grid .identity-card + .identity-card { animation-delay: .06s; }
 }
 @keyframes twinkle { from { opacity: .5; transform: scale(.8); } to { opacity: 1; transform: scale(1.2); } }
 @keyframes portrait-pop { from { opacity: .4; transform: scale(.94) translateY(6px); } }
-@keyframes edit-in { from { opacity: .5; transform: translateX(64px); } }

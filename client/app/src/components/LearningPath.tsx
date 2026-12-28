@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { chapters, lessons, LEVELS_PER_CHAPTER } from '../curriculum'
 import { Mascot } from './Mascot'
 import { Meadow } from './Meadow'
@@ -26,16 +26,6 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
   const currentChapter = Math.floor(active / LEVELS_PER_CHAPTER)
   const [selected, select] = useState<number | null>(null)
   const chapterShown = selected ?? currentChapter
-  const current = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const section = current.current
-    if (!section) return
-    const node = section.querySelector('.next-stop')
-    if (selected === null && justCleared !== null) section.scrollIntoView({block:'start'})
-    if (recent === null && node && node.getBoundingClientRect().bottom > window.innerHeight - 32) {
-      node.scrollIntoView({block:'center'})
-    }
-  }, [currentChapter, active, justCleared, selected, recent])
   const graduated = completed === lessons.length && !unearnedLevels.length
   const review = stars.indexOf(Math.min(...stars))
 
@@ -51,6 +41,8 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
           {i+1} · {chapter.title}{i === currentChapter ? ' · Current' : i * LEVELS_PER_CHAPTER > completed ? ' · Locked' : ''}
         </option>)}
       </select>
+      {chapterShown === currentChapter && active % LEVELS_PER_CHAPTER >= 2 && !graduated && recent === null &&
+        <button className="jump-current" onClick={() => document.querySelector<HTMLButtonElement>('.next-stop')?.focus()}>My lesson ↓</button>}
       {chapterShown !== currentChapter && <button onClick={() => select(null)}>Back to my lesson</button>}
     </div>
     {chapters.map((chapter, chapterIndex) => {
@@ -60,7 +52,7 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
       const locked = first > completed && !activeChapter
       const cleared = chapter.drills.filter((_,i) => first+i < completed && !unearnedLevels.includes(first+i)).length
       const expression = greetingExpressions[pose]
-      return <section className="trail" key={chapter.title} ref={activeChapter ? current : null} aria-labelledby={`chapter-${chapterIndex}`}>
+      return <section className="trail" key={chapter.title} aria-labelledby={`chapter-${chapterIndex}`}>
         <header className={activeChapter ? 'trail-banner' : 'trail-divider'}>
           {activeChapter && <Meadow/>}
           <div>

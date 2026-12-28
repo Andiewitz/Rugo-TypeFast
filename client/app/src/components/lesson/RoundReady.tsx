@@ -1,7 +1,7 @@
 import { Icon } from '../Icon'
 import { Mascot } from '../Mascot'
 import { ROUNDS_PER_LEVEL } from './rounds'
-import { displayLessonCharacter } from './characters'
+import { LessonText } from './LessonText'
 import type { LessonResultData } from './useTypingLesson'
 
 type Props = {
@@ -35,8 +35,9 @@ export function RoundReady({ passed, saved, start, close, preview, name }: Props
         </div>
       </div>
       <section className="lesson-exercise">
-        <h2>Round {count + 1} preview</h2>
-        <div className="lesson-text">{[...preview].map(displayLessonCharacter).join('')}</div>
+        <h2>Up next · Round {count + 1} of {ROUNDS_PER_LEVEL}</h2>
+        <LessonText text={preview} input=""/>
+        <span className="screen-reader-only">{preview}</span>
       </section>
       <div className="round-options">
         <p>{saved ? <><Icon name="check" size={19} className="round-saved"/>Saved on this device</> : 'Storage unavailable. Stay here to keep your progress.'}</p>

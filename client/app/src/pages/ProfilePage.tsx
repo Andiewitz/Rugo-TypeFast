@@ -7,7 +7,7 @@ import { ActionDialog } from '../components/ActionDialog'
 import { Mascot } from '../components/Mascot'
 import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { ProfileStats } from '../components/ProfileStats'
 import { Achievements } from '../components/Achievements'
 import { streakSummary } from '../streak.ts'
@@ -234,7 +234,10 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
         </motion.div>
       </>}
     </div>
-    {profile && editing && <form className="profile-editor" aria-label="Edit profile"
+    <AnimatePresence>
+    {profile && editing && <motion.form className="profile-editor"
+      initial={{ opacity: 0, x: 48 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 48 }}
+      transition={{ duration: .2, ease: 'easeInOut' }} aria-label="Edit profile"
       onKeyDown={e => { if (e.key === 'Escape' && !confirm) { e.preventDefault(); cancel() } }}
       onChange={() => { dirty.current = true; setNotice(null) }} onSubmit={submit}>
       <h2>Edit profile</h2>
@@ -274,7 +277,8 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
         <button type="button" disabled={saving} className="identity-button" onClick={cancel}>Cancel</button>
         <button className="identity-button solid" type="submit" disabled={saving || !changed}>{saving ? 'Saving…' : 'Save profile'}</button>
       </footer>
-    </form>}
+    </motion.form>}
+    </AnimatePresence>
     <ActionDialog open={confirm} warning title="Discard your edits?" message="Your saved profile will stay as it was."
       cancelLabel="Keep editing" onCancel={() => setConfirm(false)}>
       <button className="run-discard" onClick={() => {

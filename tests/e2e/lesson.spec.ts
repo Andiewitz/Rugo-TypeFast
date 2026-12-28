@@ -242,3 +242,26 @@ test('watching a public result is reversible and manual handles disclose their l
   await button('Top 20').click()
   await expect(button('Watch @nina')).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('small viewports keep the path and practice on screen with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await setupLesson(page)
+  const fits = async () => {
+    for (const width of [320, 390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 768 })
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    }
+  }
+  await expect(page.getByLabel('Browse chapters')).toBeVisible()
+  await fits()
+  await page.getByRole('button', { name: 'Practice', exact: true }).click()
+  const start = page.getByRole('button', { name: 'Start sprint' })
+  await expect(start).toBeVisible()
+  await fits()
+  await page.setViewportSize({ width: 390, height: 504 })
+  await start.click()
+  await expect(page.locator('.pace-lines')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'Back to practice' })).toBeInViewport()
+  await expect(page.locator('.pace-panel')).toBeVisible()
+  expect(await page.locator('.pace-panel').evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0)
+})

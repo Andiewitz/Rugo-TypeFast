@@ -93,3 +93,14 @@
 @keyframes pace-arrive {
   from { opacity: .25; transform: translateY(7px); }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .pace-lines mark { animation: key-land .14s ease-in-out; }
+  .pace-low b { animation: time-notice .4s ease-in-out; }
+  .pace-drill { animation: pace-arrive .2s ease-in-out; }
+}
+@keyframes key-land { from { background: #d9cdff; } }
+@keyframes time-notice { 50% { text-shadow: 0 2px 18px #ffb561; } }
+
+/* Native dialogs can restore focus without dispatching a React focus event. */
+.pace-field:focus-within + .pace-hint button,
+.pace-field:not(:focus-within) + .pace-hint > span { display: none; }

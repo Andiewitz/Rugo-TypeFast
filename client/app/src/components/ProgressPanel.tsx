@@ -15,7 +15,7 @@ export function ProgressPanel({progress, navigate, goal, start, pending}: {pendi
   const streakState = streakSummary(progress.dates)
   const boundaries = dayBoundarySummary()
   const count = streakState.current
-  const stats = [{icon:'fire', value: count, label:'STREAK'}, {icon:'bolt', value: progress.xp, label:'TOTAL XP'}, {icon:'star', value: progress.bestWpm, label:'LESSON WPM'}] as const
+  const stats = [{icon:'fire', value: count, label:'STREAK'}, {icon:'bolt', value: progress.xp, label:'TOTAL XP'}, {icon:'star', value: progress.bestWpm, label:'BEST LESSON WPM'}] as const
   const minutes = goalMinutes(goal)
   const percent = Math.min(100, progress.todaySeconds / (minutes * 60) * 100)
   const seconds = Math.min(minutes * 60, Math.floor(progress.todaySeconds))

@@ -116,3 +116,16 @@
   40% { transform: translateY(2px); box-shadow: 0 0 transparent; background: #ffffff40; }
   72% { transform: translateY(-2px); }
 }
+/* The preview occupies the same typing line as the live round. */
+.round-break .round-summary { margin-block: clamp(8px,2vh,24px); }
+.round-summary .mascot.mascot-character { width:clamp(82px,13vh,130px); }
+.round-break .lesson-text .typing-cursor { animation: none; }
+.round-break .lesson-exercise h2 { line-height: 20px; }
+.round-track { margin-block: 10px; }
+.round-status { min-height: 25px; }
+@media (prefers-reduced-motion: no-preference) {
+  .round-break .lesson-exercise { animation: round-reveal .18s ease-in-out; }
+  .round-options button { transition: translate .16s ease-in-out, filter .16s ease-in-out; }
+  .round-options button:active { translate: 0 2px; }
+}
+@keyframes round-reveal { from { opacity: .62; } }

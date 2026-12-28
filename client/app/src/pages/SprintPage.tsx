@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ActionDialog } from '../components/ActionDialog'
 import { Mascot } from '../components/Mascot'
 import { TypingKeyboard } from '../components/lesson/TypingKeyboard'
@@ -15,6 +15,7 @@ const duration = SPRINT_SECONDS * 1000
 const seed = () => Math.floor(Math.random() * 4294967296)
 
 export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string; onBack: () => void; keyboardLayout: KeyboardLayoutId }) {
+  const reduced = useReducedMotion()
   const [run, setRun] = useState(seed)
   const [retry, setRetry] = useState(false)
   const [history, setHistory] = useState(() => sprintHistory(userId))
@@ -35,7 +36,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
   const done = left === 0
   const running = started !== null && !done
   const seconds = Math.ceil(left / 1000)
-  const exercise = done ? sprintDrill(score.words) : null
+  const exercise = useMemo(() => done ? sprintDrill(score.words) : null, [done, score.words])
   const delta = (speed ?? 0) - (history.last ?? 0)
   const best = !retry && (speed ?? 0) > history.best
   const activeDrill = drill !== null && drill !== exercise?.text
@@ -118,7 +119,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
       </div>
       <AnimatePresence>{guide && <motion.div className="pace-guide"
         initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-        transition={{ duration: .22, ease: 'easeInOut' }}>
+        transition={{ duration: reduced ? 0 : .22, ease: 'easeInOut' }}>
         <TypingKeyboard nextKey={nextKey} layout={keyboardLayout}/>
       </motion.div>}</AnimatePresence>
       {!running && <div className="pace-note"><Mascot small mood="encourage"/><span>Five matching characters make one word. Fixes improve your final match.<br/>Free practice · No course XP or lesson minutes.</span></div>}
@@ -136,7 +137,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
       {exercise && drill !== null && (activeDrill ? <label className="pace-drill">Type at your own pace · {exercise.text}
         <input autoFocus value={drill} onChange={e => setDrill(e.target.value)} autoComplete="off" spellCheck={false}/>
         {!exercise.text.startsWith(drill) && 'Backspace to correct the word.'}
-      </label> : <p role="status">Both words mastered in this drill!</p>)}
+      </label> : <p role="status">Both words matched. Nice recovery!</p>)}
       {!exercise && <p>{score.edits ? 'Try the same text slowly. Check the last letter before each space.' : 'Try a fresh passage and keep your rhythm steady.'}</p>}
       <div className="pace-actions">{activeDrill ? <button onClick={() => setDrill(null)}>Stop drill</button> : <>
         <button className="pace-primary" onClick={() => restart()}>New sprint</button>

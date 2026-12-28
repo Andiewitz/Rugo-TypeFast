@@ -96,3 +96,14 @@
   .chapter-picker button:active { transform: scale(.96); }
 }
 @keyframes reveal-chapter { from { opacity: .5; transform: translateY(8px); } }
+.chapter-path.path { gap: 16px; }
+.chapter-path .chapter-picker { margin: 0; width: 100%; }
+.chapter-path .trail-levels { margin-block: 24px 0; }
+.chapter-path .trail-stop { scroll-margin-bottom: 12px; }
+@media (min-width: 900px) and (max-height: 850px) {
+  .learning:has(.chapter-path) { padding-block: 18px 24px; }
+  .chapter-path .trail header { padding-block: 12px; }
+  .chapter-path .trail-coach .mascot.mascot-character { width: 105px; }
+  .chapter-path .trail-stop { min-height: 100px; }
+}
+@media(min-width: 900px) and (min-height: 760px) { .chapter-picker .jump-current { display: none; } }

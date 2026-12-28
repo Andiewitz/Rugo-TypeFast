@@ -166,3 +166,5 @@ The owner and visitor routes share the cover, identity and course records. The o
 Learn and Practice prioritize the most recently saved checkpoint. Older records without timestamps remain readable. Course practice can filter replays by chapter. The daily lesson goal shows minutes and seconds, while the separate optional ten-minute quest uses completed lesson time. Free practice has no lesson credit. The results page combines unconfirmed daily rewards in one status until the server responds.
 
 The activity league offers Watch and Unwatch on public entries. Name links open public profiles. Manual handles remain unverified, and missing scores only indicate that no public top-20 entry matched. The eight-handle watchlist is scoped to the current account on this browser.
+
+Custom practice preserves indentation, final spaces and line breaks. The target scrolls within a bounded area to keep the current line visible. Round previews reuse the lesson text and caret so that Enter can switch to typing immediately. Reduced motion removes decorative transitions and keyboard-guide expansion.
