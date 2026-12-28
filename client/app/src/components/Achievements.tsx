@@ -5,14 +5,14 @@ import { achievementSummary, achievementsFor, nextAchievement, type AchievementI
 import './Achievements.css'
 
 export function Achievements({ input }: { input: AchievementInput }) {
-  const all = achievementsFor(input)
+  const all = achievementsFor(input).sort((a,b) => Number(b.earned) - Number(a.earned))
   const summary = achievementSummary(input)
   return <section className="achievements" aria-labelledby="achievements-title">
     <header className="achievements-head">
       <div>
         <span className="achievements-eyebrow">Milestones</span>
         <h2 id="achievements-title">Achievements</h2>
-        <p>Every badge comes from your real progress. No extra rewards, just proof of the work.</p>
+        <p>Only you can see this collection.</p>
       </div>
       <div className={`achievements-summary ${summary.earned === summary.total ? 'is-complete' : ''}`} aria-label={`${summary.earned} of ${summary.total} achievements earned`}>
         <strong>{summary.earned} / {summary.total}</strong>

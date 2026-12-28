@@ -1,23 +1,25 @@
 import { AnimatedNumber } from '../motion/AnimatedNumber'
-import type { ProfileWeekStats } from '../profileApi'
+import type { ProfileStats as Stats } from '../profileApi'
+import { Icon } from './Icon'
 
-export function ProfileStats({ stats, week }: {
-  stats: { label: string; value: number }[]
-  week?: ProfileWeekStats
-}) {
-  return <>
-    <div className="profile-stat-grid">
-      {stats.map(stat => <div className="profile-stat" key={stat.label}>
-        <strong><AnimatedNumber value={stat.value}/></strong>
-        <span>{stat.label}</span>
-      </div>)}
-    </div>
-
-    {week && <div className="profile-week">
-      <span>This week</span>
-      <strong><AnimatedNumber value={week.lessons}/> lessons</strong>
-      <strong><AnimatedNumber value={week.xp}/> XP</strong>
-      <strong><AnimatedNumber value={week.best_wpm}/> best WPM</strong>
-    </div>}
-  </>
+export function ProfileStats({ stats }: { stats: Stats }) {
+  const { week } = stats
+  return <div className="identity-grid">
+    <section className="identity-card record">
+      <h2><Icon name="trophy"/>Course record</h2>
+      <dl>
+        <div><dt>Levels cleared</dt><dd>{stats.levels_cleared}</dd></div>
+        <div><dt>Lessons</dt><dd>{stats.lessons}</dd></div>
+        <div><dt>Total XP</dt><dd>{stats.xp}</dd></div>
+      </dl>
+    </section>
+    <section className="identity-card speed">
+      <h2><Icon name="bolt"/>Best lesson speed</h2>
+      {stats.lessons ? <strong><AnimatedNumber value={stats.best_wpm}/> WPM</strong> : <p>No completed lessons yet.</p>}
+      {week && <div className="week-note">
+        <b>This week</b>
+        <p>{week.lessons} {week.lessons === 1 ? 'lesson' : 'lessons'} · {week.xp} XP{week.lessons > 0 && ' · ' + week.best_wpm + ' WPM best'}</p>
+      </div>}
+    </section>
+  </div>
 }

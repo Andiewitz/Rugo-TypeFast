@@ -158,3 +158,7 @@ npm run test:lesson
 ```
 
 Course behavior is documented in [`learning-path.md`](learning-path.md).
+
+## Profile audiences
+
+The owner and visitor routes share the cover, identity and course records. The owner has an achievements collection and a device-only sprint record. The public link opens the independent visitor route, which reads only the public service response. Private owners have no share controls. The editor keeps Save and Cancel within reach, warns about handle changes, and resets league consent when switching to private.

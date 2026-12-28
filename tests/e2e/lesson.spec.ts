@@ -174,3 +174,44 @@ test('sprint keeps its word boundaries, handles Back and finishes once under a d
   await expect(input).toBeFocused()
   await expect(page.locator('#pace-target')).toContainText(words.slice(0, 3).join(' '))
 })
+
+test('publishing, previewing and withdrawing a profile keep audience boundaries', async ({ page }) => {
+  await setupLesson(page)
+  const stats = { levels_cleared: 2, lessons: 4, xp: 40, best_wpm: 32, week: { lessons: 2, xp: 20, best_wpm: 29 } }
+  let owner = { handle: 'maya', display_name: 'Maya', avatar_url: '', visibility: 'private', show_on_leaderboard: false, stats }
+  await page.route('**/v1/profile', route => {
+    if (route.request().method() === 'PATCH') owner = { ...owner, ...route.request().postDataJSON() }
+    return route.fulfill({ json: owner })
+  })
+  await page.context().route('**/v1/profiles/maya', route => route.fulfill({ json: {
+    handle: 'maya', display_name: 'Maya', avatar_url: '', stats,
+  } }))
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Profile').click()
+  await expect(button('Edit profile')).toBeInViewport()
+  await expect(button('Share link')).toHaveCount(0)
+  await button('Edit profile').click()
+  const check = page.getByLabel('Show me on leaderboards')
+  await expect(check).toBeDisabled()
+  await page.getByLabel('Visibility').selectOption('public')
+  await expect(check).not.toBeChecked()
+  await check.check()
+  await button('Save profile').click()
+  await expect(button('Edit profile')).toBeFocused()
+  for (const width of [1366, 390, 320]) {
+    await page.setViewportSize({ width, height: 768 })
+    await expect(button('Share link')).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'View as visitor' }).click()
+  const visitor = await popup
+  await expect(visitor.getByRole('heading', { name: 'Maya' })).toBeVisible()
+  await expect(visitor.getByText('Sprint best')).toHaveCount(0)
+  await visitor.close()
+  await button('Edit profile').click()
+  await page.getByLabel('Visibility').selectOption('private')
+  await expect(check).not.toBeChecked()
+  await button('Save profile').click()
+  await expect(button('Share link')).toHaveCount(0)
+})

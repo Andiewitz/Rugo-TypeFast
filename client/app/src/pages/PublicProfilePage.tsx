@@ -1,3 +1,4 @@
+import { ProfileHeader, ShareProfile } from '../components/ProfileHeader'
 import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
@@ -43,7 +44,7 @@ export function PublicProfilePage({ handle }: { handle: string }) {
       </a>
     </header>
 
-    <motion.section className="activity-card profile-card public-profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
+    <motion.section className="identity public-profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
       {view.status === 'loading' && <RugoLoader label="Finding this typist…"/>}
 
       {view.status === 'not_found' && <div className="public-profile-empty">
@@ -61,23 +62,8 @@ export function PublicProfilePage({ handle }: { handle: string }) {
       </div>}
 
       {view.status === 'ready' && <>
-        <header className="profile-head">
-          <div className="profile-avatar" aria-hidden="true">
-            {view.profile.avatar_url ? <img src={view.profile.avatar_url} alt="" referrerPolicy="no-referrer"/> : (view.profile.display_name.trim().charAt(0).toUpperCase() || 'Y')}
-          </div>
-          <div className="profile-identity">
-            <span className="profile-eyebrow">Public profile</span>
-            <h1>{view.profile.display_name}</h1>
-            <span className="profile-handle">@{view.profile.handle}</span>
-          </div>
-        </header>
-
-        <ProfileStats stats={[
-          { label: 'LEVELS', value: view.profile.stats.levels_cleared },
-          { label: 'TOTAL XP', value: view.profile.stats.xp },
-          { label: 'LESSONS', value: view.profile.stats.lessons },
-          { label: 'BEST WPM', value: view.profile.stats.best_wpm },
-        ]} week={view.profile.stats.week}/>
+        <ProfileHeader person={view.profile} actions={<ShareProfile handle={view.profile.handle} visitor/>}/>
+        <ProfileStats stats={view.profile.stats}/>
 
         <footer className="public-profile-footer">
           <p>Want a profile of your own? Practice typing with Rugo.</p>

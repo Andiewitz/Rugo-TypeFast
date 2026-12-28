@@ -1,3 +1,10 @@
+import { AccountMenu } from '../components/AccountMenu'
+import { ProfileHeader, ShareProfile } from '../components/ProfileHeader'
+import { achievementsFor } from '../achievements'
+import { sprintHistory } from '../sprintPassages'
+import { legacySprintBest } from '../sprint'
+import { ActionDialog } from '../components/ActionDialog'
+import { Mascot } from '../components/Mascot'
 import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
@@ -41,7 +48,8 @@ function validAvatarURL(value: string) {
   }
 }
 
-export function ProfilePage({ userId, showSettings, accessToken, signedIn, progress, syncVersion, signIn }: {
+export function ProfilePage({ start, userId, showSettings, accessToken, signedIn, progress, syncVersion, signIn }: {
+  start: () => void
   userId: string
   showSettings: boolean
   accessToken: string | null
@@ -54,11 +62,14 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
   const [editing, setEditing] = useState(showSettings)
   const [profile, setProfile] = useState<OwnProfile | null>(null)
   const [form, setForm] = useState<ProfileChanges>(emptyForm)
-  const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [shareNotice, setShareNotice] = useState<string | null>(null)
+  const [badges, setBadges] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const request = useRef(0)
   const [saving, setSaving] = useState(false)
   const shareLink = profile && profile.visibility === 'public' ? publicProfileURL(profile.handle, window.location.origin) : null
 
@@ -66,15 +77,13 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
     if (!signedIn || !accessToken) {
       setProfile(null)
       setLoadError(null)
-      setLoading(false)
       return
     }
+    const id = ++request.current
     let active = true
-    setLoading(true)
     setLoadError(null)
     fetchOwnProfile(accessToken).then(saved => {
-      if (!active) return
-      setLoading(false)
+      if (!active || id !== request.current) return
       if (!saved) {
         setLoadError('Your profile could not be loaded right now. Your local progress is still here.')
         return
@@ -84,7 +93,7 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
       cachePublicHandle(userId, saved)
     })
     return () => { active = false }
-  }, [signedIn, accessToken, syncVersion, userId])
+  }, [signedIn, accessToken, syncVersion, userId, refresh])
 
   const changed = Boolean(profile && Object.entries(formFrom(profile)).some(([key, value]) => form[key as keyof ProfileChanges] !== value))
   useEffect(() => {
@@ -137,138 +146,142 @@ export function ProfilePage({ userId, showSettings, accessToken, signedIn, progr
       setFormError(result.error)
       return
     }
+    setLoadError(null)
     setProfile(result.profile)
     setForm(formFrom(result.profile))
     dirty.current = false
     cachePublicHandle(userId, result.profile)
-    setShareNotice(null)
+    request.current++
+    closeEditor()
     setNotice('Profile saved.')
   }
 
-  async function copyShareLink() {
-    if (!shareLink) return
-    try {
-      await navigator.clipboard.writeText(shareLink)
-      setShareNotice('Link copied.')
-    } catch {
-      setShareNotice('Copy the link from the field above.')
-    }
+  function closeEditor() {
+    setEditing(false)
+    setConfirm(false)
+    setFormError(null)
+    requestAnimationFrame(() => editButton.current?.focus())
+  }
+  function cancel() {
+    if (saving) return
+    if (changed) setConfirm(true)
+    else closeEditor()
   }
 
-  if (signedIn && loading && !profile) {
-    return <main className="activity">
-      <motion.section className="activity-card profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-        <RugoLoader label="Gathering your stats…"/>
-      </motion.section>
-    </main>
-  }
+  const sprint = sprintHistory(userId)
+  const legacy = legacySprintBest(userId)
+  const input = { lessons: progress.lessons, completed: progress.completed, bestWpm: progress.bestWpm,
+    xp: progress.xp, streak: streakSummary(progress.dates).current }
+  const earned = achievementsFor(input).filter(item => item.earned)
+  const local = <section className="identity-card record local">
+    <h2>Sprint best</h2>
+    <p>{sprint.last !== null ? sprint.best + ' WPM' : 'No fresh sprints yet'} · On this device only</p>
+    {legacy > 0 && <p>Previous format · {legacy} WPM</p>}
+  </section>
 
-  const stats = profile ? [
-    { label: 'LEVELS', value: profile.stats.levels_cleared },
-    { label: 'TOTAL XP', value: profile.stats.xp },
-    { label: 'LESSONS', value: profile.stats.lessons },
-    { label: 'BEST WPM', value: profile.stats.best_wpm },
-  ] : [
-    { label: 'LEVELS', value: progress.completed },
-    { label: 'TOTAL XP', value: progress.xp },
-    { label: 'LESSONS', value: progress.lessons },
-    { label: 'BEST WPM', value: progress.bestWpm },
-  ]
-  const initial = (profile?.display_name || 'Y').trim().charAt(0).toUpperCase() || 'Y'
+  if (!signedIn) return <main className="identity guest-identity">
+    <section className="identity-card record">
+      <Mascot mood="happy"/>
+      <h1>Your practice</h1>
+      <p>Sign in to create a profile and save course progress. Guest sprints stay on this device.</p>
+      <button className="identity-button solid" onClick={signIn}>Log in or sign up</button>
+    </section>
+    {local}
+  </main>
 
-  return <main className="activity">
-    <motion.section className="activity-card profile-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-      <header className="profile-head">
-        <div className="profile-avatar" aria-hidden="true">
-          {profile?.avatar_url ? <img src={profile.avatar_url} alt="" referrerPolicy="no-referrer"/> : initial}
-        </div>
-        <div className="profile-identity">
-          <span className="profile-eyebrow">Your profile</span>
-          <h1>{profile?.display_name || 'Typist'}</h1>
-          <span className="profile-handle">@{profile?.handle || 'local'}</span>
-          {profile && <span className={`profile-badge ${profile.visibility}`}>{profile.visibility === 'public' ? 'Public profile' : 'Private profile'}</span>}
-        </div>
-      </header>
-
-      {loadError && <p className="profile-error" role="alert">{loadError}</p>}
-
-      {profile && <div className="profile-edit" data-unsaved={changed}>
-        {changed && <p role="status">Unsaved changes. Save your profile to apply them.</p>}
-        <button className="profile-edit-button" type="button" aria-controls="profile-settings" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-          <strong>{editing ? 'Hide settings' : 'Edit profile'}</strong>
-          <span>{profile.visibility === 'public' && profile.show_on_leaderboard ? 'League visible' : 'League hidden'}</span>
-        </button>
-      </div>}
-      {profile && <div id="profile-settings" className="profile-drawer" inert={!editing}>
-        <div className="profile-clip">
-          <form className="profile-form" onChange={() => { dirty.current = true; setNotice(null) }} onSubmit={submit}>
-            <div className="profile-form-head">
-              <h2>Profile settings</h2>
-              <span>Anyone with your link can see this profile when it is public.</span>
+  return <main className="identity" data-unsaved={changed}>
+    <div inert={editing && !!profile}>
+      <AccountMenu onOpenProfile={() => setBadges(false)}/>
+      {loadError && <p role="alert">{loadError} <button className="identity-button" onClick={() => setRefresh(refresh + 1)}>Try again</button></p>}
+      {!profile && !loadError && <RugoLoader label="Gathering your stats…"/>}
+      {profile && <>
+        <ProfileHeader person={profile}
+          status={<span className="identity-status">{shareLink
+            ? 'Public · League ' + (profile.show_on_leaderboard ? 'enabled' : 'off')
+            : 'Private · Only you'}</span>}
+          actions={<>
+            <button className="identity-button solid" ref={editButton} onClick={() => { setEditing(true); setNotice(null) }}>Edit profile</button>
+            {shareLink && <>
+              <a className="identity-button" href={shareLink} target="_blank" rel="noreferrer">View as visitor</a>
+              <ShareProfile key={profile.handle} handle={profile.handle}/>
+            </>}
+          </>}>
+          <div className="identity-tabs">
+            {['Overview','Achievements'].map((name,i) => <button key={name} aria-pressed={badges === !!i} onClick={() => setBadges(!!i)}>
+              {name}{badges === !!i && <motion.i layoutId="profile-tab" transition={{ duration: .22, ease: 'easeInOut' }}/>}
+            </button>)}
+          </div>
+        </ProfileHeader>
+        {notice && <p role="status" className="profile-notice">{notice}</p>}
+        <motion.div key={String(badges)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .23, ease: EASE }}>
+          {badges ? <div className="identity-card record"><Achievements input={input}/></div> : <>
+            <ProfileStats stats={profile.stats}/>
+            <div className="identity-grid">
+              {local}
+              <section className="identity-card record">
+                <h2>{earned.length ? 'Highlights · Only you' : 'Your first milestone'}</h2>
+                {earned.length ? <button className="identity-button" onClick={() => setBadges(true)}>★ {earned[0].title} · {earned.length} earned →</button>
+                  : <button className="identity-button" onClick={start}>Start a lesson</button>}
+              </section>
             </div>
-            <div className="profile-form-row">
-              <label>Visibility
-                <select value={form.visibility} onChange={event => setForm(old => ({ ...old, visibility: event.target.value === 'private' ? 'private' : 'public' }))}>
-                  <option value="public">Public</option>
-                  <option value="private">Private</option>
-                </select>
-              </label>
-              <label className="profile-check">
-                <input type="checkbox" checked={form.show_on_leaderboard} onChange={event => setForm(old => ({ ...old, show_on_leaderboard: event.target.checked }))}/>
-                Show me on leaderboards
-              </label>
-            </div>
-            <p className="profile-hint">You appear on the daily leaderboard only when your profile is public and "Show me on leaderboards" is checked.</p>
-            <label>Handle
-              <input value={form.handle} onChange={event => setForm(old => ({ ...old, handle: event.target.value }))} maxLength={20} autoComplete="off" spellCheck={false}/>
-            </label>
-            <p className="profile-hint">3–20 lowercase letters, numbers, or underscores.</p>
-            <label>Display name
-              <input value={form.display_name} onChange={event => setForm(old => ({ ...old, display_name: event.target.value }))} maxLength={40}/>
-            </label>
-            <label>Avatar URL
-              <input type="url" value={form.avatar_url} onChange={event => setForm(old => ({ ...old, avatar_url: event.target.value }))} placeholder="https://example.com/avatar.png" spellCheck={false}/>
-            </label>
-            {formError && <p className="profile-error" role="alert">{formError}</p>}
-            {notice && <p className="profile-notice" role="status">{notice}</p>}
-            <button className="primary-button profile-save" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
-          </form>
-        </div>
-      </div>}
-
-      <ProfileStats stats={stats} week={profile?.stats.week}/>
-
-      <Achievements input={{
-        lessons: progress.lessons,
-        completed: progress.completed,
-        bestWpm: progress.bestWpm,
-        xp: progress.xp,
-        streak: streakSummary(progress.dates).current,
-      }}/>
-
-      {profile && <section className="profile-share" aria-labelledby="profile-share-title">
-        <h2 id="profile-share-title">Share profile</h2>
-        <p>{shareLink ? 'Anyone with this link can see your stats.' : 'Make your profile public to share a link to it.'}</p>
-        {shareLink && <div className="profile-share-row">
-          <input readOnly value={shareLink} aria-label="Public profile link" onFocus={event => event.currentTarget.select()}/>
-          <button className="profile-share-button" type="button" onClick={copyShareLink}>Copy link</button>
-          <a className="profile-share-open" href={shareLink} target="_blank" rel="noreferrer">View</a>
-        </div>}
-        {shareNotice && <p className="profile-notice" role="status">{shareNotice}</p>}
-      </section>}
-
-      {!signedIn && <div className="profile-signin">
-        <p>Sign in to claim a handle and keep these stats across your devices.</p>
-        <button className="primary-button" type="button" onClick={signIn}>Log in or sign up</button>
-      </div>}
-
-      {signedIn && !profile && !loading && !loadError && <p className="profile-error" role="alert">Your profile is not available right now.</p>}
-
       {(progress.legacyCourse || progress.previousCourse) && <section className="profile-history">
         <h2>Course history</h2>
         {progress.legacyCourse && <p>Previous course: {progress.legacyCourse.completed} of 6 levels completed.{progress.legacyCourse.stars.some(Boolean) && ` Best stars: ${progress.legacyCourse.stars.map((stars, index) => stars ? `level ${index + 1}: ${stars}` : null).filter(Boolean).join(', ')}.`}</p>}
         {progress.previousCourse && <details className="previous-course"><summary>Previous chapter course: {progress.previousCourse.completed} of 39 levels completed</summary><p>{progress.previousCourse.stars.some(Boolean) ? progress.previousCourse.stars.map((stars, index) => stars ? `Level ${index + 1}: ${stars} star${stars === 1 ? '' : 's'}` : null).filter(Boolean).join(' · ') : 'No star ratings were recorded.'}</p></details>}
       </section>}
-    </motion.section>
+
+          </>}
+        </motion.div>
+      </>}
+    </div>
+    {profile && editing && <form className="profile-editor" aria-label="Edit profile"
+      onKeyDown={e => { if (e.key === 'Escape' && !confirm) { e.preventDefault(); cancel() } }}
+      onChange={() => { dirty.current = true; setNotice(null) }} onSubmit={submit}>
+      <h2>Edit profile</h2>
+      <fieldset disabled={saving}>
+        <label>Display name
+          <input autoFocus value={form.display_name} onChange={e => setForm({...form, display_name:e.target.value})} maxLength={40}/>
+        </label>
+        <label>Handle
+          <input value={form.handle} onChange={e => setForm({...form, handle:e.target.value})} maxLength={20} autoComplete="off" spellCheck={false}/>
+        </label>
+        {!handlePattern.test(form.handle) ? <p>Use 3–20 lowercase letters, numbers or underscores.</p> :
+          form.handle !== profile.handle && <p>Your old link will stop working. The old handle will be available to others.</p>}
+        <details>
+          <summary>Use an image link</summary>
+          <label>Avatar URL
+            <input type="url" value={form.avatar_url} onChange={e => setForm({...form,avatar_url:e.target.value})} placeholder="https://example.com/avatar.png"/>
+          </label>
+          <p>Leave blank to use your initial.</p>
+        </details>
+        <label>Visibility
+          <select value={form.visibility} onChange={e => setForm({...form,
+            visibility:e.target.value === 'public' ? 'public' : 'private',
+            show_on_leaderboard:e.target.value === 'public' && form.show_on_leaderboard })}>
+            <option value="private">Private</option>
+            <option value="public">Public</option>
+          </select>
+        </label>
+        <p>{form.visibility === 'private' ? 'Only you can see your profile. Saving removes you from the league.' :
+          'Anyone with your link can see your name, handle, picture and course records, including this week.'}</p>
+        <label className="identity-check">
+          <input type="checkbox" disabled={form.visibility === 'private'} checked={form.show_on_leaderboard} onChange={e => setForm({...form,show_on_leaderboard:e.target.checked})}/>
+          Show me on leaderboards
+        </label>
+      </fieldset>
+      {formError && <p role="alert">{formError}</p>}
+      <footer>
+        <button type="button" disabled={saving} className="identity-button" onClick={cancel}>Cancel</button>
+        <button className="identity-button solid" type="submit" disabled={saving || !changed}>{saving ? 'Saving…' : 'Save profile'}</button>
+      </footer>
+    </form>}
+    <ActionDialog open={confirm} warning title="Discard your edits?" message="Your saved profile will stay as it was."
+      cancelLabel="Keep editing" onCancel={() => setConfirm(false)}>
+      <button className="run-discard" onClick={() => {
+        if (profile) setForm(formFrom(profile))
+        dirty.current = false
+        closeEditor()
+      }}>Discard changes</button>
+    </ActionDialog>
   </main>
 }

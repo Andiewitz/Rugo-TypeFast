@@ -374,11 +374,11 @@ export function LearnPage() {
             : page === 'Quests'
               ? <QuestsPage syncState={syncState} progress={progress} signedIn={authStatus === 'signed-in'} signIn={() => openAuthPrompt('signin', 'Log in or sign up to keep your daily quests.')} startLesson={() => startLesson(nextLessonIndex)} openLeagues={() => navigate('Leagues')}/>
             : page === 'Profile'
-              ? <ProfilePage key={userId} userId={userId} showSettings={profileSettings} accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
+              ? <ProfilePage start={() => startLesson(nextLessonIndex)} key={userId} userId={userId} showSettings={profileSettings} accessToken={accessToken} signedIn={authStatus === 'signed-in'} progress={progress} syncVersion={accountSyncVersion} signIn={() => openAuthPrompt('signin', 'Log in or sign up to claim your profile.')}/>
               : <SettingsPage goal={preferences.goal} onGoalChange={goal => savePreferences({...preferences, goal})} onLayoutChange={setKeyboardLayout}/>}
       </motion.div>
     </AnimatePresence>
-    {(authStatus !== 'signed-out' || !['Quests', 'Leagues', 'Profile'].includes(page)) &&
+    {page !== 'Profile' && (authStatus !== 'signed-out' || !['Quests', 'Leagues'].includes(page)) &&
       <ProgressPanel pending={syncState !== 'confirmed'} start={() => startLesson(nextLessonIndex)} goal={preferences.goal} progress={progress} navigate={navigate}/>}
     {userId && (storageUnavailable || rejected > 0 || syncState !== 'confirmed') &&
       <div className="storage-notice" role="status">
