@@ -106,3 +106,5 @@
 .pace-field:not(:focus-within) + .pace-hint > span { display: none; }
 .sprint-frame .pace-tools button.sound-toggle { padding: 0; }
 .pace-tools > span { margin-left: auto; }
+.pace-result .rugo-jump { width: min(225px, 29vh, 100%); margin: 0 auto; }
+.pace-result .rugo-jump .mascot { width: 46%; height: auto; margin: 0; }

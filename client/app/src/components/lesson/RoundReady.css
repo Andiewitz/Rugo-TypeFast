@@ -1,0 +1,145 @@
+.round-track { display:flex; gap:4px; margin:14px 0 22px; }
+.round-track i { height:9px; flex:1; border-radius:10px; background:#dfd9fa; }
+.round-track .passed { background:#29c691; }
+.round-options kbd { font:700 12px Nunito,sans-serif; margin-left:8px; border:1px solid #ffffffaa; padding:1px 5px; border-radius:5px; }
+
+.round-saved {
+  vertical-align: middle;
+  margin: 0 7px 2px 0;
+  color: white;
+  padding: 2px;
+  background: #0a926b;
+  border-radius: 50%;
+}
+.round-saved path { stroke-width: 3; }
+.round-options kbd { display: inline-block; box-shadow: 0 2px #ffffff77; }
+.round-options button:focus-visible { outline: 3px solid #ffaf36; outline-offset: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .round-track [data-latest] {
+    position: relative;
+    background: #dfd9fa;
+  }
+  .round-track [data-latest]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: #29c691;
+    transform-origin: left;
+    animation: bank-round .5s cubic-bezier(.23,1,.32,1) both;
+  }
+  .round-saved path {
+    stroke-dasharray: 22;
+    animation: check-saved .32s .18s ease-out backwards;
+  }
+  .round-options .run-primary { animation: action-rise .32s .1s backwards; }
+  .round-options kbd { animation: enter-key .35s .52s; }
+  .round-options button:hover kbd { background: #ffffff28; }
+}
+@keyframes bank-round {
+  from { transform: scaleX(0); }
+  55% { transform: scale(1,1.4); box-shadow: 0 0 0 4px #29c6913d; }
+  to { transform: none; box-shadow: 0 0 0 8px transparent; }
+}
+@keyframes check-saved {
+  from { stroke-dashoffset: 22; }
+}
+@keyframes enter-key {
+  40% { transform: translateY(2px); box-shadow: 0 0 transparent; background: #ffffff40; }
+  72% { transform: translateY(-2px); }
+}
+.round-break {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: clamp(14px,3vh,28px) max(16px,4vw);
+  background: linear-gradient(#f1edff, #fcfbff 55%, #faf8ff);
+  color: var(--ink);
+}
+.round-break .meadow { z-index: -1; }
+.round-status {
+  display: flex; gap: 20px; align-items: center;
+  margin: 0 auto; width: min(840px,100%);
+}
+.round-status > div { flex: 1; }
+.round-label { display: flex; gap: 6px; justify-content: space-between; align-items: center; font-weight: 800; color: #554e7e; }
+.round-label strong { font: 600 19px var(--display); color: var(--ink); }
+.round-track { margin: 10px auto 0; }
+.round-summary {
+  display: flex; flex-direction: column; align-items: center;
+  width: min(600px,100%); margin: auto; text-align: center; padding-top: 8px;
+}
+.round-summary .rugo-jump { width: min(100%,clamp(170px,38vh,350px)); }
+.round-summary h1 {
+  color: var(--ink);
+  font: 650 clamp(32px,5.8vh,52px)/1.14 var(--display);
+  margin: 12px 0;
+}
+.round-medals { display: flex; align-items: center; gap: 8px; font-weight: 900; }
+.round-medals > span {
+  display: flex; align-items: center; justify-content: center;
+  padding: 7px 13px; border-radius: 14px;
+  color: #945008; background: #fff0c8; border-bottom: 3px solid #ffde84;
+  font-variant-numeric: tabular-nums;
+}
+.round-medals > span > span:first-of-type { margin-right: 4px; }
+.round-medals > span:nth-child(2) > span { margin-right: 0; }
+.round-medals > span:nth-child(2) { background: #d4faef; color: #087656; border-color: #a1ecd4; }
+.round-medals > span:last-child { background: #ede7ff; color: #6244be; border-color: #d9cfff; }
+.round-medals svg { margin-right: 5px; }
+.round-medals > span:first-child svg { fill: #ffbe2f; }
+.round-preview-card {
+  width: 100%; min-width: 0; margin: clamp(16px,3vh,28px) 0;
+  padding: clamp(12px,2vh,20px); background: white;
+  border: 2px solid #e3dffb; border-radius: 24px; box-shadow: 0 4px #e9e5fa;
+}
+.round-preview-card h2 { font: 600 14px var(--display); color: #6540c4; text-transform: uppercase; letter-spacing: .05em; margin: 0; }
+.round-preview-card .lesson-text {
+  font-size: clamp(19px,3.5vh,29px); line-height: 1.5;
+  max-height: 3em; margin: 8px 0 0; overflow: auto; pointer-events: auto;
+  color: #49416e;
+}
+.round-preview-card .lesson-text .typing-cursor { animation: none; }
+.round-options { display: flex; width: 100%; gap: 14px; }
+.round-options button { flex: 1; margin: 0; min-height: 54px; padding: 6px; }
+.round-options button:hover { filter: brightness(.96); }
+.round-options button.run-primary { flex: 1.45; order: 1; font-size: 18px; }
+.round-save-status { color: #554e75; margin: 14px 0 0; font-weight: 750; font-size: 14px; }
+@media (max-width:560px) {
+  .round-status { gap: 8px; }
+  .round-label { font-size: 13px; flex-wrap: wrap; }
+  .round-label strong { font-size: 16px; }
+  .round-medals { font-size: 13px; gap: 5px; }
+  .round-medals > span { padding: 6px 8px; }
+  .round-medals svg { width: 16px; }
+  .round-options { flex-direction: column; gap: 9px; }
+  .round-options button.run-primary { order: 0; }
+  .round-options kbd { display: none; }
+  .round-preview-card { border-radius: 18px; }
+}
+@media (max-height: 625px) {
+  .round-summary .rugo-jump { width: 20vh; }
+  .round-summary h1 { margin: 5px 0; font-size: 27px; }
+  .round-label { font-size: 13px; }
+  .round-medals > span { padding-block: 3px; }
+  .round-preview-card { margin: 12px 0; padding: 8px; }
+  .round-options button { min-height: 44px; }
+  .round-save-status { margin-top: 7px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .round-summary h1 { animation: medal-pop .45s .09s cubic-bezier(.17,1.48,.39,1) backwards; }
+  .round-medals > span { animation: medal-pop .36s .18s cubic-bezier(.19,1.48,.38,1) backwards; }
+  .round-medals > span:nth-child(2) { animation-delay: .26s; }
+  .round-medals > span:nth-child(3) { animation-delay: .34s; }
+  .round-preview-card { animation: action-rise .38s .14s ease-in-out backwards; }
+  .round-options button { animation: action-rise .32s .23s backwards; }
+  .round-save-status { animation: action-rise .26s .33s backwards; }
+  .round-saved path { animation-delay: .46s; }
+  .round-options button:active kbd { translate: 0 2px; }
+}
+@keyframes medal-pop {
+  from { opacity: 0; transform: translateY(11px) rotate(-5deg) scale(.66); }
+}

@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useSound } from '../sound/SoundProvider'
 import { SoundToggle } from '../components/SoundToggle'
 import { ActionDialog } from '../components/ActionDialog'
+import { RugoJump } from '../components/RugoJump'
 import { Mascot } from '../components/Mascot'
 import { TypingKeyboard } from '../components/lesson/TypingKeyboard'
 import { SprintTrack } from '../components/SprintTrack'
@@ -130,7 +131,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
       </motion.div>}</AnimatePresence>
       {!running && <div className="pace-note"><Mascot small mood="encourage"/><span>Five matching characters make one word. Fixes improve your final match.<br/>Free practice · No course XP or lesson minutes.</span></div>}
     </> : <section className="pace-panel pace-result">
-      <Mascot mood={best ? 'celebrate' : 'happy'}/>
+      <RugoJump/>
       <h2 ref={title} tabIndex={-1}>{retry ? 'Repeat complete' : history.last === null ? 'Your sprint baseline' : best ? 'New sprint best!' : 'Sprint complete'}</h2>
       <strong>{speed} WPM</strong>
       <p>{retry ? 'Same passage · Your record stays separate.' : history.last === null ? 'Compare your next fresh run on this device.' :

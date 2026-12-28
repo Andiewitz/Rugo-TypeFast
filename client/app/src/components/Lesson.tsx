@@ -7,6 +7,10 @@ import { LessonHeader } from './lesson/LessonHeader'
 import { HomeRowIntro } from './lesson/HomeRowIntro'
 import { ChapterIntro } from './lesson/ChapterIntro'
 import { alignCaret } from './lesson/edits'
+import { RugoLoader } from './RugoLoader'
+import { Meadow } from './Meadow'
+import { beatLength } from '../motion/openingBeat'
+import { useSound } from '../sound/SoundProvider'
 import { RoundReady } from './lesson/RoundReady'
 import { describeKey } from './lesson/mistakes'
 import { LessonText } from './lesson/LessonText'
@@ -35,8 +39,16 @@ function lessonMeta(index: number, serverLesson?: ServerLesson | null): LessonMe
   return { minWpm: bundled.minWpm, maxMistakes: bundled.maxMistakes, caseSensitive: bundled.caseSensitive, name: bundled.name, chapterIndex: bundled.chapterIndex, levelIndex: bundled.levelIndex }
 }
 
-function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, warmup, leave, discard, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; rehearse: () => void; warmup: boolean; leave: () => boolean; discard: () => boolean; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {
+function RoundAttempt({ launch, index, text, round, bestWpm, entrance, meta, rehearse, warmup, leave, discard, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { launch: boolean; index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; rehearse: () => void; warmup: boolean; leave: () => boolean; discard: () => boolean; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {
   const state = useTypingLesson(text, warmup ? 0 : meta.minWpm, warmup ? Infinity : meta.maxMistakes, meta.caseSensitive, round === ROUNDS_PER_LEVEL - 1, onRoundComplete)
+  // The actual field owns focus from frame one. A fast typist can break
+  // through the animation without us replaying keys or starting a clock.
+  const [flight, setFlight] = useState(() => launch ? beatLength() : 0)
+  useEffect(() => {
+    if (!flight) return
+    const timer = window.setTimeout(() => setFlight(0), flight + 160)
+    return () => window.clearTimeout(timer)
+  }, [flight])
   const mismatch = [...state.input].findIndex((char, i) => char !== text[i])
   const hasError = mismatch >= 0
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -73,7 +85,13 @@ function RoundAttempt({ index, text, round, bestWpm, entrance, meta, rehearse, w
     ? { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: DUR.base, ease: EASE, delay } }
     : { initial: false as const }
 
-  return <motion.main className={entrance ? 'lesson-screen' : 'lesson-screen round-start'} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
+  return <motion.main onKeyDownCapture={flight ? () => setFlight(0) : undefined}
+    className={entrance ? 'lesson-screen' : 'lesson-screen round-start'} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: DUR.quick, ease: EASE }}><div className="lesson-content">
+    {!!flight && !state.hasTyped && !state.paused && <div className="flight-screen"
+      onMouseDown={event => event.preventDefault()} onClick={() => { setFlight(0); inputRef.current?.focus() }}>
+      <Meadow/>
+      <RugoLoader round label={`Round ${round + 1} of ${ROUNDS_PER_LEVEL}`}/>
+    </div>}
     <motion.div {...step(.02)}>
       <LessonHeader untimed={warmup} paused={state.paused} pause={pause} progress={(round + (warmup ? 0 : state.input.length / text.length)) / ROUNDS_PER_LEVEL * 100} combo={state.combo} wpm={state.wpm} accuracy={state.accuracy} hasTyped={state.hasTyped} hasError={hasError} mistakeCount={state.mistakeCount} maxMistakes={meta.maxMistakes} elapsedMs={state.elapsedMs} bestWpm={bestWpm} milestone={state.milestone} onDismissMilestone={state.dismissMilestone} onClose={pause}/>
     </motion.div>
@@ -124,7 +142,14 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
   const [retries, setRetries] = useState(saved?.retries ?? { count: 0, seconds: 0, mistakes: {} })
   const [warmup, setWarmup] = useState(false)
   const [rehearsed, setRehearsed] = useState(false)
-  const [ready, setReady] = useState(false)
+  const { play } = useSound()
+  const [phase, setPhase] = useState<'typing' | 'ready' | 'launch'>('typing')
+  function advance() {
+    const animate = beatLength() > 0
+    play(animate ? 'launch' : 'select')
+    setPhase(animate ? 'launch' : 'typing')
+    window.scrollTo(0, 0)
+  }
   const [saveError, setSaveError] = useState(false)
   const lesson = lessons[index]
   const meta = lessonMeta(index, serverLesson)
@@ -155,7 +180,7 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
       onFinish(index, final.seconds + retries.seconds, final.wpm, final.accuracy)
     } else {
       setSaveError(!store.save({ savedAt: Date.now(), rounds, passed: next, retries }))
-      setReady(true)
+      setPhase('ready')
       setCompletedRounds(next)
       setRound(round + 1)
       setAttempt(0)
@@ -172,12 +197,14 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
     return true
   }
   function retryRound(untimed = false) {
+    setPhase('typing')
     setWarmup(untimed)
     setRehearsed(false)
     setAttempt(value => value + 1)
     window.scrollTo(0, 0)
   }
   function retryLevel() {
+    setPhase('typing')
     onReplay()
     setRetries({ count: 0, seconds: 0, mistakes: {} })
     setSaveError(false)
@@ -193,11 +220,11 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
       <button onClick={onClose}>Leave lesson</button>
     </section>
   </main>
-  if (ready) return <RoundReady name={meta.name} preview={rounds[round]} passed={completedRounds} saved={!saveError} start={() => setReady(false)} close={onClose}/>
+  if (phase === 'ready') return <RoundReady name={meta.name} preview={rounds[round]} passed={completedRounds} saved={!saveError} start={advance} close={onClose}/>
   if (finalResult) return <LessonResult maxMistakes={meta.maxMistakes} goalWpm={meta.minWpm} index={index} xpReward={xpReward} bestBefore={bestBefore} retries={retries} result={finalResult} onRetry={retryLevel} onContinue={onClose} onNext={onNext} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues}/>
   return <>
     {saveError && <p role="alert" className="storage-notice">Couldn’t save this round on this device. Keep the lesson open.</p>}
-    <RoundAttempt leave={leave} discard={discard} key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={() => retryRound()} rehearse={() => retryRound(true)} warmup={warmup} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues} keyboardLayout={keyboardLayout}/>
+    <RoundAttempt launch={phase === 'launch'} leave={leave} discard={discard} key={`${round}-${attempt}`} index={index} text={rounds[round]} round={round} bestWpm={bestBefore} entrance={round === 0 && attempt === 0} meta={meta} onClose={onClose} onRoundComplete={completeRound} onRetry={() => retryRound()} rehearse={() => retryRound(true)} warmup={warmup} daily={daily} onOpenQuests={onOpenQuests} onOpenLeagues={onOpenLeagues} keyboardLayout={keyboardLayout}/>
   </>
 }
 

@@ -86,3 +86,25 @@
 }
 @keyframes loader-sweep { from { width: 6%; } to { width: var(--distance, 88%); } }
 @keyframes loader-stripes { to { background-position: 49px 0; } }
+
+.flight-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flight-screen { animation: fly-through 1.2s ease-in-out both; }
+  .flight-screen .loader-keys kbd { animation-iteration-count: 1; }
+}
+@keyframes fly-through {
+  from { opacity: .82; }
+  12%, 84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (max-height: 415px) {
+  .lesson-wait .rugo-jump, .flight-screen .rugo-jump { width: 155px; }
+  .lesson-wait, .flight-screen { padding: 5px; gap: 3px; }
+  .lesson-wait .rugo-loader, .flight-screen .rugo-loader { padding: 6px; gap: 10px; font-size: 18px; }
+}

@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { motion } from 'motion/react'
 import { Meadow } from '../Meadow'
+import { RugoJump } from '../RugoJump'
 import { Mascot } from '../Mascot'
 import { lessons } from '../../curriculum'
 import { Icon } from '../Icon'
@@ -52,7 +53,7 @@ export function LessonResult({ round = 0, onRehearse, retries, index, maxMistake
     <div className="result-content">
       <section className="result-celebration">
         {result.passed && <div className="result-confetti" aria-hidden="true">{confettiPieces.map((piece, i) => <i key={i} className={piece.round ? 'is-round' : ''} style={{ '--left': `${piece.left}%`, '--delay': `${piece.delay}ms`, '--duration': `${piece.duration}ms`, '--rotate': `${piece.rotate}deg`, background: piece.color } as CSSProperties} />)}</div>}
-        <motion.div className="result-rugo" initial={{ opacity: 0, scale: .55, y: 18 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ ...SPRING.bouncy, delay: .05 }}><Mascot mood={result.passed ? 'celebrate' : 'encourage'}/></motion.div>
+        {result.passed ? <RugoJump/> : <motion.div className="result-rugo" initial={{ opacity: 0, scale: .55, y: 18 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ ...SPRING.bouncy, delay: .05 }}><Mascot mood="encourage"/></motion.div>}
         {result.passed && <div className="result-stars" aria-label={`${stars} out of 3 stars`}>{[1,2,3].map(n=><Icon key={n} name="star" size={46} className={n <= stars ? 'result-star-earned' : 'result-star-empty'}/>)}</div>}
         {!result.passed && <strong className="retry-status">Round {round + 1} of 10 · {round} passed</strong>}
         <motion.h1 ref={heading} tabIndex={-1} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.base, ease: EASE, delay: .22 }}>{title}</motion.h1>
