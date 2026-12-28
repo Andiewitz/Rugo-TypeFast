@@ -119,3 +119,17 @@
 }
 @keyframes twinkle { from { opacity: .5; transform: scale(.8); } to { opacity: 1; transform: scale(1.2); } }
 @keyframes portrait-pop { from { opacity: .4; transform: scale(.94) translateY(6px); } }
+
+.profile-notice { display: flex; align-items: center; gap: 7px; }
+.profile-notice svg { border-radius: 50%; color: white; padding: 2px; background: var(--leaf); }
+@media (prefers-reduced-motion: no-preference) {
+  .profile-notice { animation: action-rise .32s ease-in-out; }
+  .profile-notice path { stroke-dasharray: 22; animation: check-saved .38s .12s backwards; }
+  .identity-tabs button[aria-pressed=true] i { animation: tab-ink .32s ease-in-out; }
+  .identity-cover .mascot { transform-origin: bottom; animation: greet-profile .65s ease-in-out; }
+}
+@keyframes tab-ink { 40% { scale: .77 1.5; } 77% { scale: 1.06 .9; } }
+@keyframes greet-profile {
+  from { translate: 0 70%; rotate: 9deg; }
+  62% { translate: 0 -8%; rotate: -6deg; }
+}

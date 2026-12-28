@@ -6,6 +6,7 @@ import { sprintHistory } from '../sprintPassages'
 import { legacySprintBest } from '../sprint'
 import { ActionDialog } from '../components/ActionDialog'
 import { Mascot } from '../components/Mascot'
+import { Icon } from '../components/Icon'
 import { useSound } from '../sound/SoundProvider'
 import { RugoLoader } from '../components/RugoLoader'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -219,7 +220,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
             </button>)}
           </div>
         </ProfileHeader>
-        {notice && <p role="status" className="profile-notice">{notice}</p>}
+        {notice && <p role="status" className="profile-notice"><Icon name="check" size={20}/>{notice}</p>}
         <motion.div key={String(badges)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .23, ease: EASE }}>
           {badges ? <div className="identity-card record"><Achievements input={input}/></div> : <>
             <ProfileStats stats={profile.stats}/>

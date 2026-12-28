@@ -164,11 +164,11 @@
 .key-repair kbd { background:#fee5ec; padding:1px 6px; border-radius:4px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .round-start .lesson-goals span:first-child {
+  .round-start:not(:has(.flight-screen)) .lesson-goals span:first-child {
     animation: next-round .33s cubic-bezier(.2,1.4,.35,1);
   }
-  .round-start .keyboard-rows { animation: keys-ready .25s ease-out; }
-  .round-start .lesson-exercise { animation: exercise-ready .5s ease-out; }
+  .round-start:not(:has(.flight-screen)) .keyboard-rows { animation: keys-ready .25s ease-out; }
+  .round-start:not(:has(.flight-screen)) .lesson-exercise { animation: exercise-ready .5s ease-out; }
 }
 @keyframes next-round {
   from { opacity: .5; transform: translateX(-14px); color: var(--iris); }

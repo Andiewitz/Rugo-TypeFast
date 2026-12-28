@@ -67,6 +67,8 @@ test('passed rounds survive leaving and reopening a lesson', async ({ page }) =>
   await page.keyboard.press('Escape')
   await expect(page.getByRole('textbox')).toBeFocused()
   await expect(page.getByRole('textbox')).toHaveValue('gas')
+  await expect(page.getByText(/Timer paused/)).toBeHidden()
+  await expect(page.locator('.lesson-stats')).not.toContainText('0:00')
   await page.getByRole('button', { name: 'Close lesson' }).click()
   await dialog.getByRole('button', { name: 'Save & leave' }).click()
   const resume = page.getByRole('button', { name: /Resume round 2/ })
@@ -343,4 +345,27 @@ test('a clear celebrates, then Enter launches the next round without running the
   await expect(page.locator('.flight-screen')).toHaveCount(0)
   await page.keyboard.type('f')
   await expect(input).toHaveValue('f')
+})
+
+test('key feedback follows actual input, restarts on repeats and respects reduced motion', async ({ page }) => {
+  await setupLesson(page)
+  await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
+  await page.getByRole('button', { name: 'Let’s practice' }).click()
+  // Record the keystroke targets without depending on the render speed of CI.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      if (typeof options === 'object' && options.id === 'keystroke') {
+        document.body.dataset.played = (document.body.dataset.played || '') + this.getAttribute('data-key')
+      }
+      return animate.call(this, frames, options)
+    }
+  })
+  await page.keyboard.type('ff')
+  await expect(page.locator('body')).toHaveAttribute('data-played', 'ff')
+  await page.keyboard.press('Backspace')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.keyboard.type('a')
+  await expect(page.getByRole('textbox')).toHaveValue('fa')
+  await expect(page.locator('body')).toHaveAttribute('data-played', 'ff')
 })

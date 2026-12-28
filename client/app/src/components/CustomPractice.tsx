@@ -174,7 +174,7 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
             setMode('done')
           }}>Submit attempt</button>
         </div>}
-        <TypingKeyboard nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])} layout={keyboardLayout}/>
+        <TypingKeyboard input={input} nextKey={text[input.length]} hasError={[...input].some((char, index) => char !== text[index])} layout={keyboardLayout}/>
         <div className="custom-practice-actions">
           <button type="button" className="custom-practice-secondary" onClick={() => input && mode === 'practice' ? setConfirm('edit') : edit()}>Edit text</button>
         </div>

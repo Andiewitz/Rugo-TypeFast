@@ -29,7 +29,7 @@ export function Sidebar({page, navigate, keyboardLayout = 'qwerty'}: {page: Page
         whileTap={{scale:.97}}
       >
         {active === label && <motion.span className="nav-pill" layoutId="nav-pill" transition={SPRING.soft} aria-hidden="true" />}
-        <span className="nav-item-icon"><Icon name={icon} size={26}/></span>
+        <span className="nav-item-icon" data-icon={icon}><Icon name={icon} size={26}/></span>
         <span className="nav-item-label">{label}</span>
       </motion.button>)}
     </nav>

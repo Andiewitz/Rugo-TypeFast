@@ -41,7 +41,12 @@ export function ActionDialog({ open, title, context, message, warning, cancelLab
   return <dialog ref={ref} className="run-card" aria-labelledby={id} aria-describedby={id + '-message'}
     onCancel={event => { event.preventDefault(); onCancel() }}>
     <div className="dialog-story" key={title} data-warning={warning}>
-      <Mascot mood={warning ? 'curious' : 'encourage'}/>
+      <div className="dialog-rugo" aria-hidden="true">
+        <Mascot mood={warning ? 'curious' : 'encourage'}/>
+        <span>{warning ? '?' : <svg viewBox="0 0 24 24" width="23" height="23">
+          <path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="5" strokeLinecap="round"/>
+        </svg>}</span>
+      </div>
       {context && <small>{context}</small>}
       <h1 id={id}>{title}</h1>
       <p id={id + '-message'}>{message}</p>

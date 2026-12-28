@@ -127,7 +127,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
       <AnimatePresence>{guide && <motion.div className="pace-guide"
         initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
         transition={{ duration: reduced ? 0 : .22, ease: 'easeInOut' }}>
-        <TypingKeyboard nextKey={nextKey} layout={keyboardLayout}/>
+        <TypingKeyboard input={input} nextKey={nextKey} layout={keyboardLayout}/>
       </motion.div>}</AnimatePresence>
       {!running && <div className="pace-note"><Mascot small mood="encourage"/><span>Five matching characters make one word. Fixes improve your final match.<br/>Free practice · No course XP or lesson minutes.</span></div>}
     </> : <section className="pace-panel pace-result">

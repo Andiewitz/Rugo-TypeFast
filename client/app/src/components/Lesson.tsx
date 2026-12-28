@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useBackGuard } from '../pages/useBackGuard'
 import { lessons } from '../progress'
@@ -57,7 +57,22 @@ function RoundAttempt({ launch, index, text, round, bestWpm, entrance, meta, reh
   useBackGuard(!state.result && (state.hasTyped || state.paused), () => {
     if (!state.paused) state.togglePause()
   })
-  function pause() { const wasPaused = state.paused; state.togglePause(); if (wasPaused) requestAnimationFrame(() => inputRef.current?.focus()) }
+  // Native dialog close can restore focus while React is still committing.
+  // Synchronize the stopwatch too, even if there is no second focus event.
+  const restoreTyping = useEffectEvent(() => {
+    const field = inputRef.current
+    if (!field) return
+    field.focus({ preventScroll: true })
+    const active = document.activeElement === field && document.hasFocus()
+    setFocused(active)
+    state.setClockFocus(active)
+  })
+  const wasPaused = useRef(false)
+  useLayoutEffect(() => {
+    if (wasPaused.current && !state.paused) restoreTyping()
+    wasPaused.current = state.paused
+  }, [state.paused])
+  function pause() { state.togglePause() }
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key === 'Escape' && !event.repeat && !state.paused && !state.result) {
@@ -133,7 +148,7 @@ function RoundAttempt({ launch, index, text, round, bestWpm, entrance, meta, reh
       You pressed <kbd>{describeKey(state.input[mismatch])}</kbd>. Press Backspace, then <kbd>{describeKey(text[mismatch])}</kbd>.
     </p>}
     {text[state.input.length] === '\t' && !hasError && !state.paused && <button type="button" className="lesson-insert-tab" onMouseDown={e => e.preventDefault()} onClick={() => { state.change(state.input + '\t'); requestAnimationFrame(() => inputRef.current?.focus()) }}>Insert Tab</button>}
-    <motion.div {...step(.16)}><TypingKeyboard hasError={hasError} nextKey={state.done ? undefined : text[state.input.length]} layout={keyboardLayout}/></motion.div>
+    <motion.div {...step(.16)}><TypingKeyboard input={state.input} hasError={hasError} nextKey={state.done ? undefined : text[state.input.length]} layout={keyboardLayout}/></motion.div>
   </div></motion.main>
 }
 
