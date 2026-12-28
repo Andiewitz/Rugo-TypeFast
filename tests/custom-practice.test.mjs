@@ -9,9 +9,9 @@ import {
   validateCustomText,
 } from '../client/app/src/customPractice.ts'
 
-test('custom text normalizes line endings and trims outer whitespace', () => {
-  assert.equal(normalizeCustomText('  hello\r\nworld\r  '), 'hello\nworld')
-  assert.equal(normalizeCustomText('   '), '')
+test('custom text normalizes line endings and preserves code indentation', () => {
+  assert.equal(normalizeCustomText('  hello\r\nworld\r  '), '  hello\nworld\n  ')
+  assert.equal(normalizeCustomText('   '), '   ')
 })
 
 test('custom text validation enforces a useful length', () => {
@@ -20,7 +20,7 @@ test('custom text validation enforces a useful length', () => {
   assert.deepEqual(validateCustomText('too short'), { ok: false, error: `Add at least ${CUSTOM_TEXT_MIN} characters.` })
   assert.equal(validateCustomText(CUSTOM_SAMPLE_TEXT).ok, true)
   const long = 'a'.repeat(CUSTOM_TEXT_MAX + 1)
-  assert.deepEqual(validateCustomText(long), { ok: false, error: `Keep custom text under ${CUSTOM_TEXT_MAX} characters.` })
+  assert.deepEqual(validateCustomText(long), { ok: false, error: `Limit custom text to ${CUSTOM_TEXT_MAX} characters.` })
   const exact = 'a'.repeat(CUSTOM_TEXT_MAX)
   assert.equal(validateCustomText(exact).ok, true)
 })

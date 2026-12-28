@@ -13,11 +13,7 @@ export function usePageHistory(page: Page, userId: string, restore: (entry: Entr
     const allowed = closing.current
     closing.current = false
     if (!entry) return
-    if (!allowed && guard?.current) {
-      history.pushState(guard.current.state, '')
-      guard.current.interrupt()
-      return
-    }
+    if (!allowed && guard?.intercept()) return
     if (entry.finished) {
       history.replaceState({ rugo: { section: entry.section } }, '')
       restore({ section: entry.section })

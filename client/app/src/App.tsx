@@ -1,5 +1,5 @@
-import { useRef } from 'react'
-import { BackGuard } from './pages/useBackGuard'
+import { useState } from 'react'
+import { BackGuard, createBackGuard } from './pages/useBackGuard'
 import { MotionConfig } from 'motion/react'
 import { LearnPage } from './pages/LearnPage'
 import { PublicProfilePage } from './pages/PublicProfilePage'
@@ -11,7 +11,7 @@ import { DUR, EASE } from './motion/tokens'
 import './App.css'
 
 function App() {
-  const guard = useRef(null)
+  const [guard] = useState(createBackGuard)
   const publicHandle = publicProfileHandle(window.location.pathname)
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: DUR.base, ease: EASE }}>

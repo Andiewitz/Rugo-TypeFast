@@ -42,3 +42,11 @@
 @media (prefers-reduced-motion: reduce) {
   .custom-practice-primary, .custom-practice-secondary, .custom-practice-back { transition: none; }
 }
+.custom-practice-page .custom-practice-text { max-height: min(28dvh, 240px); overflow-y: auto; font-family: 'JetBrains Mono',monospace; }
+.custom-practice-page .custom-practice-input { font: 600 16px/1.6 'JetBrains Mono', monospace; height: 6em; }
+.custom-practice-page .custom-practice-back { min-height: 44px; }
+@media(prefers-reduced-motion:no-preference) {
+  .custom-practice-form, .custom-practice-stats { animation: custom-step .22s ease-in-out; }
+  .custom-practice-form textarea { transition: border-color .16s ease-in-out; }
+}
+@keyframes custom-step { from { opacity: .45; transform: translateY(6px); } }

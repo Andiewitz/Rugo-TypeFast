@@ -1,24 +1,40 @@
-import { createContext, useContext, useLayoutEffect, type RefObject } from 'react'
+import { createContext, useContext, useEffectEvent, useLayoutEffect } from 'react'
 
-type Guard = null | { state: unknown; interrupt: () => void }
-export const BackGuard = createContext<RefObject<Guard> | null>(null)
+// The current activity owns a single registration, independent of render rate.
+// The saved state restores its history entry before opening the exit dialog.
+export function createBackGuard() {
+  let current: { state: unknown; interrupt: () => void } | null = null
+  return {
+    register(interrupt: () => void) {
+      const registration = { state: history.state, interrupt }
+      current = registration
+      return () => { if (current === registration) current = null }
+    },
+    intercept() {
+      if (!current) return false
+      history.pushState(current.state, '')
+      current.interrupt()
+      return true
+    },
+  }
+}
 
-// Keep live work in memory. Browser Back opens the activity's own exit dialog.
-// Explicit completion or discard bypasses the guard in usePageHistory.close.
+export const BackGuard = createContext<ReturnType<typeof createBackGuard> | null>(null)
+
 export function useBackGuard(active: boolean, interrupt: () => void) {
   const guard = useContext(BackGuard)
+  const onBack = useEffectEvent(interrupt)
   useLayoutEffect(() => {
     if (!guard || !active) return
-    const current = { state: history.state, interrupt }
-    guard.current = current
+    const unregister = guard.register(() => onBack())
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener('beforeunload', warn)
     return () => {
-      if (guard.current === current) guard.current = null
+      unregister()
       window.removeEventListener('beforeunload', warn)
     }
-  }, [guard, active, interrupt])
+  }, [guard, active])
 }

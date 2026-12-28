@@ -15,16 +15,16 @@ export type CustomPracticeResult = {
   done: boolean
 }
 
-/** Normalize line endings and trim outer whitespace before practice. */
+/** Normalize line endings without changing indentation or trailing whitespace. */
 export function normalizeCustomText(value: string): string {
-  return value.replace(/\r\n?/g, '\n').trim()
+  return value.replace(/\r\n?/g, '\n')
 }
 
 export function validateCustomText(value: string): CustomTextCheck {
   const text = normalizeCustomText(value)
-  if (!text) return { ok: false, error: 'Enter some text to practice.' }
+  if (!text.trim()) return { ok: false, error: 'Enter some text to practice.' }
   if (text.length < CUSTOM_TEXT_MIN) return { ok: false, error: `Add at least ${CUSTOM_TEXT_MIN} characters.` }
-  if (text.length > CUSTOM_TEXT_MAX) return { ok: false, error: `Keep custom text under ${CUSTOM_TEXT_MAX} characters.` }
+  if (text.length > CUSTOM_TEXT_MAX) return { ok: false, error: `Limit custom text to ${CUSTOM_TEXT_MAX} characters.` }
   return { ok: true, text }
 }
 

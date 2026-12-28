@@ -13,6 +13,7 @@ type Mode = 'setup' | 'practice' | 'done'
 
 export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: KeyboardLayoutId; onBack: () => void }) {
   const [confirm, setConfirm] = useState<'exit' | 'edit' | 'sample' | null>(null)
+  const target = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<Mode>('setup')
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -32,6 +33,16 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
   const dirty = mode !== 'done' && draft.length > 0
   useBackGuard(dirty, () => setConfirm('exit'))
 
+  useEffect(() => {
+    const box = target.current
+    const cursor = box?.querySelector<HTMLElement>('.typing-cursor')
+    if (!box || !cursor) return
+    const distance = cursor.getBoundingClientRect().top - box.getBoundingClientRect().top
+    if (distance < 8 || distance + cursor.offsetHeight > box.clientHeight - 8) {
+      box.scrollTop += distance - box.clientHeight / 2
+    }
+  }, [input, mode])
+
   function edit() {
     setMode('setup')
     setInput('')
@@ -40,7 +51,7 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
   }
   function sample() {
     setDraft(CUSTOM_SAMPLE_TEXT)
-    setError('')
+    setError(null)
   }
   function exit() {
     if (dirty) setConfirm('exit')
@@ -71,7 +82,6 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
     setNow(Date.now())
     setResult(null)
     setMode('practice')
-    window.setTimeout(() => inputRef.current?.focus(), 0)
   }
 
   function change(value: string) {
@@ -97,7 +107,6 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
     setNow(Date.now())
     setResult(null)
     setMode('practice')
-    window.setTimeout(() => inputRef.current?.focus(), 0)
   }
 
   const elapsed = startedAt === null ? 0 : Math.max(0, now - startedAt)
@@ -116,8 +125,8 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
 
       {mode === 'setup' && <form className="custom-practice-form" onSubmit={start}>
         <label htmlFor="custom-practice-text">Your practice text</label>
-        <p>20–600 characters · Kept only while this page is open.</p>
-        <textarea id="custom-practice-text" value={draft} onChange={event => { setDraft(event.target.value); setError(event.target.value.length > CUSTOM_TEXT_MAX ? 'Shorten this passage to 600 characters.' : null) }} rows={5} aria-invalid={draft.length > CUSTOM_TEXT_MAX} placeholder="Paste or type the text you want to practice…" spellCheck={false}/>
+        <p>20–600 characters · Spaces and line breaks count. Your text stays on this page.</p>
+        <textarea id="custom-practice-text" value={draft} onChange={event => { setDraft(event.target.value); setError(event.target.value.length > CUSTOM_TEXT_MAX ? 'Shorten this passage to 600 characters.' : null) }} rows={5} aria-invalid={draft.length > CUSTOM_TEXT_MAX} autoFocus placeholder="Paste or type the text you want to practice…" spellCheck={false}/>
         <div className="custom-practice-meta">
           <span>{draft.length} / {CUSTOM_TEXT_MAX} characters</span>
           <button type="button" className="custom-practice-sample" onClick={() => draft ? setConfirm('sample') : sample()}>Use a sample</button>
@@ -134,14 +143,14 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
           <div><span>Final match</span><strong>{live.accuracy}%</strong></div>
           <div><span>Progress</span><strong>{input.length} / {text.length}</strong></div>
         </div>
-        <div className="custom-practice-text" aria-label="Custom practice text">{[...text].map((char, index) => {
+        <div ref={target} className="custom-practice-text" aria-label="Custom practice text">{[...text].map((char, index) => {
           const typed = index < input.length
           const correct = typed && input[index] === char
           const className = typed ? (correct ? 'typed-correct' : 'typed-error') : index === input.length ? 'typing-cursor' : ''
-          return <span key={index} className={className}>{char === '\n' ? '↵\n' : char === '\t' ? '⇥' : char}</span>
+          return <span key={index} className={className}>{char === '\n' ? '↵\n' : char === '\t' ? '⇥' : char === ' ' && index === input.length ? '·' : char}</span>
         })}</div>
-        <label className="custom-practice-label" htmlFor="custom-practice-input">Type the text above. Fix any errors or submit your attempt when you reach the end.</label>
-        <textarea ref={inputRef} id="custom-practice-input" maxLength={text.length}
+        <label className="custom-practice-label" htmlFor="custom-practice-input">Match the text above, including spaces. Fix errors or submit at the end.</label>
+        <textarea autoFocus ref={inputRef} id="custom-practice-input" maxLength={text.length}
           onKeyDown={event => {
             if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
             const { selectionStart, selectionEnd } = event.currentTarget
@@ -186,7 +195,7 @@ export function CustomPractice({ keyboardLayout, onBack }: { keyboardLayout?: Ke
       title={confirm === 'sample' ? 'Replace this text?' : confirm === 'edit' ? 'Restart with edits?' : 'Leave custom practice?'}
       message={confirm === 'edit' ? 'Your passage stays here. Your current attempt will be cleared.' : 'Your draft and any typing in this attempt will be lost.'}
       cancelLabel={mode === 'setup' ? 'Keep editing' : 'Keep typing'}
-      onCancel={() => { setConfirm(null); inputRef.current?.focus() }}>
+      onCancel={() => { setConfirm(null); requestAnimationFrame(() => inputRef.current?.focus()) }}>
       {confirm === 'exit' && mode === 'practice' && <button onClick={() => { setConfirm(null); edit() }}>Edit text</button>}
       <button className="run-discard" onClick={() => {
         setConfirm(null)

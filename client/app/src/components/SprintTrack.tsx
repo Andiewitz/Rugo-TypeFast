@@ -8,7 +8,6 @@ export function SprintTrack({ targets, score, input, change, field }: {
   change: (value: string) => void; field: RefObject<HTMLTextAreaElement | null>
 }) {
   const viewport = useRef<HTMLDivElement>(null)
-  const [focused, setFocused] = useState(true)
   const [composition, setComposition] = useState<string | null>(null)
   const [selection, setSelection] = useState(input.length)
   const caret = selection >= input.length ? score : scoreWords(targets, input.slice(0, selection))
@@ -54,7 +53,6 @@ export function SprintTrack({ targets, score, input, change, field }: {
       <p className="screen-reader-only" id="pace-target">{targets.slice(cursor, cursor + 18).join(' ')}</p>
       <textarea id="sprint-input" autoFocus ref={field} value={composition ?? input}
         aria-describedby="pace-target" spellCheck={false} autoCorrect="off" autoComplete="off" autoCapitalize="off"
-        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         onPointerDown={e => { e.preventDefault(); field.current?.focus() }}
         onSelect={e => setSelection(e.currentTarget.selectionEnd)}
         onCompositionStart={() => setComposition(input)}
@@ -63,12 +61,12 @@ export function SprintTrack({ targets, score, input, change, field }: {
         onPaste={e => e.preventDefault()} onDrop={e => e.preventDefault()}/>
     </div>
     <p className="pace-hint">
-      {!focused ? <button onClick={() => field.current?.focus()}>Tap to continue typing</button>
-        : composition !== null ? composition.slice(-24)
+      <button onClick={() => field.current?.focus()}>Tap to continue typing</button>
+      <span>{composition !== null ? composition.slice(-24)
         : wrong ? <span className="pace-correction">You typed “{wrong.typed.slice(0, 20)}” for “{wrong.target}”. Backspace or keep going.</span>
         : !input ? 'Start typing to begin. The clock keeps running if you switch tabs.'
         : score.extraSpace ? 'Extra space detected. Keep going or use Backspace.'
-        : offset >= current.length ? 'Space to move to the next word' : 'Backspace to fix a word, or keep typing.'}
+        : offset >= current.length ? 'Space to move to the next word' : 'Backspace to fix a word, or keep typing.'}</span>
     </p>
   </>
 }
