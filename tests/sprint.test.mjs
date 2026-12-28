@@ -1,16 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  SPRINT_SECONDS,
-  SPRINT_TEXTS,
-  readSprintBest,
-  sprintBestKey,
-  sprintFinished,
-  sprintRemainingMs,
-  sprintStats,
-  sprintText,
-  writeSprintBest,
-} from '../client/app/src/sprint.ts'
+import { SPRINT_SECONDS, sprintFinished, sprintRemainingMs } from '../client/app/src/sprint.ts'
+import { sprintHistory, saveSprint } from '../client/app/src/sprintPassages.ts'
 
 function memoryStorage() {
   const state = new Map()
@@ -23,28 +14,6 @@ function memoryStorage() {
   }
 }
 
-test('sprintText cycles through the built-in passages', () => {
-  assert.equal(sprintText(0), SPRINT_TEXTS[0])
-  assert.equal(sprintText(SPRINT_TEXTS.length), SPRINT_TEXTS[0])
-  assert.equal(sprintText(-1), SPRINT_TEXTS[1])
-  assert.equal(sprintText(Number.NaN), SPRINT_TEXTS[0])
-})
-
-test('sprintStats scores correct characters, accuracy, and WPM', () => {
-  const text = 'hello world'
-  const result = sprintStats(text, 'hello', 10_000)
-  assert.equal(result.correctChars, 5)
-  assert.equal(result.typedChars, 5)
-  assert.equal(result.accuracy, 100)
-  assert.equal(result.wpm, 6)
-  assert.equal(result.seconds, 10)
-  const wrong = sprintStats(text, 'hxllo', 10_000)
-  assert.equal(wrong.correctChars, 4)
-  assert.equal(wrong.accuracy, 80)
-  assert.equal(sprintStats(text, '', 10_000).accuracy, 0)
-  assert.equal(sprintStats(text, 'hello world extra', 10_000).typedChars, 11)
-})
-
 test('sprint timer counts down and finishes at zero', () => {
   assert.equal(sprintRemainingMs(null, 1000), SPRINT_SECONDS * 1000)
   assert.equal(sprintRemainingMs(1000, 11_000), 50_000)
@@ -54,35 +23,22 @@ test('sprint timer counts down and finishes at zero', () => {
   assert.equal(sprintFinished(1000, 61_000), true)
 })
 
-test('sprint best is stored per account and only improves', () => {
-  const { storage } = memoryStorage()
-  assert.equal(sprintBestKey('alice'), 'rugo-sprint-best-alice')
-  assert.equal(sprintBestKey(), 'rugo-sprint-best-guest')
-  assert.equal(readSprintBest('alice', storage), 0)
-  assert.equal(writeSprintBest(42, 'alice', storage), true)
-  assert.equal(readSprintBest('alice', storage), 42)
-  assert.equal(writeSprintBest(30, 'alice', storage), true)
-  assert.equal(readSprintBest('alice', storage), 42)
-  assert.equal(writeSprintBest(55, 'alice', storage), true)
-  assert.equal(readSprintBest('alice', storage), 55)
-  assert.equal(readSprintBest('bob', storage), 0)
-  const broken = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
-  assert.equal(readSprintBest('alice', broken), 0)
-  assert.equal(writeSprintBest(10, 'alice', broken), false)
-})
-
-import { sprintWindow } from '../client/app/src/sprint.ts'
-
-test('sprint offers an unbroken minute of text including the boundary spaces', () => {
-  const sample = SPRINT_TEXTS.join(' ') + ' ' + SPRINT_TEXTS.join(' ')
-  for (let i = 0; i < sample.length; i++) {
-    const { text, start, visible } = sprintWindow(0, i)
-    assert.equal(text.slice(0,i), sample.slice(0,i))
-    assert.equal(visible[i - start], sample[i])
-  }
-  const final = sprintStats(sprintWindow(0, sample.length).text, sample, 60_000)
-  assert.equal(final.accuracy, 100)
-  assert.equal(final.correctChars, sample.length)
+test('fresh runs store only versioned best and last speed per learner', t => {
+  const { storage, state } = memoryStorage()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage })
+  assert.equal(saveSprint(46, 'maya'), true)
+  assert.equal(saveSprint(37, 'maya'), true)
+  assert.deepEqual(sprintHistory('maya'), { best: 46, last: 37 })
+  assert.deepEqual(sprintHistory(), { best: 0, last: null })
+  assert.equal(state.size, 1)
+  Object.defineProperty(globalThis, 'localStorage', { get() { throw Error('disabled') } })
+  assert.equal(saveSprint(40), false)
+  assert.equal(sprintHistory().last, null)
 })
 
 import { scoreWords, sprintDrill, sprintSpeed } from '../client/app/src/sprintScoring.ts'

@@ -35,7 +35,7 @@ App (MotionConfig)
 | --- | --- | --- |
 | `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
 | `Practice` | `PracticePage` | Replay unlocked lessons, 60-second sprint entry, custom-text entry |
-| `Sprint` | `SprintPage` | 60-second timed sprint with live WPM, accuracy, and a local best |
+| `Sprint` | `SprintPage` | 60-second timed sprint with word-aligned match, speed and local records |
 | `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice, local friend watch list |
 | `Quests` | `QuestsPage` | Four daily quests from today's lessons, best WPM, and typing time |
 | `Profile` | `ProfilePage` | Handle, display name, avatar, visibility, stats, achievements, share profile, archived course history |
@@ -62,7 +62,8 @@ One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServ
 These values stay on this device and tolerate blocked or broken storage:
 
 - `rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, and completion time.
-- `rugo-sprint-best-<user_id|guest>`: best 60-second sprint WPM per account or guest.
+- `rugo-sprint-best-<user_id|guest>`: read-only legacy sprint best.
+- `rugo-sprint-v2-<user_id|guest>` stores only the last and best fresh sprint speeds on this device.
 - `rugo-friends-v1:<user_id>`: up to 8 friend handles for the league watch list.
 - `rugo-keyboard-layout-v1`: `qwerty`, `dvorak`, or `colemak`.
 - `rugo-profile-handle-v1:<user_id>`: last valid public handle, used for invite links.
@@ -98,7 +99,7 @@ After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, dail
 
 ## Practice modes
 
-`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The sprint starts its timer on the first key, shows live WPM, accuracy, and time left, continues across passages separated by spaces until zero and keeps a local best per account. Changing passages mid-sprint asks for confirmation. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. An expected Tab inserts indentation and Shift+Tab still moves focus. A fully correct custom attempt finishes automatically. Otherwise the learner can edit or submit at the end. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
+`PracticePage` still lists unlocked lessons for replay. It also offers a 60-second sprint and custom text practice. The focused sprint starts with the first committed input. Its 60-second clock continues through blur and confirmation. A space commits one word. Minimum edits align characters in each word, an exact two-word join costs one separator and an unfinished suffix costs nothing. Final match divides matches by matches plus edits. Five matches make one standard word. Speed appears after five seconds. Two missed examples of the same letter pair offer a local untimed drill. Same-text repeats skip records. Custom text accepts a sentence, paragraph, or code snippet up to 600 characters, keeps paste blocked during the run, and shows WPM, accuracy, correct keys, and time. An expected Tab inserts indentation and Shift+Tab still moves focus. A fully correct custom attempt finishes automatically. Otherwise the learner can edit or submit at the end. Neither mode writes progress or XP. The keyboard layout setting changes only the on-screen keyboard guide and finger hints; physical keyboard settings stay untouched.
 
 ## Profile
 
