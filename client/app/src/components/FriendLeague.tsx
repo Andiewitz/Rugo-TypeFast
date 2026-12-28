@@ -39,7 +39,7 @@ export function FriendLeague({ league, friends, onAdd, onRemove, onImport }: {
       <div>
         <span className="league-eyebrow">Saved on this device</span>
         <h2 id="friend-league-title">Your watchlist</h2>
-        <p>Watch up to eight handles on this browser. Only public scores in the top 20 appear.</p>
+        <p>Watch up to eight handles on this browser. Manual entries aren’t verified. Only public top 20 scores appear.</p>
       </div>
       <span className="friend-league-count"><Icon name="user" size={16}/> {summary.count} / 8</span>
     </header>
@@ -53,7 +53,7 @@ export function FriendLeague({ league, friends, onAdd, onRemove, onImport }: {
       {error && <p className="friend-league-error" role="alert">{error}</p>}
     </form>
 
-    {friends.length > 0 && <ul className="friend-league-list" aria-label="Friends you follow">
+    {friends.length > 0 && <ul className="friend-league-list" aria-label="Saved handles">
       {friends.map(handle => {
         const standing = standingByHandle.get(handle)
         return <li key={handle} className={standing ? 'is-on-board' : ''}>
@@ -62,7 +62,7 @@ export function FriendLeague({ league, friends, onAdd, onRemove, onImport }: {
             {standing
               ? <a href={publicProfilePath(handle)} target="_blank" rel="noreferrer">@{handle}</a>
               : <strong>@{handle}</strong>}
-            <span>{standing ? `#${standing.rank} · ${standing.lessons} lesson${standing.lessons === 1 ? '' : 's'} · ${standing.best_wpm} WPM` : 'Not in today\'s top 20'}</span>
+            <span>{standing ? `#${standing.rank} · ${standing.lessons} lesson${standing.lessons === 1 ? '' : 's'} · ${standing.best_wpm} WPM` : 'No public score in today’s top 20'}</span>
           </div>
           <button type="button" className="friend-league-remove" onClick={() => setError(onRemove(handle))} aria-label={`Remove ${handle}`}>Remove</button>
         </li>

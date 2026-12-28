@@ -215,3 +215,24 @@ test('publishing, previewing and withdrawing a profile keep audience boundaries'
   await button('Save profile').click()
   await expect(button('Share link')).toHaveCount(0)
 })
+
+test('watching a public result is reversible and manual handles disclose their limits', async ({ page }) => {
+  await setupLesson(page)
+  const me = { handle: 'learner', display_name: 'Learner', xp: 0, best_wpm: 0, lessons: 0, rank: 0, opted_in: false }
+  const tomorrow = new Date(Date.now() + 86400000)
+  await page.route('**/v1/leagues/daily', route => route.fulfill({ json: {
+    day: new Date().toISOString().slice(0, 10), resets_at: tomorrow.toISOString(), me,
+    entries: [{ ...me, handle: 'nina', display_name: 'Nina', lessons: 2, rank: 1 }],
+  } }))
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
+  await button('Leagues').click()
+  await button('Watch @nina').click()
+  await expect(button('Watch @nina')).toHaveAttribute('aria-pressed', 'true')
+  await button(/Watching \(1\)/).click()
+  await page.getByLabel('Watch a handle').fill('unverified')
+  await button('Watch').click()
+  await expect(page.getByText('No public score in today’s top 20')).toBeVisible()
+  await button('Remove nina').click()
+  await button('Top 20').click()
+  await expect(button('Watch @nina')).toHaveAttribute('aria-pressed', 'false')
+})

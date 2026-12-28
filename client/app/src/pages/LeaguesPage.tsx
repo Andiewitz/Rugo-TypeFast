@@ -152,7 +152,7 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
     <div className="league-content">
       <header className="league-head">
         <div>
-          <span className="league-eyebrow"><Icon name="trophy" size={16}/> Daily league · {leagueDayLabel(league.day)} UTC</span>
+          <span className="league-eyebrow"><Icon name="trophy" size={16}/> Activity league · {leagueDayLabel(league.day)} UTC</span>
           <h1>Today’s league</h1>
         </div>
         <Countdown until={league.resets_at}/>
@@ -183,9 +183,9 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
           <details className="league-rules">
             <summary>How ranking works</summary>
             Most lessons wins, including replays. Ties go to the highest WPM, then XP.
-            Only first clears earn XP. The board resets at midnight UTC.
+            Only first clears earn XP. The board resets at {new Date(league.resets_at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} local time (midnight UTC).
           </details>
-          <Standings league={league} friends={friends}/>
+          <Standings league={league} friends={friends} add={addFriendHandle} remove={removeFriendHandle}/>
         </>}
     </div>
   </main>
