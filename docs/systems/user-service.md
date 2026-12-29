@@ -129,7 +129,7 @@ Users can also revoke one session from `/v1/account/sessions`, and signing out r
 
 ## API reference
 
-Rate limits are token buckets per client address: the refill rate and the burst.
+Each IP budget covers a registered route across all dynamic handles and keys. Password login also checks normalized email. Each authenticated route additionally checks its own account bucket. The table lists IP limits. Account reads allow five requests per second with a burst of 20. Writes allow one per second with a burst of five, except progress writes which mirror their IP limits and Cognito linking which allows one per six seconds with a burst of five. A 429 carries the actual wait rounded up to seconds in `Retry-After`. Local storage retains the 10,000 most recently used buckets.
 
 | Method | Path | Access | Limit |
 | --- | --- | --- | --- |

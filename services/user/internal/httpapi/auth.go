@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/time/rate"
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/session"
@@ -94,8 +93,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.allowLoginAttempt(request.Email) {
-		writeError(w, r, apperr.New(apperr.KindRateLimited, "rate_limited", "Too many sign-in attempts. Try again later."), s.logger)
+	if !s.allowLoginAttempt(w, r, request.Email) {
 		return
 	}
 
@@ -206,12 +204,12 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 // allowLoginAttempt throttles by account as well as by client address, so one
 // host cannot spray a single account and a botnet cannot spread attempts over
 // many addresses.
-func (s *Server) allowLoginAttempt(email string) bool {
+func (s *Server) allowLoginAttempt(w http.ResponseWriter, r *http.Request, email string) bool {
 	key := strings.ToLower(strings.TrimSpace(email))
 	if key == "" {
 		return true
 	}
-	return s.loginLimiter.Allow(key, rate.Every(2*time.Second), 10)
+	return s.admit(w, r, "email:"+key, Policy{2 * time.Second, 10})
 }
 
 func (s *Server) setRefreshCookie(w http.ResponseWriter, value string, expires time.Time) {

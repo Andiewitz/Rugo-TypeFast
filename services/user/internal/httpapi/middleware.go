@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/time/rate"
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/config"
@@ -184,6 +183,9 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			}
 		}
 
+		if !s.admit(w, r, "account:"+r.Pattern+":"+claims.Subject, accountPolicy(r)) {
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(session.WithClaims(r.Context(), claims)))
 	})
 }
@@ -314,14 +316,4 @@ func remoteAddr(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
-}
-
-func (s *Server) rateLimit(limit rate.Limit, burst int, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.limiter.Allow(clientIP(r, s.config)+"|"+r.URL.Path, limit, burst) {
-			writeError(w, r, apperr.New(apperr.KindRateLimited, "rate_limited", "Too many requests. Try again later."), s.logger)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
