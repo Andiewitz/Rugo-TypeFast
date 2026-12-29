@@ -137,9 +137,17 @@ func run() error {
 	// is counted, not only logged.
 	metrics := observability.NewPrometheus()
 	metrics.SetBuildInfo(observability.Version)
+	metrics.ObservePool("identity", store.PoolStats)
+	if cfg.MetricsAddr != "" {
+		go metrics.SampleOutbox(ctx, store.OutboxCounts)
+	}
 	if learningStore != nil {
 		learningStore.SetReadRecorder(metrics.AddLearningRead)
-		courseReader = course.NewCachedReader(learningStore, nil)
+		learningStore.SetRetryRecorder(metrics.SerializationRetry)
+		metrics.ObservePool("learning", learningStore.PoolStats)
+		cache := course.NewCachedReader(learningStore, metrics.CourseCache)
+		cache.SetLoadRecorder(metrics.CourseLoad)
+		courseReader = cache
 	}
 
 	// Load bans recorded before startup, then keep the snapshot fresh. A failed
@@ -202,6 +210,7 @@ func run() error {
 	progressService := progress.NewService(progressStore)
 	profileService := profile.NewService(store, progressService)
 	leagueService := league.NewService(profileService, progressService)
+	leagueService.SetPageRecorder(metrics.LeaguePage)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
 

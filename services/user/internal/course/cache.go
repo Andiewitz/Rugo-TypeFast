@@ -24,12 +24,13 @@ type entry[V any] struct {
 }
 
 type cache[K comparable, V any] struct {
-	mu       sync.Mutex
-	entries  map[K]*entry[V]
-	capacity int
-	ttl      time.Duration
-	now      func() time.Time
-	observe  func(string)
+	mu          sync.Mutex
+	entries     map[K]*entry[V]
+	capacity    int
+	ttl         time.Duration
+	now         func() time.Time
+	observe     func(string)
+	observeLoad func(time.Duration)
 }
 
 func newCache[K comparable, V any](capacity int, ttl time.Duration, observe func(string)) cache[K, V] {
@@ -92,7 +93,11 @@ func (c *cache[K, V]) get(ctx context.Context, key K, load func(context.Context)
 func (c *cache[K, V]) fill(ctx context.Context, key K, e *entry[V], load func(context.Context) (V, error)) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	start := time.Now()
 	e.value, e.err = load(ctx)
+	if c.observeLoad != nil {
+		c.observeLoad(time.Since(start))
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e.err != nil {
@@ -117,4 +122,9 @@ func (c *cache[K, V]) evict() bool {
 	}
 	delete(c.entries, key)
 	return true
+}
+
+func (c *CachedReader) SetLoadRecorder(record func(time.Duration)) {
+	c.current.observeLoad = record
+	c.lessons.observeLoad = record
 }

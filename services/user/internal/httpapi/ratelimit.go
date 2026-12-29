@@ -75,6 +75,9 @@ func (l *localLimiter) Take(_ context.Context, key string, p Policy) Decision {
 
 func (s *Server) admit(w http.ResponseWriter, r *http.Request, key string, p Policy) bool {
 	d := s.limiter.Take(r.Context(), key, p)
+	if s.metrics != nil {
+		s.metrics.ObserveLimit(d.Degraded, d.RetryAfter > 0)
+	}
 	if d.RetryAfter == 0 {
 		return true
 	}

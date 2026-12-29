@@ -133,3 +133,5 @@ func scanUserRows(rows pgx.Rows) (identity.User, error) {
 }
 
 const userColumns = `id, email, password_hash, status, display_name, email_verified_at, last_login_at, created_at, updated_at, deleted_at, COALESCE(cognito_sub, '') AS cognito_sub, revoked_before`
+
+func (s *Store) PoolStats() *pgxpool.Stat { return s.pool.Stat() }

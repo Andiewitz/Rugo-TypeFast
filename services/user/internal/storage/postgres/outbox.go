@@ -48,3 +48,9 @@ func (s *Store) FinishOutbox(ctx context.Context, m outbox.Message, reason strin
 	}
 	return nil
 }
+
+func (s *Store) OutboxCounts(ctx context.Context) (pending, expired int64, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER(WHERE claim_id IS NOT NULL AND available_at<=now())
+ FROM outbox_events WHERE processed_at IS NULL`).Scan(&pending, &expired)
+	return
+}

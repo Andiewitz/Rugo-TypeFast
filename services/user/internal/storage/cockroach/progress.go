@@ -198,7 +198,7 @@ func isSerializationFailure(err error) bool {
 // conflicts here are two tabs or devices of one account finishing at once,
 // so a few milliseconds usually clears them. A failed attempt rolls back
 // inside fn's deferred rollback, so a retry starts clean.
-func withRetry(ctx context.Context, attempts int, fn func() error) error {
+func (s *Store) withRetry(ctx context.Context, attempts int, fn func() error) error {
 	var err error
 	for attempt := 0; attempt < attempts; attempt++ {
 		if attempt > 0 {
@@ -208,6 +208,9 @@ func withRetry(ctx context.Context, attempts int, fn func() error) error {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(backoff):
+				if s.onRetry != nil {
+					s.onRetry()
+				}
 			}
 		}
 		err = fn()
@@ -229,7 +232,7 @@ func withRetry(ctx context.Context, attempts int, fn func() error) error {
 func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.RecordResult, error) {
 	editionID := s.editionFor(completion)
 	var result progress.RecordResult
-	err := withRetry(ctx, 12, func() error {
+	err := s.withRetry(ctx, 12, func() error {
 		tx, err := s.pool.Begin(ctx)
 		if err != nil {
 			return err
@@ -356,7 +359,7 @@ func (s *Store) ImportProgress(ctx context.Context, userID uuid.UUID, levels []p
 		days[i] = day.Format(time.DateOnly)
 	}
 
-	return withRetry(ctx, 12, func() error {
+	return s.withRetry(ctx, 12, func() error {
 		tx, err := s.pool.Begin(ctx)
 		if err != nil {
 			return err

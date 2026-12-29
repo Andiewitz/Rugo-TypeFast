@@ -63,7 +63,7 @@ func (s *Store) StoreAccountCopy(ctx context.Context, userID uuid.UUID, account 
 		keys[i] = level.Key
 	}
 
-	return withRetry(ctx, 12, func() error {
+	return s.withRetry(ctx, 12, func() error {
 		tx, err := s.pool.Begin(ctx)
 		if err != nil {
 			return err

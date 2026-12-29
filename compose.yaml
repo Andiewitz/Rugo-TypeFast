@@ -98,6 +98,7 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=168h
     volumes:
+      - ./services/observability/prometheus/scaling.yml:/etc/prometheus/scaling.yml:ro
       - ./services/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - rugo-prometheus:/prometheus
     ports:
