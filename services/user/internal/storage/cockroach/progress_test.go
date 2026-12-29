@@ -270,7 +270,7 @@ func TestImportSemantics(t *testing.T) {
 
 	// Activity dates feed the streak only; the daily rollup is not
 	// fabricated from them.
-	daily, err := store.ProgressDailySince(ctx, userID, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	daily, err := store.ProgressOnDay(ctx, userID, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,6 +306,30 @@ func TestImportSemantics(t *testing.T) {
 	}
 }
 
+func TestCourseRecordSeparatesCarriedTotalsAndWeek(t *testing.T) {
+	store, service, _ := setup(t)
+	ctx := context.Background()
+	id := uuid.New()
+	monday := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	levels := []progress.ImportLevel{{Key: "c1l1", Stars: 2, WPM: 51}}
+	if err := service.Import(ctx, id, levels, progress.DeviceTotals{Lessons: 8, BestWPM: 81}); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{monday, monday.AddDate(0, 0, 7)} {
+		if _, err := store.RecordProgress(ctx, id, completion("c1l2"), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := service.CourseRecord(ctx, id, monday, progress.OwnerView)
+	want := progress.CourseRecord{
+		LevelsCleared: 2, Stars: 4, Lessons: 10, XP: 2 * progress.XPPerLevel, BestWPM: 81,
+		Week: progress.WeekStats{Lessons: 1, XP: progress.XPPerLevel, BestWPM: 30},
+	}
+	if err != nil || got != want {
+		t.Fatalf("course record = %+v, %v, want %+v", got, err, want)
+	}
+}
+
 func TestDailyRollupAndActivityDays(t *testing.T) {
 	store, _, _ := setup(t)
 	ctx := context.Background()
@@ -320,7 +344,7 @@ func TestDailyRollupAndActivityDays(t *testing.T) {
 		t.Fatalf("result = %+v, want first clear with %d XP", result, progress.XPPerLevel)
 	}
 
-	daily, err := store.ProgressDailySince(ctx, userID, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC))
+	daily, err := store.ProgressOnDay(ctx, userID, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,36 +572,21 @@ func TestFollowerReadDrill(t *testing.T) {
 	// Within the bound the public read may lag: it runs as of five seconds
 	// ago, so a row committed just now is absent. That is the documented
 	// behaviour, not an error. After the bound it must show the row.
-	public, err := store.ProgressLevelsForPublic(ctx, userID)
-	if err != nil {
-		t.Fatalf("public follower read: %v", err)
+	now := time.Now().UTC()
+	monday := now.AddDate(0, 0, -(int(now.Weekday())+6)%7)
+	own, err := service.CourseRecord(ctx, userID, monday, progress.OwnerView)
+	if err != nil || own.LevelsCleared != 1 || own.XP != progress.XPPerLevel || own.Week.Lessons != 1 {
+		t.Fatalf("owner record = %+v, %v", own, err)
 	}
-	if len(public) != 0 && (len(public) != 1 || public[0].Key != "c1l1") {
-		t.Fatalf("public read within bound = %+v, want empty (lag) or c1l1", public)
-	}
-
-	time.Sleep(6 * time.Second) // past the 5s follower bound
-	public, err = store.ProgressLevelsForPublic(ctx, userID)
-	if err != nil {
-		t.Fatalf("public read after bound: %v", err)
-	}
-	if len(public) != 1 || public[0].Key != "c1l1" {
-		t.Fatalf("public read after bound = %+v, want c1l1", public)
+	public, err := service.CourseRecord(ctx, userID, monday, progress.PublicView)
+	if err != nil || (public != (progress.CourseRecord{}) && public != own) {
+		t.Fatalf("mixed or invalid public record = %+v, %v", public, err)
 	}
 
-	totals, err := store.ProgressTotalsForPublic(ctx, userID)
-	if err != nil {
-		t.Fatalf("public totals read: %v", err)
-	}
-	_ = totals
-
-	since := time.Now().UTC().AddDate(0, 0, -7)
-	daily, err := store.ProgressDailySinceForPublic(ctx, userID, since)
-	if err != nil {
-		t.Fatalf("public daily read: %v", err)
-	}
-	if daily.Lessons != 1 {
-		t.Fatalf("public daily lessons after bound = %d, want 1", daily.Lessons)
+	time.Sleep(6 * time.Second)
+	public, err = service.CourseRecord(ctx, userID, monday, progress.PublicView)
+	if err != nil || public != own {
+		t.Fatalf("public record after follower bound = %+v, %v, want %+v", public, err, own)
 	}
 
 	if _, err := store.CurrentEdition(ctx); err != nil {

@@ -8,11 +8,12 @@ import (
 )
 
 type profileStatsResponse struct {
-	LevelsCleared int `json:"levels_cleared"`
-	Stars         int `json:"stars"`
-	XP            int `json:"xp"`
-	Lessons       int `json:"lessons"`
-	BestWPM       int `json:"best_wpm"`
+	Unavailable   bool `json:"unavailable,omitempty"`
+	LevelsCleared int  `json:"levels_cleared"`
+	Stars         int  `json:"stars"`
+	XP            int  `json:"xp"`
+	Lessons       int  `json:"lessons"`
+	BestWPM       int  `json:"best_wpm"`
 	Week          struct {
 		Lessons int `json:"lessons"`
 		XP      int `json:"xp"`
@@ -41,6 +42,7 @@ type publicProfileResponse struct {
 
 func newProfileStatsResponse(stats profile.Stats) profileStatsResponse {
 	response := profileStatsResponse{
+		Unavailable:   stats.Err != nil,
 		LevelsCleared: stats.LevelsCleared,
 		Stars:         stats.Stars,
 		XP:            stats.XP,
@@ -86,6 +88,7 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err, s.logger)
 		return
 	}
+	s.logStatsFailure(r, stats)
 	writeJSON(w, http.StatusOK, newOwnProfileResponse(saved, stats))
 }
 
@@ -121,6 +124,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err, s.logger)
 		return
 	}
+	s.logStatsFailure(r, stats)
 	writeJSON(w, http.StatusOK, newOwnProfileResponse(saved, stats))
 }
 
@@ -133,5 +137,12 @@ func (s *Server) handlePublicProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err, s.logger)
 		return
 	}
+	s.logStatsFailure(r, stats)
 	writeJSON(w, http.StatusOK, newPublicProfileResponse(saved, stats))
+}
+
+func (s *Server) logStatsFailure(r *http.Request, stats profile.Stats) {
+	if stats.Err != nil {
+		s.logger.WarnContext(r.Context(), "profile statistics unavailable", "error", stats.Err)
+	}
 }

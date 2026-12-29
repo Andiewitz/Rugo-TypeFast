@@ -16,9 +16,9 @@ import (
 type fakeStore struct {
 	saved     profile.Profile
 	has       bool
-	levels    []progress.Level
-	totals    progress.Totals
-	daily     progress.DailyTotals
+	record    progress.CourseRecord
+	view      progress.RecordView
+	recordErr error
 	weekly    time.Time
 	ensured   uuid.UUID
 	handle    string
@@ -41,8 +41,8 @@ func (f *fakeStore) EnsureProfile(_ context.Context, userID uuid.UUID, handle st
 		UserID:            userID,
 		Handle:            handle,
 		DisplayName:       "Typist",
-		Visibility:        profile.VisibilityPublic,
-		ShowOnLeaderboard: true,
+		Visibility:        profile.VisibilityPrivate,
+		ShowOnLeaderboard: false,
 	}
 	f.has = true
 	return f.saved, nil
@@ -75,29 +75,9 @@ func (f *fakeStore) LeaderboardProfiles(_ context.Context, userIDs []uuid.UUID) 
 	return out, nil
 }
 
-func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
-	return f.levels, nil
-}
-
-func (f *fakeStore) ProgressTotals(context.Context, uuid.UUID) (progress.Totals, error) {
-	return f.totals, nil
-}
-
-func (f *fakeStore) ProgressDailySince(_ context.Context, _ uuid.UUID, since time.Time) (progress.DailyTotals, error) {
-	f.weekly = since
-	return f.daily, nil
-}
-
-func (f *fakeStore) ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
-	return f.ProgressLevels(ctx, userID)
-}
-
-func (f *fakeStore) ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
-	return f.ProgressTotals(ctx, userID)
-}
-
-func (f *fakeStore) ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
-	return f.ProgressDailySince(ctx, userID, since)
+func (f *fakeStore) CourseRecord(_ context.Context, _ uuid.UUID, monday time.Time, view progress.RecordView) (progress.CourseRecord, error) {
+	f.weekly, f.view = monday, view
+	return f.record, f.recordErr
 }
 
 func pointer[T any](value T) *T {
@@ -106,9 +86,8 @@ func pointer[T any](value T) *T {
 
 func TestSelfCreatesMissingProfile(t *testing.T) {
 	store := &fakeStore{
-		levels: []progress.Level{{Key: "c1l1", Stars: 3, Clears: 2, BestWPM: 61, Seconds: 120}},
-		totals: progress.Totals{ExtraLessons: 1},
-		daily:  progress.DailyTotals{Lessons: 4, XP: 40, BestWPM: 58},
+		record: progress.CourseRecord{LevelsCleared: 1, XP: 20, Lessons: 3, BestWPM: 61,
+			Week: progress.WeekStats{Lessons: 4, XP: 40, BestWPM: 58}},
 	}
 	userID := uuid.New()
 
@@ -122,7 +101,7 @@ func TestSelfCreatesMissingProfile(t *testing.T) {
 	if !regexp.MustCompile(`^typist_[0-9a-f]{12}$`).MatchString(store.handle) {
 		t.Fatalf("generated handle = %q", store.handle)
 	}
-	if saved.Handle != store.handle || !saved.ShowOnLeaderboard {
+	if saved.Handle != store.handle || saved.ShowOnLeaderboard || store.view != progress.OwnerView {
 		t.Fatalf("saved = %+v", saved)
 	}
 	if stats.LevelsCleared != 1 || stats.XP != 20 || stats.Lessons != 3 || stats.BestWPM != 61 {
@@ -143,6 +122,9 @@ func TestPublicProfileHidesPrivate(t *testing.T) {
 	}
 
 	_, _, err := profile.NewService(store, store).Public(context.Background(), "Andrei_1")
+	if !store.weekly.IsZero() {
+		t.Fatal("private profile triggered a learning read")
+	}
 	if !apperr.IsKind(err, apperr.KindNotFound) {
 		t.Fatalf("Public private error = %v, want not found", err)
 	}
@@ -157,15 +139,15 @@ func TestPublicProfileReturnsPublicStats(t *testing.T) {
 			DisplayName: "Andrei",
 			Visibility:  profile.VisibilityPublic,
 		},
-		levels: []progress.Level{{Key: "c1l1", Stars: 3, Clears: 1, BestWPM: 72, Seconds: 30}},
-		daily:  progress.DailyTotals{Lessons: 1, XP: 20, BestWPM: 72},
+		record: progress.CourseRecord{LevelsCleared: 1, XP: 20, Lessons: 1, BestWPM: 72,
+			Week: progress.WeekStats{Lessons: 1, XP: 20, BestWPM: 72}},
 	}
 
 	saved, stats, err := profile.NewService(store, store).Public(context.Background(), "  ANDREI_1 ")
 	if err != nil {
 		t.Fatalf("Public: %v", err)
 	}
-	if saved.DisplayName != "Andrei" || stats.LevelsCleared != 1 || stats.Week.XP != 20 {
+	if store.view != progress.PublicView || saved.DisplayName != "Andrei" || stats.LevelsCleared != 1 || stats.Week.XP != 20 {
 		t.Fatalf("saved = %+v, stats = %+v", saved, stats)
 	}
 }
@@ -266,5 +248,25 @@ func TestUpdateRejectsInvalidChanges(t *testing.T) {
 				t.Fatal("store was updated with invalid changes")
 			}
 		})
+	}
+}
+
+func TestLearningOutagePreservesProfileAccessAndSave(t *testing.T) {
+	id := uuid.New()
+	store := &fakeStore{has: true, saved: profile.Profile{UserID: id, Handle: "maya", Visibility: profile.VisibilityPublic},
+		recordErr: context.DeadlineExceeded, record: progress.CourseRecord{Lessons: 99}}
+	service := profile.NewService(store, store)
+	ctx := context.Background()
+	check := func(saved profile.Profile, stats profile.Stats, err error) {
+		t.Helper()
+		if err != nil || saved.Handle != "maya" || stats.Err == nil || stats.Lessons != 0 {
+			t.Fatalf("identity lost or partial stats shown: %+v, %+v, %v", saved, stats, err)
+		}
+	}
+	check(service.Self(ctx, id))
+	check(service.Public(ctx, "maya"))
+	check(service.Update(ctx, id, profile.Changes{Visibility: pointer("private")}))
+	if store.changes.Visibility == nil || *store.changes.Visibility != "private" {
+		t.Fatal("privacy change did not reach the identity store")
 	}
 }

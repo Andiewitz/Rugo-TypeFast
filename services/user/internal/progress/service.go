@@ -139,6 +139,7 @@ type RecordResult struct {
 }
 
 type Store interface {
+	ReadCourseRecord(context.Context, uuid.UUID, time.Time, RecordView) (CourseRecord, error)
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
 	ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (DailyTotals, error)

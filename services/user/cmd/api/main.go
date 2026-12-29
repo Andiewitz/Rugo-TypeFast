@@ -11,8 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/google/uuid"
-
 	"typefast/services/user/internal/account"
 	"typefast/services/user/internal/authorization"
 	"typefast/services/user/internal/cognito"
@@ -111,7 +109,6 @@ func run() error {
 	// progress routes answer 503 and course routes answer 404
 	// course_unavailable; production startup refuses the empty value.
 	var progressStore progress.Store
-	var profileProgress profile.ProgressReader = emptyProgress{}
 	var courseReader course.Reader
 	var learningStore *cockroach.Store
 	if cfg.LearningDatabaseURL != "" {
@@ -131,7 +128,6 @@ func run() error {
 		}
 		learningStore = learning
 		progressStore = learning
-		profileProgress = learning
 		courseReader = learning
 		logger.Info("progress storage uses the learning database", "edition", learning.Edition())
 	} else {
@@ -204,7 +200,7 @@ func run() error {
 	loginService.SetMetrics(metrics)
 	accountService := account.NewService(store, logger)
 	progressService := progress.NewService(progressStore)
-	profileService := profile.NewService(store, profileProgress)
+	profileService := profile.NewService(store, progressService)
 	leagueService := league.NewService(profileService, progressService)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
@@ -327,33 +323,4 @@ func run() error {
 		}
 	}
 	return nil
-}
-
-// emptyProgress is the no-learning-database reader for profile stats: an
-// account with no progress rows. Progress writes go through
-// progress.NewService(nil), which answers 503.
-type emptyProgress struct{}
-
-func (emptyProgress) ProgressLevels(_ context.Context, _ uuid.UUID) ([]progress.Level, error) {
-	return nil, nil
-}
-
-func (emptyProgress) ProgressTotals(_ context.Context, _ uuid.UUID) (progress.Totals, error) {
-	return progress.Totals{}, nil
-}
-
-func (emptyProgress) ProgressDailySince(_ context.Context, _ uuid.UUID, _ time.Time) (progress.DailyTotals, error) {
-	return progress.DailyTotals{}, nil
-}
-
-func (emptyProgress) ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
-	return emptyProgress{}.ProgressLevels(ctx, userID)
-}
-
-func (emptyProgress) ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
-	return emptyProgress{}.ProgressTotals(ctx, userID)
-}
-
-func (emptyProgress) ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
-	return emptyProgress{}.ProgressDailySince(ctx, userID, since)
 }

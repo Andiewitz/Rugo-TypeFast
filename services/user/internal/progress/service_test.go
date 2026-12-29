@@ -28,6 +28,10 @@ type fakeStore struct {
 	scoreDay     time.Time
 }
 
+func (f *fakeStore) ReadCourseRecord(context.Context, uuid.UUID, time.Time, progress.RecordView) (progress.CourseRecord, error) {
+	return progress.CourseRecord{LevelsCleared: len(f.levels)}, nil
+}
+
 func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
 	return f.levels, nil
 }
