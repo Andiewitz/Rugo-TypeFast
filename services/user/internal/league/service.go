@@ -74,13 +74,14 @@ type Progress interface {
 }
 
 type Service struct {
+	pages    pageQueue
 	profiles Profiles
 	progress Progress
 	now      func() time.Time
 }
 
 func NewService(profiles Profiles, progressReader Progress) *Service {
-	return &Service{profiles: profiles, progress: progressReader, now: time.Now}
+	return &Service{pages: newPageQueue(), profiles: profiles, progress: progressReader, now: time.Now}
 }
 
 // Daily returns the current UTC day's public board and the signed-in
@@ -115,27 +116,11 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 	var after *progress.DailyBoardEntry
 	rank := 0
 	for {
-		rows, err := s.progress.DailyLeaderboard(ctx, day, pageSize, after)
+		batch, err := s.readPage(ctx, day, after)
 		if err != nil {
 			return Board{}, err
 		}
-		if len(rows) == 0 {
-			break
-		}
-		ids := make([]uuid.UUID, len(rows))
-		for i, row := range rows {
-			ids[i] = row.UserID
-		}
-		visible, err := s.profiles.LeaderboardProfiles(ctx, ids)
-		if err != nil {
-			return Board{}, err
-		}
-		byID := make(map[uuid.UUID]profile.Profile, len(visible))
-		for _, saved := range visible {
-			if saved.Visibility == profile.VisibilityPublic && saved.ShowOnLeaderboard {
-				byID[saved.UserID] = saved
-			}
-		}
+		rows, byID := batch.scores, batch.visible
 		for _, row := range rows {
 			saved, ok := byID[row.UserID]
 			if !ok {
