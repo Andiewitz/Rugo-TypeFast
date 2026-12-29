@@ -4,6 +4,8 @@ The lab uses local disposable stores. The production replica count and
 provider configuration stay unchanged. Read the [audit](../plans/2026-12-29-horizontal-scaling.md)
 before comparing deployments.
 
+[See measured results and the rollout recommendation](horizontal-scaling-results.md).
+
 ## Run
 
 From the repository root on Linux, use Go as pinned in `go.work`, Python 3,
