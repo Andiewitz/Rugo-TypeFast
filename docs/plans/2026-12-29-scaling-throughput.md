@@ -4,6 +4,8 @@
 - Baseline — main after PR #64, `3e26a18`
 - Environment — one four-CPU quota, 32 GiB host
 
+[Measured results, tradeoffs and recommendation](../tests-docs/scaling-throughput-results.md)
+
 ## Findings
 
 The [first campaign](../tests-docs/horizontal-scaling-results.md) recorded

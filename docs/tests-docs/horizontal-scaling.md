@@ -4,7 +4,7 @@ The lab uses local disposable stores. The production replica count and
 provider configuration stay unchanged. Read the [audit](../plans/2026-12-29-horizontal-scaling.md)
 before comparing deployments.
 
-[See measured results and the rollout recommendation](horizontal-scaling-results.md).
+[First campaign](horizontal-scaling-results.md) · [Optimized build and rollout recommendation](scaling-throughput-results.md)
 
 ## Run
 
