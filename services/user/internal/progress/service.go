@@ -141,7 +141,7 @@ type RecordResult struct {
 type Store interface {
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
-	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (DailyTotals, error)
+	ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (DailyTotals, error)
 	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error)
 	ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
@@ -177,7 +177,7 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 	}
 	now := time.Now().UTC()
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	today, err := s.store.ProgressDailySince(ctx, userID, todayStart)
+	today, err := s.store.ProgressOnDay(ctx, userID, todayStart)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -218,7 +218,7 @@ func (s *Service) DailyTotalsForUser(ctx context.Context, userID uuid.UUID, day 
 	if s.store == nil {
 		return DailyTotals{}, errUnavailable
 	}
-	return s.store.ProgressDailySince(ctx, userID, utcDay(day))
+	return s.store.ProgressOnDay(ctx, userID, utcDay(day))
 }
 
 func utcDay(at time.Time) time.Time {

@@ -227,6 +227,21 @@ func (s *Store) progressDailySinceWith(ctx context.Context, q querier, userID uu
 	return totals, err
 }
 
+// ProgressOnDay reads the same UTC bucket used by the leaderboard cursor.
+// The primary key guarantees at most one rollup per account and day.
+func (s *Store) ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error) {
+	var score progress.DailyTotals
+	err := s.pool.QueryRow(ctx, `
+		SELECT lessons, seconds, xp, best_wpm
+		FROM progress_daily
+		WHERE user_id = $1 AND day = $2::date
+	`, userID, day.UTC().Format(time.DateOnly)).Scan(&score.Lessons, &score.Seconds, &score.XP, &score.BestWPM)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return progress.DailyTotals{}, nil
+	}
+	return score, err
+}
+
 // DailyLeaderboard returns one UTC day's rollup in ranking order. The
 // leaderboard index covers day, lessons, best WPM, XP, and user id in this
 // exact order, so the query reads at most limit rows. It is a strong read:

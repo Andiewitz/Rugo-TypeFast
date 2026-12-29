@@ -587,3 +587,29 @@ func TestFollowerReadDrill(t *testing.T) {
 		t.Fatalf("lesson follower read: %v", err)
 	}
 }
+
+func TestDailyScoreDoesNotIncludeLaterDays(t *testing.T) {
+	store, service, _ := setup(t)
+	ctx := context.Background()
+	id := uuid.New()
+	day := time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
+	if _, err := store.RecordProgress(ctx, id, completion("c1l1"), day); err != nil {
+		t.Fatal(err)
+	}
+	second := completion("c1l2")
+	second.WPM = 81
+	if _, err := store.RecordProgress(ctx, id, second, day.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := service.DailyTotalsForUser(ctx, id, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (progress.DailyTotals{Lessons: 1, XP: 20, BestWPM: 30, Seconds: 45}) {
+		t.Fatalf("score before midnight includes the next day: %+v", got)
+	}
+	empty, err := service.DailyTotalsForUser(ctx, id, day.AddDate(0, 0, -1))
+	if err != nil || empty != (progress.DailyTotals{}) {
+		t.Fatalf("inactive day: %+v, %v", empty, err)
+	}
+}

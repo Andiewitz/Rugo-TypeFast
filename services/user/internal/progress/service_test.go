@@ -25,7 +25,7 @@ type fakeStore struct {
 	boardDay     time.Time
 	boardLimit   int
 	board        []progress.DailyBoardEntry
-	dailySince   time.Time
+	scoreDay     time.Time
 }
 
 func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
@@ -41,8 +41,8 @@ func (f *fakeStore) ProgressTotals(context.Context, uuid.UUID) (progress.Totals,
 	return f.totals, nil
 }
 
-func (f *fakeStore) ProgressDailySince(_ context.Context, _ uuid.UUID, since time.Time) (progress.DailyTotals, error) {
-	f.dailySince = since
+func (f *fakeStore) ProgressOnDay(_ context.Context, _ uuid.UUID, day time.Time) (progress.DailyTotals, error) {
+	f.scoreDay = day
 	return progress.DailyTotals{}, nil
 }
 
@@ -242,8 +242,8 @@ func TestDailyLeaderboardNormalizesDayAndDelegates(t *testing.T) {
 	if _, err := service.DailyTotalsForUser(context.Background(), uuid.New(), day); err != nil {
 		t.Fatal(err)
 	}
-	if !store.dailySince.Equal(wantDay) {
-		t.Fatalf("daily since = %v, want %v", store.dailySince, wantDay)
+	if !store.scoreDay.Equal(wantDay) {
+		t.Fatalf("score day = %v, want %v", store.scoreDay, wantDay)
 	}
 }
 
