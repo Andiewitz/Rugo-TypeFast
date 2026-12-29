@@ -4,6 +4,8 @@ k6 scripts for measuring throughput, latency, and stability under load.
 
 ## Scripts
 
+- [`gameplay.k6.js`](gameplay.k6.js) runs only in the [isolated replica lab](../../docs/tests-docs/horizontal-scaling.md).
+
 - [`user-session.k6.js`](user-session.k6.js) - login, account read, refresh, and logout with a pre-verified account.
 
 ## Rules

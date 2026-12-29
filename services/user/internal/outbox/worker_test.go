@@ -29,30 +29,30 @@ type fakeStore struct {
 	dead   map[uuid.UUID]string
 }
 
-func (f *fakeStore) ClaimOutbox(context.Context, int) ([]outbox.Message, error) {
-	return f.messages, f.claimErr
-}
-
-func (f *fakeStore) MarkOutboxSent(_ context.Context, id uuid.UUID) error {
-	f.sent = append(f.sent, id)
-	return nil
-}
-
-func (f *fakeStore) MarkOutboxDead(_ context.Context, id uuid.UUID, reason string) error {
-	if f.dead == nil {
-		f.dead = make(map[uuid.UUID]string)
+func (f *fakeStore) ClaimOutbox(context.Context) (outbox.Message, bool, error) {
+	if len(f.messages) == 0 || f.claimErr != nil {
+		return outbox.Message{}, false, f.claimErr
 	}
-	f.dead[id] = reason
-	return nil
+	first := f.messages[0]
+	f.messages = f.messages[1:]
+	return first, true, nil
 }
 
-func (f *fakeStore) MarkOutboxFailed(_ context.Context, id uuid.UUID, reason string, retryAfter time.Duration) error {
-	if f.failed == nil {
-		f.failed = make(map[uuid.UUID]string)
-		f.retry = make(map[uuid.UUID]time.Duration)
+func (f *fakeStore) FinishOutbox(_ context.Context, m outbox.Message, reason string, delay time.Duration) error {
+	if delay > 0 {
+		if f.failed == nil {
+			f.failed = make(map[uuid.UUID]string)
+			f.retry = make(map[uuid.UUID]time.Duration)
+		}
+		f.failed[m.ID], f.retry[m.ID] = reason, delay
+	} else if reason != "" {
+		if f.dead == nil {
+			f.dead = make(map[uuid.UUID]string)
+		}
+		f.dead[m.ID] = reason
+	} else {
+		f.sent = append(f.sent, m.ID)
 	}
-	f.failed[id] = reason
-	f.retry[id] = retryAfter
 	return nil
 }
 

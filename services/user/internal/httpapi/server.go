@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"time"
 
-	"golang.org/x/time/rate"
-
 	"typefast/services/user/internal/account"
 	"typefast/services/user/internal/authorization"
 	"typefast/services/user/internal/cognito"
@@ -28,6 +26,18 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Dependencies probes the configured databases within one shared timeout.
+type Dependencies []Pinger
+
+func (checks Dependencies) Ping(ctx context.Context) error {
+	for _, db := range checks {
+		if err := db.Ping(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type Server struct {
 	config        config.Config
 	logger        *slog.Logger
@@ -46,8 +56,7 @@ type Server struct {
 	cognito       *cognito.Service
 	tokens        *session.TokenManager
 	revocations   *revocation.Registry
-	limiter       *Limiter
-	loginLimiter  *Limiter
+	limiter       Limiter
 }
 
 func New(
@@ -92,9 +101,11 @@ func New(
 		tokens:        tokens,
 		revocations:   revocations,
 		limiter:       newLimiter(cfg.RateLimit),
-		loginLimiter:  newLimiter(cfg.RateLimit),
 	}
 }
+
+// SetLimiter installs the process-wide limiter before serving requests.
+func (s *Server) SetLimiter(l Limiter) { s.limiter = l }
 
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
@@ -102,18 +113,18 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /readyz", s.handleReady)
 
-	mux.Handle("POST /v1/auth/register", s.rateLimit(rate.Every(12*time.Second), 5, http.HandlerFunc(s.handleRegister)))
-	mux.Handle("POST /v1/auth/email/verify", s.rateLimit(rate.Every(3*time.Second), 10, http.HandlerFunc(s.handleVerifyEmail)))
-	mux.Handle("POST /v1/auth/email/resend", s.rateLimit(rate.Every(12*time.Second), 5, http.HandlerFunc(s.handleResendVerification)))
-	mux.Handle("POST /v1/auth/login", s.rateLimit(rate.Every(6*time.Second), 10, http.HandlerFunc(s.handleLogin)))
-	mux.Handle("POST /v1/auth/refresh", s.rateLimit(rate.Every(time.Second), 30, http.HandlerFunc(s.handleRefresh)))
+	mux.Handle("POST /v1/auth/register", s.rateLimit(12*time.Second, 5, http.HandlerFunc(s.handleRegister)))
+	mux.Handle("POST /v1/auth/email/verify", s.rateLimit(3*time.Second, 10, http.HandlerFunc(s.handleVerifyEmail)))
+	mux.Handle("POST /v1/auth/email/resend", s.rateLimit(12*time.Second, 5, http.HandlerFunc(s.handleResendVerification)))
+	mux.Handle("POST /v1/auth/login", s.rateLimit(6*time.Second, 10, http.HandlerFunc(s.handleLogin)))
+	mux.Handle("POST /v1/auth/refresh", s.rateLimit(time.Second, 30, http.HandlerFunc(s.handleRefresh)))
 	mux.Handle("POST /v1/auth/logout", s.requireAuth(http.HandlerFunc(s.handleLogout)))
-	mux.Handle("POST /v1/auth/password/forgot", s.rateLimit(rate.Every(12*time.Second), 5, http.HandlerFunc(s.handleForgotPassword)))
-	mux.Handle("POST /v1/auth/password/reset", s.rateLimit(rate.Every(6*time.Second), 5, http.HandlerFunc(s.handleResetPassword)))
+	mux.Handle("POST /v1/auth/password/forgot", s.rateLimit(12*time.Second, 5, http.HandlerFunc(s.handleForgotPassword)))
+	mux.Handle("POST /v1/auth/password/reset", s.rateLimit(6*time.Second, 5, http.HandlerFunc(s.handleResetPassword)))
 
 	// Sign-in through the identity provider. The id token is a credential, so
 	// these share the login limiter's shape rather than being unlimited.
-	mux.Handle("POST /v1/auth/cognito/session", s.rateLimit(rate.Every(6*time.Second), 10, http.HandlerFunc(s.handleCognitoSession)))
+	mux.Handle("POST /v1/auth/cognito/session", s.rateLimit(6*time.Second, 10, http.HandlerFunc(s.handleCognitoSession)))
 	mux.Handle("POST /v1/auth/cognito/link", s.requireAuth(http.HandlerFunc(s.handleCognitoLink)))
 
 	mux.Handle("GET /v1/account", s.requirePermission(permissionAccountRead, http.HandlerFunc(s.handleGetAccount)))
@@ -125,23 +136,23 @@ func (s *Server) Routes() http.Handler {
 	// Progress is its own write path: one upsert per cleared level, limited so a
 	// stuck client retrying cannot flood the hottest table.
 	mux.Handle("GET /v1/progress", s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleGetProgress)))
-	mux.Handle("POST /v1/progress/completions", s.rateLimit(rate.Every(2*time.Second), 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
-	mux.Handle("PUT /v1/progress", s.rateLimit(rate.Every(2*time.Second), 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
+	mux.Handle("POST /v1/progress/completions", s.rateLimit(2*time.Second, 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
+	mux.Handle("PUT /v1/progress", s.rateLimit(2*time.Second, 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
 
 	// The daily league is signed in, rate limited like public profiles, and
 	// uses the existing progress read permission so issued tokens keep
 	// working.
-	mux.Handle("GET /v1/leagues/daily", s.rateLimit(rate.Every(200*time.Millisecond), 20, s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleDailyLeague))))
+	mux.Handle("GET /v1/leagues/daily", s.rateLimit(200*time.Millisecond, 20, s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleDailyLeague))))
 
 	// Course content is public and edition-addressed; lesson assembly is the
 	// hot read, so it carries its own limiter.
-	mux.Handle("GET /v1/courses/current", s.rateLimit(rate.Every(200*time.Millisecond), 20, http.HandlerFunc(s.handleCurrentCourse)))
-	mux.Handle("GET /v1/courses/{edition_id}/lessons/{level_key}", s.rateLimit(rate.Every(200*time.Millisecond), 20, http.HandlerFunc(s.handleLesson)))
+	mux.Handle("GET /v1/courses/current", s.rateLimit(200*time.Millisecond, 20, http.HandlerFunc(s.handleCurrentCourse)))
+	mux.Handle("GET /v1/courses/{edition_id}/lessons/{level_key}", s.rateLimit(200*time.Millisecond, 20, http.HandlerFunc(s.handleLesson)))
 
 	// A profile handle is public; the signed-in view and edits are not.
 	mux.Handle("GET /v1/profile", s.requirePermission(permissionProfileRead, http.HandlerFunc(s.handleGetProfile)))
 	mux.Handle("PATCH /v1/profile", s.requirePermission(permissionProfileWrite, http.HandlerFunc(s.handleUpdateProfile)))
-	mux.Handle("GET /v1/profiles/{handle}", s.rateLimit(rate.Every(200*time.Millisecond), 20, http.HandlerFunc(s.handlePublicProfile)))
+	mux.Handle("GET /v1/profiles/{handle}", s.rateLimit(200*time.Millisecond, 20, http.HandlerFunc(s.handlePublicProfile)))
 
 	mux.Handle("GET /v1/admin/users", s.requirePermission(permissionUsersRead, http.HandlerFunc(s.handleAdminListUsers)))
 	mux.Handle("PATCH /v1/admin/users/{id}/status", s.requirePermission(permissionUsersManage, http.HandlerFunc(s.handleAdminSetStatus)))
@@ -149,7 +160,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("DELETE /v1/admin/users/{id}/roles/{role}", s.requirePermission(permissionRolesManage, http.HandlerFunc(s.handleAdminRevokeRole)))
 	mux.Handle("GET /v1/admin/roles", s.requirePermission(permissionRolesManage, http.HandlerFunc(s.handleAdminListRoles)))
 
-	mux.Handle("POST /internal/v1/authz/check", s.rateLimit(rate.Every(50*time.Millisecond), 20, http.HandlerFunc(s.handleInternalAuthz)))
+	mux.Handle("POST /internal/v1/authz/check", s.rateLimit(50*time.Millisecond, 20, http.HandlerFunc(s.handleInternalAuthz)))
 
 	handler := s.withRailwayEdgeIP(s.withRequestID(
 		s.recoverer(

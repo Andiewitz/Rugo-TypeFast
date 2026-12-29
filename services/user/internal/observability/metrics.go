@@ -7,6 +7,7 @@ import (
 
 type Metrics interface {
 	ObserveHTTP(method string, path string, status int, elapsed time.Duration)
+	ObserveLimit(fallback, denied bool)
 	AddPanic()
 	AddRevocationEvent(result string)
 	AddAuditWriteFailed()

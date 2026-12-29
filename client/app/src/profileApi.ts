@@ -1,3 +1,4 @@
+import { apiRequest, rateLimitMessage } from './apiRetry'
 import { apiBaseURL } from './auth/config'
 
 export type ProfileWeekStats = {
@@ -50,7 +51,7 @@ type Problem = { code?: string; detail?: string }
 /** Read the signed-in account's profile. A signed-out or offline request is silent. */
 export async function fetchOwnProfile(accessToken: string): Promise<OwnProfile | null> {
   try {
-    const response = await fetch(`${apiBaseURL}/v1/profile`, {
+    const response = await apiRequest('profile', `${apiBaseURL}/v1/profile`, {
       signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${accessToken}` },
     })
@@ -64,7 +65,7 @@ export async function fetchOwnProfile(accessToken: string): Promise<OwnProfile |
 /** Read a public profile by handle. Private and missing profiles share a 404. */
 export async function fetchPublicProfile(handle: string): Promise<PublicProfileResult> {
   try {
-    const response = await fetch(`${apiBaseURL}/v1/profiles/${encodeURIComponent(handle)}`, {
+    const response = await apiRequest('visitor', `${apiBaseURL}/v1/profiles/${encodeURIComponent(handle)}`, {
       signal: AbortSignal.timeout(10000),
       headers: { Accept: 'application/json' },
     })
@@ -79,7 +80,7 @@ export async function fetchPublicProfile(handle: string): Promise<PublicProfileR
 /** Save a profile and return the server's fresh copy, or a message for the form. */
 export async function saveOwnProfile(accessToken: string, changes: ProfileChanges): Promise<{ profile: OwnProfile } | { error: string }> {
   try {
-    const response = await fetch(`${apiBaseURL}/v1/profile`, {
+    const response = await apiRequest('edit', `${apiBaseURL}/v1/profile`, {
       method: 'PATCH',
       signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
@@ -87,6 +88,7 @@ export async function saveOwnProfile(accessToken: string, changes: ProfileChange
     })
     if (!response.ok) {
       const problem = await response.json().catch((): Problem => ({})) as Problem
+      if (response.status === 429) return { error: rateLimitMessage(response) }
       if (response.status === 401) return { error: 'Your session expired. Sign in again.' }
       if (problem.code === 'handle_taken') return { error: 'That handle is already taken.' }
       return { error: problem.detail || 'Could not save your profile. Try again.' }

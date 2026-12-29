@@ -8,6 +8,8 @@ The Go service behind accounts. It stores who a user is, proves who they are whe
 - Port: `3001`
 - Health: `GET /healthz` · readiness: `GET /readyz`
 
+Readiness checks both configured databases within two seconds. A Redis outage reduces request budgets and delays remote bans until the next database poll. See the [replica rollout guide](horizontal-scaling.md). Budget connections separately for each store. Divide available capacity after administrative and migration reserves by the maximum simultaneous replicas, including upgrades. Replicas require stable JWT and outbox keys and startup migrations disabled.
+
 ## What it owns
 
 Accounts, passwords, sessions, roles and permissions, account audit history, public profile handles, each account's learning progress, the daily leaderboard built from that progress and public profile identity, verification and reset emails, and the trusted permission check other services call.
@@ -111,7 +113,7 @@ Suspending an account does three things in one transaction: sets `status = 'susp
 - Reactivating lifts the suspension but keeps the marker, so new tokens work and pre-ban tokens stay dead.
 - A ban and its lift carry the same marker, so replicas order the two by the event's send time. A lift that is not provably newer than the ban it reverses is ignored, and equal times keep the suspension.
 - The replica handling the ban applies it immediately; others reload every `REVOCATION_REFRESH_INTERVAL` (default `5s`).
-- With `REVOCATION_BUS=redis`, replicas also broadcast each change on a Redis channel, so the rest apply it in milliseconds instead of waiting for the next reload. Redis only carries news: if it is down, bans still commit and the timer closes the gap, and no request ever waits on it.
+- With `REVOCATION_BUS=redis`, replicas also broadcast each change on a Redis channel, so the rest apply it in milliseconds instead of waiting for the next reload. PostgreSQL records bans even when Redis is unreachable. The periodic reload closes gaps in event delivery.
 - The `admin` CLI publishes to the same channel when `REVOCATION_BUS` and `REDIS_URL` are set for its process, so `set-status` from a shell reaches other replicas as fast as a ban from the API. Without those variables it stays local and replicas learn on their next refresh.
 - The check is a map lookup, so it adds no database load and grows with banned accounts, not users.
 - Issued-at times have one-second resolution, so a token minted in the same second as a ban is allowed. The window is under a second, and the trade is deliberate: never lock out someone who just signed in.
@@ -129,7 +131,7 @@ Users can also revoke one session from `/v1/account/sessions`, and signing out r
 
 ## API reference
 
-Rate limits are token buckets per client address: the refill rate and the burst.
+Each IP budget covers a registered route across all dynamic handles and keys. Password login also checks normalized email. Each authenticated route additionally checks its own account bucket. The table lists IP limits. Account reads allow five requests per second with a burst of 20. Writes allow one per second with a burst of five, except progress writes which mirror their IP limits and Cognito linking which allows one per six seconds with a burst of five. A 429 carries the actual wait rounded up to seconds in `Retry-After`. Local storage retains the 10,000 most recently used buckets.
 
 | Method | Path | Access | Limit |
 | --- | --- | --- | --- |
@@ -267,7 +269,7 @@ The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the prog
 `GET /v1/leagues/daily` returns the current UTC day's leaderboard for a signed-in learner. The board resets at midnight UTC with no scheduled job: every request asks for the current UTC date and returns `resets_at` as the next UTC midnight.
 
 - **Ranking.** `progress_daily` rows for the current UTC day are ordered by `lessons` desc, `best_wpm` desc, `xp` desc, then `user_id` asc. Lessons include replays; best WPM and XP break ties. Ranks are assigned after privacy filtering, so the visible top 20 has ranks 1..N with no gaps.
-- **Privacy.** The service reads pages of 128 scores in index order and calls `profile.LeaderboardProfiles` for each batch. The cursor carries all four ordering fields. Paging stops once the public top 20 and personal rank are resolved or scores run out. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; the SQL filter lives in PostgreSQL and the profile service filters again. Email, seconds, privacy flags, and private profiles never appear in the response.
+- **Privacy.** The service reads pages of 128 scores in index order and calls `profile.LeaderboardProfiles` for each batch. The cursor carries all four ordering fields. Each replica groups identical day and cursor requests for one millisecond before reading scores and checking eligibility. The batch closes before either query starts. No completed page or personalized response is cached. Paging stops once the public top 20 and personal rank are resolved or scores run out. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; the SQL filter lives in PostgreSQL and the profile service filters again. Email, seconds, privacy flags, and private profiles never appear in the response.
 - **Own status.** The personal score and the board use the same exact UTC date, including requests that cross midnight. The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets the existing default public/opted-in placeholder profile; Profile explains how to opt out.
 - **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and is rate limited like public profiles.
 - **Storage and docs.** CockroachDB migration `0003_leaderboard.sql` adds `progress_daily_day_board_idx` on `(day, lessons DESC, best_wpm DESC, xp DESC, user_id)`; the index is an additive read optimization and is harmless if a rollback leaves it in place.
@@ -302,7 +304,7 @@ Progress lives in CockroachDB. Identity (users, sessions, roles, outbox, audit, 
 - `internal/progress` owns validation and scoring. It uses `progress.Store` for snapshots, exact UTC days, aggregate records, leaderboard pages and writes. Profile depends on the single method in `profile.ProgressReader`. League asks Profile for eligible identities and Progress for scores.
 - `internal/storage/cockroach` implements the interface on CockroachDB. It deduplicates with an `attempts` primary key and a serializable retry loop instead of the old advisory lock, validates levels against the published course tables, and stores imported activity dates for the streak without fabricating a daily rollup. Course reads come from `internal/course`, served only by the CockroachDB store.
 - Production startup refuses an empty `LEARNING_DATABASE_URL`. A development boot without it serves identity routes and answers `503` on progress routes. The PostgreSQL progress tables (`progress_levels`, `progress_totals`, `progress_daily`) stay as read-only history for rollback and for the importer; the PostgreSQL request-path progress methods are removed.
-- Reads are split by kind (Stage 5): course and lesson endpoints and public profile stats are bounded follower reads (five seconds as of five seconds ago, one read-only transaction per read, strong retry on timestamp error), with one-day public cache headers and an edition ETag on course responses. Own snapshot, own profile, and the completion write path stay strong. Learning reads are counted by kind in `rugo_user_learning_reads_total`.
+- Reads are split by kind (Stage 5): course and lesson endpoints and public profile stats are bounded follower reads (five seconds as of five seconds ago, one read-only transaction per read, strong retry on timestamp error), with immutable examples cached for an hour at each replica (128 levels maximum). Course metadata supports 60-second HTTP caching and conditional ETag reads. Assembled lesson responses use `no-store` so their random prompts stay fresh. Own snapshot, own profile, and the completion write path stay strong. Learning reads are counted by kind in `rugo_user_learning_reads_total`.
 - Backups: the nightly `pg_dump` job dumps PostgreSQL only. It does not cover CockroachDB. Learning data needs its own CockroachDB backup (`BACKUP INTO` an external store, verified with `SHOW BACKUP`) before the split is called production-safe; see the CI/CD guide.
 
 Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup. Migration `0008_profiles.sql` adds the public profile table and its permissions. These PostgreSQL migrations stay for history and rollback; the CockroachDB schema lives under `storage/cockroach/migrations/`, where `0003_leaderboard.sql` adds the daily board index.
@@ -311,7 +313,7 @@ Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read`
 
 Handlers write the message into `outbox_events` in the same transaction as the state change, so a failed email never rolls back a registration and a rolled-back registration never sends mail.
 
-The worker claims pending rows with `FOR UPDATE SKIP LOCKED`, sends through the configured mailer, then marks success or schedules a retry with backoff. Delivery is **at least once**: a crash between sending and updating can duplicate a message.
+The worker leases one row immediately before each send with `FOR UPDATE SKIP LOCKED`. Migration 0010 adds the claim UUID. The lease lasts 60 seconds, SMTP has a 35-second deadline, and only the current unexpired owner can acknowledge or reschedule a delivery. Delivery is **at least once**: a crash between sending and updating can duplicate a message.
 
 A message with an unknown topic or unreadable payload is retired immediately, and a delivery that keeps failing is retired after 24 claims, so one poison row cannot be retried forever. Retired rows keep their error for `RETENTION_OUTBOX_WINDOW` and are then removed by the sweep.
 
@@ -328,7 +330,7 @@ One-time tokens are locked before they are stored: the outbox payload carries `e
 
 ## Housekeeping
 
-Expired tokens and sessions are dead the moment they expire, but nothing else deletes them. The sweeper runs inside the API process every `RETENTION_INTERVAL` and removes:
+Expired tokens and sessions are dead the moment they expire, but nothing else deletes them. A PostgreSQL advisory lock allows one sweeper at a time across replicas. The sweeper runs inside the API process every `RETENTION_INTERVAL` and removes:
 
 - expired one-time tokens,
 - expired sessions,
@@ -396,12 +398,16 @@ No tracing exporter is configured yet.
 | `COGNITO_REGION` | empty | Region of the user pool; also part of the token issuer |
 | `COGNITO_USER_POOL_ID` | empty | Pool whose id tokens are accepted |
 | `COGNITO_CLIENT_ID` | empty | App client id, checked as the token audience |
-| `RATE_LIMIT_ENABLED` | `true` | In-memory limits |
+| `RATE_LIMIT_ENABLED` | `true` | Enforce request limits |
+| `POSTGRES_MAX_CONNS` | `10` | PostgreSQL connections per API process |
+| `LEARNING_MAX_CONNS` | `10` | CockroachDB connections per API process |
+| `RATE_LIMIT_BACKEND` | `local` | Use `redis` for shared atomic budgets. Use a dedicated Redis with no eviction. On failure each process divides its local rate and burst by the replica count (minimum burst one), logs a warning and probes again after a second. |
+| `REPLICA_COUNT` | `1` | Maximum simultaneous API processes including deployment overlap. Multiple processes require Redis for shared limits. |
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`; `true` without proxies stops startup |
 | `TRUSTED_PROXIES` | empty | Comma-separated IPs/CIDRs of trusted proxies (e.g. Railway edge); production value is read off the live deployment |
 | `REVOCATION_REFRESH_INTERVAL` | `5s` | How often replicas reload the ban list |
 | `REVOCATION_BUS` | `none` | `none` keeps bans local; `redis` shares them between instances |
-| `REDIS_URL` | empty | Required when the bus is `redis` |
+| `REDIS_URL` | empty | Required when either limits or revocation uses Redis |
 | `REVOCATION_CHANNEL` | `rugo:revocations` | Channel name, so two environments can share one Redis |
 | `RETENTION_INTERVAL` | `1h` | Cleanup cadence; `0` disables it |
 | `RETENTION_OUTBOX_WINDOW` | `168h` | How long delivered email rows are kept |
@@ -420,8 +426,9 @@ Generate a signing key from the repository root with `go run ./services/user/cmd
 | JWT key invalid | The API refuses to start |
 | Email delivery fails | The outbox row stays pending with backoff; the registration or reset still stands |
 | Two refreshes race | The session family is revoked instead of issuing overlapping tokens |
-| Process restarts | Rate limits reset; nothing else is lost |
+| Process restarts | Local budgets and caches reset. Shared limits survive API restarts. |
 | Ban written elsewhere | Visible within `REVOCATION_REFRESH_INTERVAL`, or at once with the bus |
+| Redis unavailable (shared limits) | Reduced per-process budgets, a warning and fallback metrics until recovery |
 | Redis unreachable (bus on) | The ban commits and applies locally; other replicas catch up on the next reload |
 
 ## Before you deploy

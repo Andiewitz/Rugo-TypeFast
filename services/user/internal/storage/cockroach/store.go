@@ -19,7 +19,8 @@ type Store struct {
 	edition string
 	// onRead, when set, fires once per read with "strong" or "follower"
 	// (Stage 5). The API wiring attaches the Prometheus counter.
-	onRead func(kind string)
+	onRead  func(kind string)
+	onRetry func()
 }
 
 // SetReadRecorder attaches the read-kind recorder. A nil value or no call
@@ -37,6 +38,11 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 }
 
 func NewWithEdition(ctx context.Context, databaseURL, edition string) (*Store, error) {
+	return NewWithPool(ctx, databaseURL, edition, 10)
+}
+
+// NewWithPool sets the per-process connection budget for this database.
+func NewWithPool(ctx context.Context, databaseURL, edition string, maxConns int32) (*Store, error) {
 	if edition == "" {
 		edition = DefaultEdition
 	}
@@ -44,7 +50,8 @@ func NewWithEdition(ctx context.Context, databaseURL, edition string) (*Store, e
 	if err != nil {
 		return nil, err
 	}
-	config.MaxConns = 10
+	config.MaxConns = maxConns
+	config.MaxConnLifetimeJitter = 5 * time.Minute
 	config.MinConns = 1
 	config.MaxConnLifetime = time.Hour
 	config.MaxConnIdleTime = 15 * time.Minute
@@ -62,3 +69,7 @@ func (s *Store) Edition() string { return s.edition }
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
 func (s *Store) Close() { s.pool.Close() }
+
+func (s *Store) PoolStats() *pgxpool.Stat { return s.pool.Stat() }
+
+func (s *Store) SetRetryRecorder(record func()) { s.onRetry = record }

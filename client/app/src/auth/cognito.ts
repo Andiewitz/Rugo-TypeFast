@@ -1,3 +1,4 @@
+import { apiRequest, rateLimitMessage } from '../apiRetry'
 import { apiBaseURL, cognitoClientID, cognitoRegion } from './config'
 
 // AuthError carries the provider's error type so the interface can react to
@@ -90,7 +91,7 @@ export async function signIn(email: string, password: string): Promise<string> {
 export async function createSession(idToken: string): Promise<Session> {
   let response: Response
   try {
-    response = await fetch(`${apiBaseURL}/v1/auth/cognito/session`, {
+    response = await apiRequest('session', `${apiBaseURL}/v1/auth/cognito/session`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -105,6 +106,7 @@ export async function createSession(idToken: string): Promise<Session> {
     ? (JSON.parse(text) as { access_token?: string; user?: { id?: string; email?: string; display_name?: string }; detail?: string; code?: string })
     : {}
 
+  if (response.status === 429) throw new AuthError(rateLimitMessage(response), 'rate_limited')
   if (!response.ok) {
     throw new AuthError(data.detail || 'The account service rejected this sign-in.', data.code || 'SessionFailed')
   }

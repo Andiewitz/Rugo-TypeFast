@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="946" viewBox="0 0 1500 946" role="img" aria-labelledby="title desc">
+  <title id="title">Rugo horizontal scaling</title>
+  <desc id="desc">The browser can save a lesson and read its rank through different Go replicas. Redis shares limits and broadcasts bans. PostgreSQL owns identity, profile visibility and mail leases. CockroachDB stores course content and scores. Prometheus monitors each replica privately.</desc>
+  <defs>
+    <style>
+      text {font: 19px 'OpenAI Sans',Arial,sans-serif;fill:#344c5b}
+      .heading {font-size:44px;font-weight:700;fill:#102f3e}
+      .label {font-size:15px;font-weight:700;letter-spacing:2px;fill:#536e7a}
+      .card {fill:#fff;stroke:#c5d5d9;stroke-width:1.6}
+      .name {font-size:25px;font-weight:700;fill:#133343}
+      .small {font-size:17px}
+      .strong {font-weight:700;fill:#0b6d5a}
+      .white {fill:#fff}
+      .soft {fill:#bce3de}
+      .flow {fill:none;stroke:#277366;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#end)}
+      .icon {stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:2.5}
+    </style>
+    <marker id="end" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#277366"/></marker>
+    <g id="database" class="icon">
+      <ellipse cx="18" cy="7" rx="16" ry="6"/>
+      <path d="M2 7v22c0 8 32 8 32 0V7M2 18c0 8 32 8 32 0"/>
+    </g>
+  </defs>
+  <rect width="1500" height="946" fill="#f3f7f7"/>
+  <rect x="50" y="40" width="54" height="54" rx="15" fill="#0b705c"/>
+  <path d="M66 80V54h13a8 8 0 0 1 0 16H67m11 0 10 10" fill="none" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" stroke-width="6"/>
+  <text x="124" y="82" class="heading">Rugo horizontal scaling</text>
+  <text x="1450" y="70" text-anchor="end" class="label">TARGET ARCHITECTURE  /  MULTIPLE REPLICAS</text>
+  <text x="50" y="134">A learner can save on one server and see their updated score on the next request to another.</text>
+
+  <text x="50" y="197" class="label">01   REQUEST</text>
+  <text x="440" y="197" class="label">02   INTERCHANGEABLE GO REPLICAS</text>
+  <text x="1010" y="197" class="label">03   SHARED SERVICES</text>
+  <path class="flow" d="M205 371V429"/>
+  <path class="flow" d="M360 518H398V317H439"/>
+  <path class="flow" d="M398 518V475H439"/>
+  <path class="flow" d="M398 518V632H439"/>
+  <path class="flow" d="M925 475H1007"/>
+  <path class="flow" d="M965 475V299H1007"/>
+  <path class="flow" d="M965 475V650H1007"/>
+
+  <rect class="card" x="50" y="220" width="310" height="151" rx="18"/>
+  <g class="icon" transform="translate(76 247)" color="#287663">
+    <rect x="0" y="0" width="34" height="28" rx="4"/>
+    <path d="M0 8h34M7 4h1m5 0h1"/>
+  </g>
+  <text class="name" x="125" y="271">Browser</text>
+  <text x="76" y="313">Keeps the completion ID</text>
+  <text x="76" y="341">and waits on a 429 retry.</text>
+  <rect class="card" x="50" y="431" width="310" height="176" rx="18"/>
+  <g class="icon" transform="translate(77 460)" color="#287663">
+    <path d="M0 15h13V2h14M13 15h14M13 15v13h14"/>
+    <circle cx="30" cy="2" r="3"/><circle cx="30" cy="15" r="3"/><circle cx="30" cy="28" r="3"/>
+  </g>
+  <text class="name" x="125" y="483">Load balancer</text>
+  <text x="76" y="527">Routes to a ready API.</text>
+  <text x="76" y="555">Each request can land</text>
+  <text x="76" y="581">on a different replica.</text>
+  <text x="51" y="662" class="small strong">Readiness checks both SQL stores.</text>
+  <text x="51" y="690" class="small">Redis failure keeps lessons available.</text>
+
+  <rect x="440" y="220" width="485" height="510" rx="22" fill="#123847"/>
+  <text class="label soft" x="475" y="263">ONE BUILD  /  SHARED SIGNING KEYS</text>
+  <g fill="#215263" stroke="#53808b">
+    <rect x="475" y="287" width="124" height="64" rx="12"/>
+    <rect x="620" y="287" width="124" height="64" rx="12"/>
+    <rect x="765" y="287" width="124" height="64" rx="12"/>
+  </g>
+  <g fill="#92f1b2"><circle cx="498" cy="319" r="5"/><circle cx="643" cy="319" r="5"/><circle cx="788" cy="319" r="5"/></g>
+  <text class="white" x="514" y="326">API 1</text>
+  <text class="white" x="659" y="326">API 2</text>
+  <text class="white" x="804" y="326">API N</text>
+  <text class="label soft" x="475" y="401">INSIDE EACH PROCESS</text>
+  <text class="white" x="475" y="442">Session checks and request limits</text>
+  <text class="white" x="475" y="478">Local cache of published lesson inputs</text>
+  <text class="white" x="475" y="514">Fresh rounds and personal ranks</text>
+  <text class="white" x="475" y="550">Mail and retention workers</text>
+  <text class="white" x="475" y="586">Separate, capped pools for each database</text>
+  <path d="M475 615H890" stroke="#5f8991"/>
+  <text class="label soft" x="475" y="653">WHEN REDIS IS UNAVAILABLE</text>
+  <text class="white" x="475" y="687">Reduce local budgets, alert and retry.</text>
+
+  <rect class="card" x="1010" y="220" width="440" height="156" rx="18"/>
+  <g class="icon" transform="translate(1038 244)" color="#b55032">
+    <path d="M0 10 18 1l18 9-18 9ZM0 18l18 9 18-9M0 26l18 9 18-9"/>
+  </g>
+  <text class="name" x="1090" y="271">Redis</text>
+  <text x="1038" y="313">Atomic limits across all replicas.</text>
+  <text x="1038" y="342">Broadcasts account revocations.</text>
+  <rect class="card" x="1010" y="397" width="440" height="156" rx="18"/>
+  <use href="#database" x="1038" y="420" color="#3064a1"/>
+  <text class="name" x="1090" y="448">PostgreSQL</text>
+  <text x="1038" y="490">Accounts, sessions and profile visibility.</text>
+  <text x="1038" y="519">Mail leases and the retention lock.</text>
+  <rect class="card" x="1010" y="574" width="440" height="156" rx="18"/>
+  <use href="#database" x="1038" y="597" color="#6749a2"/>
+  <text class="name" x="1090" y="625">CockroachDB</text>
+  <text x="1038" y="667">Courses, completions and daily scores.</text>
+  <text x="1038" y="696">Strong reads after a save.</text>
+
+  <path class="flow" stroke-dasharray="6 8" d="M683 730V777"/>
+  <rect x="50" y="780" width="1400" height="120" rx="18" fill="#daeee7"/>
+  <path class="icon" color="#0c7059" d="M83 839h12l9-18 13 39 10-21h15"/>
+  <text x="168" y="830" class="name">Private monitoring</text>
+  <text x="168" y="865">Prometheus scrapes every replica. Grafana shows latency, database waits, cache hits, fallback limits and mail leases.</text>
+</svg>

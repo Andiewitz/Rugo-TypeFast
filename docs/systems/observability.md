@@ -32,6 +32,12 @@ Every port binds to `127.0.0.1`, so none of this is reachable from another machi
 2. Prometheus scrapes that endpoint every 15 seconds and stores the series.
 3. Grafana reads Prometheus for graphs and Loki for log lines.
 
+## Horizontal scaling dashboard
+
+Prometheus discovers addresses for the Compose `user` service every 15 seconds. Give each API process a distinct scrape target in other environments. Keep metrics on a private listener. The Horizontal scaling dashboard charts throughput, p50/p95/p99 latency, throttling, course loads, league pages, database pool usage, transaction retries, process resources and email delivery. Outbox counts come from shared storage, so aggregate those gauges by maximum across replicas.
+
+`RugoRateLimiterDegraded` fires on fallback decisions observed over two minutes. Pool usage above 90% or expired mail claims lasting two minutes have separate alerts. Inspect Prometheus Alerts locally. External notifications require an Alertmanager destination, which the repository leaves empty.
+
 ## Logs and errors
 
 The service tells users little and tells operators everything.

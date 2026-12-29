@@ -3,6 +3,7 @@ package outbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -21,7 +22,10 @@ const TopicEmailSend = "email.send"
 // its error for inspection and then removed by the retention sweep.
 const MaxAttempts = 24
 
+var ErrLeaseLost = errors.New("outbox lease expired or superseded")
+
 type Message struct {
+	ClaimID  uuid.UUID
 	ID       uuid.UUID
 	Topic    string
 	Payload  []byte
@@ -29,10 +33,9 @@ type Message struct {
 }
 
 type Store interface {
-	ClaimOutbox(ctx context.Context, limit int) ([]Message, error)
-	MarkOutboxSent(ctx context.Context, id uuid.UUID) error
-	MarkOutboxFailed(ctx context.Context, id uuid.UUID, reason string, retryAfter time.Duration) error
-	MarkOutboxDead(ctx context.Context, id uuid.UUID, reason string) error
+	ClaimOutbox(context.Context) (Message, bool, error)
+	// A zero delay completes the row. A nonempty reason records a failure.
+	FinishOutbox(ctx context.Context, message Message, reason string, retryAfter time.Duration) error
 }
 
 type Worker struct {
@@ -80,12 +83,13 @@ func (w *Worker) Run(ctx context.Context) {
 }
 
 func (w *Worker) ProcessOnce(ctx context.Context) error {
-	messages, err := w.Store.ClaimOutbox(ctx, 20)
-	if err != nil {
-		return err
-	}
-
-	for _, message := range messages {
+	for range 20 {
+		claimCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		message, ok, err := w.Store.ClaimOutbox(claimCtx)
+		cancel()
+		if err != nil || !ok {
+			return err
+		}
 		if message.Topic != TopicEmailSend {
 			w.retire(ctx, message, "unsupported topic")
 			continue
@@ -120,7 +124,10 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 			send.Link = w.PublicAppURL + payload.LinkPath + "#token=" + plainToken
 		}
 
-		if err := w.Mailer.Send(ctx, send); err != nil {
+		sendCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+		err = w.Mailer.Send(sendCtx, send)
+		cancel()
+		if err != nil {
 			if w.Metrics != nil {
 				w.Metrics.AddEmailDeliveryFailed()
 			}
@@ -135,12 +142,14 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 			if retryAfter > time.Hour {
 				retryAfter = time.Hour
 			}
-			_ = w.Store.MarkOutboxFailed(ctx, message.ID, err.Error(), retryAfter)
+			if err := w.finish(ctx, message, err.Error(), retryAfter); err != nil {
+				return err
+			}
 			w.Logger.Warn("email delivery failed", "outbox_id", message.ID, "error", err)
 			continue
 		}
 
-		if err := w.Store.MarkOutboxSent(ctx, message.ID); err != nil {
+		if err := w.finish(ctx, message, "", 0); err != nil {
 			return fmt.Errorf("mark outbox sent: %w", err)
 		}
 	}
@@ -151,7 +160,7 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 // retire stops retrying a message that can never succeed and keeps its error
 // until the retention sweep removes the row.
 func (w *Worker) retire(ctx context.Context, message Message, reason string) {
-	if err := w.Store.MarkOutboxDead(ctx, message.ID, reason); err != nil {
+	if err := w.finish(ctx, message, reason, 0); err != nil {
 		w.Logger.Error("outbox message could not be retired", "outbox_id", message.ID, "error", err)
 		return
 	}
@@ -159,4 +168,11 @@ func (w *Worker) retire(ctx context.Context, message Message, reason string) {
 		w.Metrics.AddOutboxDead()
 	}
 	w.Logger.Warn("outbox message retired", "outbox_id", message.ID, "reason", reason)
+}
+
+// Give in-flight SMTP a chance to acknowledge on graceful shutdown.
+func (w *Worker) finish(ctx context.Context, m Message, reason string, delay time.Duration) error {
+	ack, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return w.Store.FinishOutbox(ack, m, reason, delay)
 }

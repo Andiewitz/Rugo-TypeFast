@@ -85,3 +85,32 @@ func TestFailureCountersStartAtZero(t *testing.T) {
 		}
 	}
 }
+
+func TestScalingSeriesAreBounded(t *testing.T) {
+	m := NewPrometheus()
+	m.ObserveLimit(true, true)
+	m.CourseLoad(time.Second)
+	m.CourseCache("hit")
+	m.LeaguePage(true)
+	m.SerializationRetry()
+	m.ObserveHTTP("CUSTOM", "/v1/profiles/secret_handle", 200, time.Second)
+	w := httptest.NewRecorder()
+	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	body := w.Body.String()
+	for _, series := range []string{
+		`rugo_user_limit_decisions_total{mode="fallback",result="denied"} 1`,
+		`rugo_user_course_cache_total{result="hit"} 1`,
+		`rugo_user_course_load_seconds_count 1`,
+		`rugo_user_league_pages_total{result="joined"} 1`,
+		`rugo_user_serialization_retries_total 1`,
+		`method="OTHER",path="public_profile"`,
+		"process_cpu_seconds_total", "process_resident_memory_bytes",
+	} {
+		if !strings.Contains(body, series) {
+			t.Errorf("missing %s", series)
+		}
+	}
+	if strings.Contains(body, "secret_handle") {
+		t.Fatal("unbounded path label")
+	}
+}

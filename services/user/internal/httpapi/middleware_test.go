@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
-
-	"golang.org/x/time/rate"
+	"time"
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/config"
@@ -176,27 +176,46 @@ func TestClientIPTrustProxy(t *testing.T) {
 }
 
 func TestLimiter(t *testing.T) {
-	t.Parallel()
-
+	ctx := t.Context()
+	p := Policy{time.Second, 2}
 	disabled := newLimiter(false)
 	for i := 0; i < 100; i++ {
-		if !disabled.Allow("key", rate.Limit(1), 1) {
-			t.Fatal("disabled limiter should always allow")
+		if disabled.Take(ctx, "key", p).RetryAfter > 0 {
+			t.Fatal("disabled limiter")
 		}
 	}
+	l := newLimiter(true)
+	now := time.Unix(10, 0)
+	l.now = func() time.Time { return now }
+	for _, want := range []time.Duration{0, 0, time.Second} {
+		if got := l.Take(ctx, "key", p).RetryAfter; got != want {
+			t.Fatalf("wait=%v want %v", got, want)
+		}
+	}
+	now = now.Add(250 * time.Millisecond)
+	if got := l.Take(ctx, "key", p).RetryAfter; got != 750*time.Millisecond {
+		t.Fatal(got)
+	}
+	for i := 0; i < bucketCap; i++ {
+		if l.Take(ctx, strconv.Itoa(i), p).RetryAfter > 0 {
+			t.Fatal("unrelated bucket blocked")
+		}
+	}
+	if len(l.entries) != bucketCap || l.entries["key"] != nil {
+		t.Fatal("bucket memory not bounded")
+	}
+}
 
-	enabled := newLimiter(true)
-	if !enabled.Allow("key", rate.Limit(1), 2) {
-		t.Fatal("first request should be allowed")
-	}
-	if !enabled.Allow("key", rate.Limit(1), 2) {
-		t.Fatal("second request should be allowed")
-	}
-	if enabled.Allow("key", rate.Limit(1), 2) {
-		t.Fatal("third request should be limited")
-	}
-	if !enabled.Allow("other", rate.Limit(1), 1) {
-		t.Fatal("different key should be allowed")
+func TestDynamicRoutesShareIPBudget(t *testing.T) {
+	server := &Server{logger: discardLogger(), limiter: newLimiter(true)}
+	mux := http.NewServeMux()
+	mux.Handle("GET /profiles/{handle}", server.rateLimit(1500*time.Millisecond, 1, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })))
+	for i, path := range []string{"/profiles/maya", "/profiles/leo"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if i == 0 && w.Code != 200 || i == 1 && (w.Code != 429 || w.Header().Get("Retry-After") != "2") {
+			t.Fatalf("status %d, headers %v", w.Code, w.Header())
+		}
 	}
 }
 
@@ -216,6 +235,9 @@ func TestCORS(t *testing.T) {
 	request.Header.Set("Origin", "http://app.local")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
+	if recorder.Header().Get("Access-Control-Expose-Headers") != "Retry-After" {
+		t.Fatal("browser cannot read cooldown")
+	}
 	if recorder.Header().Get("Access-Control-Allow-Origin") != "http://app.local" {
 		t.Fatal("missing allow origin")
 	}
@@ -277,22 +299,23 @@ func TestSecurityHeaders(t *testing.T) {
 func TestLoginThrottlePerAccount(t *testing.T) {
 	t.Parallel()
 
-	server := &Server{loginLimiter: newLimiter(true)}
+	server := &Server{logger: discardLogger(), limiter: newLimiter(true)}
+	request := httptest.NewRequest("POST", "/v1/auth/login", nil)
 	for attempt := 1; attempt <= 10; attempt++ {
-		if !server.allowLoginAttempt("user@example.com") {
+		if !server.allowLoginAttempt(httptest.NewRecorder(), request, "user@example.com") {
 			t.Fatalf("attempt %d should be allowed", attempt)
 		}
 	}
-	if server.allowLoginAttempt("user@example.com") {
+	if server.allowLoginAttempt(httptest.NewRecorder(), request, "user@example.com") {
 		t.Fatal("the eleventh attempt should be throttled")
 	}
-	if server.allowLoginAttempt("  User@Example.com ") {
+	if server.allowLoginAttempt(httptest.NewRecorder(), request, "  User@Example.com ") {
 		t.Fatal("throttling should ignore case and surrounding spaces")
 	}
-	if !server.allowLoginAttempt("other@example.com") {
+	if !server.allowLoginAttempt(httptest.NewRecorder(), request, "other@example.com") {
 		t.Fatal("a different account should not be throttled")
 	}
-	if !server.allowLoginAttempt("") {
+	if !server.allowLoginAttempt(httptest.NewRecorder(), request, "") {
 		t.Fatal("a missing email is rejected by validation, not by the throttle")
 	}
 }
@@ -411,7 +434,7 @@ func TestRateLimit(t *testing.T) {
 		logger:  discardLogger(),
 		limiter: newLimiter(true),
 	}
-	handler := server.rateLimit(rate.Limit(1), 1, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := server.rateLimit(time.Second, 1, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -429,7 +452,7 @@ func TestRateLimit(t *testing.T) {
 	if recorder.Code != http.StatusTooManyRequests {
 		t.Fatalf("second status = %d", recorder.Code)
 	}
-	if recorder.Header().Get("Retry-After") != "60" {
+	if recorder.Header().Get("Retry-After") != "1" {
 		t.Fatalf("retry-after = %q", recorder.Header().Get("Retry-After"))
 	}
 }

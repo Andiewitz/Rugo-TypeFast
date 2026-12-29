@@ -93,7 +93,7 @@ func run() error {
 		logger.Info("migrations applied")
 	}
 
-	store, err := postgres.NewWithCipher(ctx, cfg.DatabaseURL, outboxCipher)
+	store, err := postgres.NewWithPool(ctx, cfg.DatabaseURL, outboxCipher, cfg.PostgresMaxConns)
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func run() error {
 			}
 			logger.Info("learning migrations applied")
 		}
-		learning, err := cockroach.NewWithEdition(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID)
+		learning, err := cockroach.NewWithPool(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID, cfg.LearningMaxConns)
 		if err != nil {
 			return err
 		}
@@ -128,7 +128,6 @@ func run() error {
 		}
 		learningStore = learning
 		progressStore = learning
-		courseReader = learning
 		logger.Info("progress storage uses the learning database", "edition", learning.Edition())
 	} else {
 		logger.Warn("LEARNING_DATABASE_URL is empty; progress and course routes are unavailable")
@@ -138,8 +137,17 @@ func run() error {
 	// is counted, not only logged.
 	metrics := observability.NewPrometheus()
 	metrics.SetBuildInfo(observability.Version)
+	metrics.ObservePool("identity", store.PoolStats)
+	if cfg.MetricsAddr != "" {
+		go metrics.SampleOutbox(ctx, store.OutboxCounts)
+	}
 	if learningStore != nil {
 		learningStore.SetReadRecorder(metrics.AddLearningRead)
+		learningStore.SetRetryRecorder(metrics.SerializationRetry)
+		metrics.ObservePool("learning", learningStore.PoolStats)
+		cache := course.NewCachedReader(learningStore, metrics.CourseCache)
+		cache.SetLoadRecorder(metrics.CourseLoad)
+		courseReader = cache
 	}
 
 	// Load bans recorded before startup, then keep the snapshot fresh. A failed
@@ -202,6 +210,7 @@ func run() error {
 	progressService := progress.NewService(progressStore)
 	profileService := profile.NewService(store, progressService)
 	leagueService := league.NewService(profileService, progressService)
+	leagueService.SetPageRecorder(metrics.LeaguePage)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
 
@@ -219,12 +228,14 @@ func run() error {
 		Cipher:       outboxCipher,
 		Metrics:      metrics,
 	}
-	go worker.Run(ctx)
+	mailDone := make(chan struct{})
+	go func() { defer close(mailDone); worker.Run(ctx) }()
 
 	// Expired tokens and sessions are dead the moment they expire, but nothing
 	// else ever removes them, so the sweep is what keeps those tables bounded.
 	if cfg.RetentionInterval > 0 {
 		sweeper := &retention.Sweeper{
+			Coordinate:     store.WithSweepLock,
 			Store:          store,
 			Logger:         logger,
 			Interval:       cfg.RetentionInterval,
@@ -237,10 +248,14 @@ func run() error {
 		logger.Warn("RETENTION_INTERVAL is 0; expired tokens, expired sessions, and delivered outbox rows will accumulate")
 	}
 
+	ready := httpapi.Dependencies{store}
+	if learningStore != nil {
+		ready = append(ready, learningStore)
+	}
 	server := httpapi.New(
 		cfg,
 		logger,
-		store,
+		ready,
 		metrics,
 		registerService,
 		loginService,
@@ -257,6 +272,14 @@ func run() error {
 		cognitoService,
 	)
 
+	if cfg.RateLimit && cfg.RateLimitBackend == "redis" {
+		limiter, err := httpapi.NewSharedLimiter(cfg.RedisURL, cfg.ReplicaCount, logger)
+		if err != nil {
+			return err
+		}
+		defer limiter.Close()
+		server.SetLimiter(limiter)
+	}
 	listenAddr := *addr
 	if listenAddr == "" {
 		listenAddr = ":" + cfg.Port
@@ -321,6 +344,12 @@ func run() error {
 		if err := l.server.Shutdown(shutdownCtx); err != nil {
 			return err
 		}
+	}
+	// Allow a send accepted by SMTP to acknowledge its lease on shutdown.
+	select {
+	case <-mailDone:
+	case <-time.After(40 * time.Second):
+		logger.Warn("timed out draining email worker")
 	}
 	return nil
 }

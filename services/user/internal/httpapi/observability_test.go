@@ -169,10 +169,10 @@ func TestServiceLogCarriesRequestID(t *testing.T) {
 	logger := observability.NewLogger(slog.NewJSONHandler(&logs, nil), "user", "test-version")
 	loginService := login.NewService(logCaptureStore{}, captureIssuer{}, noopRecorder{}, logger)
 	server := &Server{
-		config:       config.Config{AppOrigin: "http://app.local"},
-		logger:       logger,
-		login:        loginService,
-		loginLimiter: newLimiter(true),
+		config:  config.Config{AppOrigin: "http://app.local"},
+		logger:  logger,
+		login:   loginService,
+		limiter: newLimiter(true),
 	}
 
 	body := bytes.NewBufferString(`{"email":"user@example.com","password":"a-long-enough-password"}`)

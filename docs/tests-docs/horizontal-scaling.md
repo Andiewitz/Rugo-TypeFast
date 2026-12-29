@@ -1,0 +1,85 @@
+# Horizontal scaling lab
+
+The lab uses local disposable stores. The production replica count and
+provider configuration stay unchanged. Read the [audit](../plans/2026-12-29-horizontal-scaling.md)
+before comparing deployments.
+
+[See measured results and the rollout recommendation](horizontal-scaling-results.md).
+
+## Run
+
+From the repository root on Linux, use Go as pinned in `go.work`, Python 3,
+Docker Compose, curl, OpenSSL, flock, ps and k6 (tested with 1.4.2).
+Use a dedicated local Docker engine. Reserve loopback ports 15532, 26557,
+16389, 15800–15804 and 15901–15904. Use a fresh output directory outside
+the repository per build and machine. The lab uses trust authentication
+and synthetic sessions and belongs on a private development host.
+
+```bash
+export LAB="$(mktemp -d)"
+tests/scale/prepare.sh "$LAB"
+export API_BIN="$LAB/api" PROXY_BIN="$LAB/proxy"
+
+# Single stage with two APIs and 25 learners
+tests/scale/lab.sh "$LAB/sanity" 2 25
+
+# Full search and confirmation, often several hours
+python3 -Bu tests/scale/capacity.py "$LAB"
+
+# After testing, remove only the dedicated stores
+docker compose -f tests/scale/compose.yaml down -v
+```
+
+Preparation creates markers inside the Compose containers, applies PostgreSQL
+migrations and loads the published course into CockroachDB. Before every
+stage the proxy verifies both database addresses and markers, then truncates
+fixture users and learner progress. The scripts generate ephemeral shared
+keys and discard refresh credentials on exit. Treat all lab files as
+private. Remove leftover fixtures after a forced termination.
+
+Rerun the same Python command to resume completed stages. Set `MAX_VUS`
+to bound demand on smaller machines. A ceiling reached without a failure is
+a lower bound on capacity. Use `python3 -B -m unittest discover -s tests/scale`
+to test the search without traffic. Never direct these scripts at a deployed
+service. Redis failures, revocations and shared throttling have their own
+[replica checks](user-service.md#replica-checks).
+
+## What the run measures
+
+- The proxy routes each HTTP request round robin to 1, 2 or 4 Go processes.
+  Each learner has a distinct simulated IP, public profile and valid session.
+  The proxy replaces incoming forwarding headers. API listeners are loopback
+  only. The aggregate budget is 12 connections to each SQL store across all APIs.
+- k6 spreads starts across a 30-second warmup. Each learner fetches a
+  randomized first lesson, types for 22–30 seconds, posts a unique completion,
+  reads progress and daily rank, then pauses four seconds. Profile reads run
+  every third cycle and token refresh every tenth, starting on cycle one.
+  The same level is replayed. First-clear XP should accrue once.
+- The measured interval is 180 seconds per stage. Each request finishing in
+  the window contributes to latency, status and correctness. Checks include
+  saved lesson counts, XP, rank, profile identity and refresh. The test checks
+  for a positive rank. Concurrent ranks can change across page reads.
+  SQL storage tests cover order and tie breaking separately.
+- Pass when HTTP p95 is below 500 ms, p99 below 1 s, errors below 1% and
+  successful gameplay checks above 99%. Each HTTP request has a five-second
+  timeout. A k6 threshold miss returns 99. The runner treats a generator
+  exception, empty result or incomplete command as a failed experiment.
+- Test 1, 10, 25, 50, 100, 250, 500, 1,000, 2,000 and 5,000 learners up to
+  a default ceiling of 10,000. Stop at the first miss per configuration.
+  Bisect until the interval is at most 10% of the last pass or one learner.
+  Try passing configurations in descending learner count until one sustains
+  900 measured seconds. Report the interval and the confirmation separately.
+- Each output folder contains `result.json`, `resources.log`, process logs
+  and one metrics file per API. The k6 summary excludes warmup. Prometheus
+  counters and process samples include warmup. A pool wait is cumulative
+  across callers, so it can exceed wall time. Use request counts and status
+  labels alongside latency to detect a saturated generator or a fast rejection.
+
+## Limits of the experiment
+
+The generator, databases, proxy and APIs compete for one host. The test
+measures a closed workload with thinking time, no WAN, no TLS, no browser
+rendering and a warm course. In-memory single-node databases do not model
+managed storage, cross-region writes or failover. Shared classroom networks,
+anonymous traffic, sign-up bursts and outgoing email are separate workloads.
+Rerun on isolated staging hardware before buying capacity.

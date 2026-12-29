@@ -28,6 +28,7 @@ import { resetDailyTotals } from '../dailyProgress'
 import { usePageHistory } from './usePageHistory'
 import { isFirstClear, continueAt } from '../courseProgress'
 import { levelKey } from '../progressMerge'
+import { retryDelay } from '../apiRetry'
 import { syncAccountProgress } from '../progressSync'
 import { fetchLesson } from '../courseApi'
 import type { ServerLesson } from '../courseLesson'
@@ -84,6 +85,7 @@ export function LearnPage() {
   const syncRequest = useRef(0)
   const [rejected, setRejected] = useState(0)
   const lastCompletion = useRef('')
+  const [retry, setRetry] = useState<{ userId: string; manual: boolean; at: number; attempt: number } | null>(null)
   const [syncState, setSyncState] = useState<SyncState>('confirmed')
 
   useEffect(() => { progressRef.current = progress }, [progress])
@@ -95,12 +97,17 @@ export function LearnPage() {
     if (!writeProgressCache(userId, progress)) setStorageUnavailable(true)
   }, [progress, userId])
 
-  const refreshProgress = useCallback(async (forUserId: string, token: string, manual = false) => {
+  const refreshProgress = useCallback(async (forUserId: string, token: string, manual = false, attempt = 0) => {
+    setRetry(null)
     const request = ++syncRequest.current
     const current = () => request === syncRequest.current && previousUserRef.current === forUserId
     const snapshot = await syncAccountProgress({
       userId: forUserId, token, manual, current, completionId: lastCompletion.current,
-      onDelivery(state, count) {
+      onDelivery(state, count, deadline) {
+        if (state === 'throttled' || (state === 'pending' && attempt < 4)) {
+          const at = Date.now() + retryDelay(attempt, deadline)
+          setRetry({ userId: forUserId, at, manual, attempt: attempt + 1 })
+        }
         setRejected(count)
         setSyncState(state)
       },
@@ -142,15 +149,24 @@ export function LearnPage() {
     return () => { sequence.current++ }
   }, [authStatus, accessToken, userId, refreshProgress])
 
+  useEffect(() => {
+    if (!retry || retry.userId !== userId || !accessToken) return
+    const timer = window.setTimeout(() => {
+      void refreshProgress(userId, accessToken, retry.manual, retry.attempt)
+    }, Math.max(0, retry.at - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [accessToken, userId, retry, refreshProgress])
+
   // Retry saved completions when the connection returns or the tab is seen again.
   useEffect(() => {
     if (!userId || !accessToken) return
-    const retry = () => { void refreshProgress(userId, accessToken) }
-    const onVisible = () => { if (document.visibilityState === 'visible') retry() }
-    window.addEventListener('online', retry)
+    if (retry) return
+    const reconnect = () => { void refreshProgress(userId, accessToken) }
+    const onVisible = () => { if (document.visibilityState === 'visible') reconnect() }
+    window.addEventListener('online', reconnect)
     document.addEventListener('visibilitychange', onVisible)
-    return () => { window.removeEventListener('online', retry); document.removeEventListener('visibilitychange', onVisible) }
-  }, [accessToken, refreshProgress, userId])
+    return () => { window.removeEventListener('online', reconnect); document.removeEventListener('visibilitychange', onVisible) }
+  }, [accessToken, refreshProgress, retry, userId])
 
   useEffect(() => {
     let timer: number
@@ -376,11 +392,12 @@ export function LearnPage() {
       <div className="storage-notice" role="status">
         {syncState === 'saving' ? 'Saving your lesson…'
           : syncState === 'unauthorized' ? 'Sign in again to send your saved lessons.'
+          : syncState === 'throttled' ? 'Too many requests. We’ll retry automatically.'
           : syncState === 'pending' ? (storageUnavailable ? 'Keep this tab open and reconnect to save.' : 'Lesson queued. Reconnect to confirm rewards.')
           : rejected > 0 ? `Server declined ${rejected} ${rejected === 1 ? 'lesson' : 'lessons'}. Other lessons can still sync.`
           : 'Device storage unavailable. Stay online to save lessons.'}
         {syncState === 'unauthorized' ? <button onClick={() => openAuthPrompt('signin')}>Log in</button>
-          : accessToken && syncState !== 'saving' && (rejected > 0 || syncState === 'pending') &&
+          : accessToken && syncState !== 'saving' && syncState !== 'throttled' && (rejected > 0 || syncState === 'pending') &&
           <button onClick={() => { setSyncState('saving'); void refreshProgress(userId, accessToken, true) }}>Retry save</button>}
       </div>}
   </div>

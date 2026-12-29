@@ -11,6 +11,17 @@ What the suites cover for the Go service at `services/user`.
 | Load | `tests/k6/user-session.k6.js` | Does it hold up under traffic? |
 | Failure and security | `tests/failure`, `tests/security` | What breaks, and who can get in? |
 
+## Replica checks
+
+Set `TEST_DATABASE_URL`, `COCKROACH_TEST_URL` and `REDIS_TEST_URL` to disposable
+test services. CI uses all three. Running `go -C tests test -race ./int/user/... -run TestReplica -count=1`
+exercises two independent HTTP stacks with a common signing key. The tests alternate
+replicas between login, profile changes, scoring, retry and daily rank reads. They
+also exercise a shared registration budget, Redis ban delivery, and a closed
+Redis port where stricter limits must still allow lesson saves. Each run uses a
+unique client address and channel. The harness truncates both SQL stores, so
+run the CockroachDB storage suite separately, after the HTTP suite.
+
 ## Run them
 
 ```bash

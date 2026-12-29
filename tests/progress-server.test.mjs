@@ -299,3 +299,26 @@ test('explicit retry during background delivery still visits previously rejected
   assert.deepEqual(attempts, ['new', 'old'])
   assert.deepEqual(readPending('retry', storage), [])
 })
+
+test('a throttled delivery stops the queue without changing its IDs or order', async () => {
+  const { storage } = memoryStorage()
+  const expected = ['one', 'two'].map(id => ({ level_key: 'c1l1', completion_id: id }))
+  for (const row of expected) enqueuePending('slow', row, storage)
+  const sent = []
+  const result = await flushPendingCompletions('slow', 't', async (_, entry) => {
+    sent.push(entry.completion_id)
+    return { retryAt: 10000 }
+  }, storage)
+  assert.deepEqual(result, { retryAt: 10000 })
+  assert.deepEqual(sent, ['one'])
+  assert.deepEqual(readPending('slow', storage), expected)
+})
+
+test('cooldowns honor both Retry-After forms and bound fallback backoff', async () => {
+  const { retryTime, retryDelay } = await import('../client/app/src/apiRetry.ts')
+  assert.equal(retryTime('4', 1000), 5000)
+  assert.equal(retryTime('Thu, 01 Jan 1970 00:00:05 GMT', 1000), 5000)
+  assert.equal(retryTime(null, 1000), 3000)
+  assert.equal(retryDelay(0, 65000, 5000), 60000)
+  assert.equal(retryDelay(200), 30000)
+})

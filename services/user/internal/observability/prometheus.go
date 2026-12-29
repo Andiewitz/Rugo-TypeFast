@@ -10,6 +10,7 @@ import (
 )
 
 type prometheusMetrics struct {
+	scalingMetrics
 	registry                 *prometheus.Registry
 	httpRequestsTotal        *prometheus.CounterVec
 	httpRequestDuration      *prometheus.HistogramVec
@@ -24,7 +25,7 @@ type prometheusMetrics struct {
 	buildInfo                *prometheus.GaugeVec
 }
 
-func NewPrometheus() Metrics {
+func NewPrometheus() *prometheusMetrics {
 	httpRequestsTotal := prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: "rugo",
@@ -120,6 +121,7 @@ func NewPrometheus() Metrics {
 	registry.MustRegister(httpRequestsTotal, httpRequestDuration, panicsTotal, revocationEvents, buildInfo, auditWriteFailedTotal, outboxDeadTotal, emailDeliveryFailedTotal, revocationRefreshFailed, retentionDeletedTotal, learningReadsTotal)
 
 	return &prometheusMetrics{
+		scalingMetrics:           registerScaling(registry),
 		registry:                 registry,
 		httpRequestsTotal:        httpRequestsTotal,
 		httpRequestDuration:      httpRequestDuration,
@@ -137,6 +139,11 @@ func NewPrometheus() Metrics {
 
 func (m *prometheusMetrics) ObserveHTTP(method string, path string, status int, elapsed time.Duration) {
 	route := RouteLabel(path)
+	switch method {
+	case "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD":
+	default:
+		method = "OTHER"
+	}
 	m.httpRequestsTotal.WithLabelValues(method, route, strconv.Itoa(status)).Inc()
 	m.httpRequestDuration.WithLabelValues(method, route).Observe(elapsed.Seconds())
 }

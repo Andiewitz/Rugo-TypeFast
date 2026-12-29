@@ -12,7 +12,7 @@ Five jobs run in parallel for pull requests to any branch, including stacked bra
 | --- | --- | --- |
 | Client | typecheck, lint, course tests, build, Chrome smoke tests | Type errors, lint, course-rule regressions, broken builds |
 | Go | gofmt, vet, tests with `-race`, build | Formatting drift, vet findings, data races, compile breaks |
-| Integration | HTTP and database tests against PostgreSQL 18 and CockroachDB | Behavior that only appears with a real database |
+| Integration | HTTP and replica tests against PostgreSQL 18, CockroachDB and Redis 8 | Behavior that only appears with a real database |
 | Security | `npm audit`, `govulncheck`, secret scan | Known vulnerable dependencies, committed secrets |
 | Image | Docker build, no push | A Dockerfile that no longer builds |
 
@@ -263,23 +263,27 @@ Run **Deploy** from the Actions tab with an `image_tag`, or push a tag and appro
 5. polls `http://127.0.0.1:3001/readyz` for 60 seconds,
 6. records the tag in `.last-good-tag` — or rolls back to the previous tag and exits non-zero.
 
-#### Turning on the revocation bus
+#### Shared limits and revocations
 
-One API instance is enough until you run a second one. A single instance polls the database for bans, which costs nothing extra. With two or more, Redis carries each ban to the other instances immediately instead of leaving them to their next poll.
-
-`compose.prod.yaml` already includes the `redis` container: internal only, no published port, persistence off. It carries news, never truth, so losing its contents only means an instance falls back to polling.
-
-To switch the bus on, add these to `.env.production` and deploy again:
+The single-host Compose file publishes one API port. Use the
+[replica rollout guide](../systems/horizontal-scaling.md) before adding
+instances behind a load balancer. `scripts/deploy.sh` starts the private
+Redis container alongside the API. To enable both consumers on this host,
+set the following variables in the production environment.
 
 ```bash
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_BACKEND=redis
 REVOCATION_BUS=redis
 REDIS_URL=redis://redis:6379/0
 REVOCATION_CHANNEL=rugo:revocations
 ```
 
-`scripts/deploy.sh` starts `redis` with the API, so there is no separate step. If the bus is set to `redis` without `REDIS_URL`, the API refuses to start and says so.
-
-Confirmation is in the logs: startup prints `revocation bus enabled` with the channel, a publish that cannot reach Redis prints `revocation broadcast failed` and still commits the ban, and a dropped subscription prints `revocation bus interrupted`. All three keep polling in place, so a broken bus slows propagation and nothing else.
+The URL is required for either consumer. Redis runs without persistence
+and refuses writes under memory pressure. During an outage each replica
+enforces a smaller budget and polls PostgreSQL for revocations. A Redis
+restart loses active counters. Check fallback decisions, memory pressure
+and the `revocation broadcast failed` or `revocation bus interrupted` logs.
 
 The `admin` CLI uses the same variables. When you run `set-status` on the host with `REVOCATION_BUS=redis` and `REDIS_URL` set, other instances hear it immediately; without them the change reaches them on the next poll. `docker compose exec` passes the container's environment, so `docker compose -p type-fast -f compose.prod.yaml exec user /app/admin set-status …` broadcasts, while a bare shell on the host does not.
 

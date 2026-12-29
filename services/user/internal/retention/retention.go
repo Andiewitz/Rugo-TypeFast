@@ -66,6 +66,8 @@ func (r Result) Total() int64 {
 // AuditRetention because they are the account's history; a zero window turns
 // that table's sweep off entirely.
 type Sweeper struct {
+	// Coordinate binds a scheduled sweep to one database session.
+	Coordinate     func(context.Context, func(Store) error) error
 	Store          Store
 	Logger         *slog.Logger
 	Interval       time.Duration
@@ -169,7 +171,19 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 }
 
 func (s *Sweeper) sweepLogged(ctx context.Context) {
-	if _, err := s.Sweep(ctx); err != nil {
+	run := func(store Store) error {
+		scoped := *s
+		scoped.Store = store
+		_, err := scoped.Sweep(ctx)
+		return err
+	}
+	var err error
+	if s.Coordinate != nil {
+		err = s.Coordinate(ctx, run)
+	} else {
+		err = run(s.Store)
+	}
+	if err != nil {
 		// Partial deletions stay deleted, so this warns rather than fails the
 		// process; the next tick retries the table that broke.
 		s.logger().Warn("retention sweep failed", "error", err)

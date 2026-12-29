@@ -12,6 +12,7 @@ func NewNoopMetrics() Metrics {
 }
 
 func (NoopMetrics) ObserveHTTP(string, string, int, time.Duration) {}
+func (NoopMetrics) ObserveLimit(bool, bool)                        {}
 func (NoopMetrics) AddPanic()                                      {}
 func (NoopMetrics) AddRevocationEvent(string)                      {}
 func (NoopMetrics) AddAuditWriteFailed()                           {}

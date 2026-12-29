@@ -6,6 +6,7 @@ import (
 	"fmt"
 	randv2 "math/rand/v2"
 	"net/http"
+	"strings"
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/course"
@@ -31,7 +32,7 @@ type courseChapterResponse struct {
 // handleCurrentCourse returns the store's published edition. The course
 // content is public (the client bundle shipped it before Stage 3), so this
 // needs no sign-in. A published edition never changes, so the response is
-// cacheable for a day and revalidates by edition id (ETag).
+// cacheable for a minute and revalidates by immutable edition ID.
 func (s *Server) handleCurrentCourse(w http.ResponseWriter, r *http.Request) {
 	if s.courses == nil {
 		writeError(w, r, apperr.NotFound("course_unavailable"), s.logger)
@@ -62,7 +63,16 @@ func (s *Server) handleCurrentCourse(w http.ResponseWriter, r *http.Request) {
 			Focus: chapter.Focus, Tips: tips, Levels: levels,
 		})
 	}
-	setCourseCacheHeaders(w, edition.ID)
+	etag := fmt.Sprintf(`"course-%s-v%d"`, edition.ID, edition.CourseVersion)
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	w.Header().Set("ETag", etag)
+	for _, candidate := range strings.Split(r.Header.Get("If-None-Match"), ",") {
+		tag := strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
+		if tag == etag || tag == "*" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"edition_id":     edition.ID,
 		"course_version": edition.CourseVersion,
@@ -96,7 +106,7 @@ func (s *Server) handleLesson(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err, s.logger)
 		return
 	}
-	setCourseCacheHeaders(w, detail.EditionID)
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"edition_id":     detail.EditionID,
 		"level_key":      detail.LevelKey,
@@ -108,16 +118,4 @@ func (s *Server) handleLesson(w http.ResponseWriter, r *http.Request) {
 		"case_sensitive": detail.CaseSensitive,
 		"rounds":         rounds,
 	})
-}
-
-// setCourseCacheHeaders makes a course response cacheable for a day. A
-// published edition never changes, and the edition id is in the URL (or
-// the ETag), so a shared cache can keep the body safely. writeJSON keeps
-// a preset Cache-Control instead of forcing no-store.
-func setCourseCacheHeaders(w http.ResponseWriter, editionID string) {
-	if editionID == "" {
-		return
-	}
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Header().Set("ETag", fmt.Sprintf(`"course-%s"`, editionID))
 }

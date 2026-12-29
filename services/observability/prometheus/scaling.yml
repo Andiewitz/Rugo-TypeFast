@@ -1,0 +1,23 @@
+groups:
+  - name: rugo-scaling
+    rules:
+      - alert: RugoRateLimiterDegraded
+        expr: sum by (instance) (increase(rugo_user_limit_decisions_total{mode="fallback"}[2m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Rugo used reduced local rate limits on {{ $labels.instance }}"
+      - alert: RugoPoolPressure
+        expr: rugo_user_pool_in_use / rugo_user_pool_max > 0.9
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Rugo database pool near capacity on {{ $labels.instance }}"
+      - alert: RugoExpiredMailLease
+        expr: max(rugo_user_mail_rows{state="expired"}) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Rugo has mail waiting after expired claims"

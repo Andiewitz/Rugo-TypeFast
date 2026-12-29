@@ -94,10 +94,6 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, logger *slog.
 		observability.LoggerFor(r.Context(), logger).Error("request failed", "error", err)
 	}
 
-	if status == http.StatusTooManyRequests {
-		w.Header().Set("Retry-After", "60")
-	}
-
 	w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
