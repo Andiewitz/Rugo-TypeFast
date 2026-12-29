@@ -257,6 +257,14 @@ func run() error {
 		cognitoService,
 	)
 
+	if cfg.RateLimit && cfg.RateLimitBackend == "redis" {
+		limiter, err := httpapi.NewSharedLimiter(cfg.RedisURL, cfg.ReplicaCount, logger)
+		if err != nil {
+			return err
+		}
+		defer limiter.Close()
+		server.SetLimiter(limiter)
+	}
 	listenAddr := *addr
 	if listenAddr == "" {
 		listenAddr = ":" + cfg.Port

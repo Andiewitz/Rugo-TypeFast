@@ -59,6 +59,8 @@ services:
       SMTP_TLS: none
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-token-change-me}
       RATE_LIMIT_ENABLED: "true"
+      RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-local}
+      REPLICA_COUNT: ${REPLICA_COUNT:-1}
       METRICS_ADDR: 0.0.0.0:9091
       REVOCATION_BUS: ${REVOCATION_BUS:-none}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
@@ -74,10 +76,11 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # Only needed when REVOCATION_BUS=redis. Start it with --profile bus.
+  # Used for shared limits or revocation events. Start it with --profile bus.
   redis:
     image: redis:8-alpine
     profiles: ["bus"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"

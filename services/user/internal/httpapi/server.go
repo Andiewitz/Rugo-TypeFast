@@ -92,6 +92,9 @@ func New(
 	}
 }
 
+// SetLimiter installs the process-wide limiter before serving requests.
+func (s *Server) SetLimiter(l Limiter) { s.limiter = l }
+
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 

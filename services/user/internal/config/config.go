@@ -54,6 +54,8 @@ type Config struct {
 	CognitoUserPoolID   string
 	CognitoClientID     string
 	RateLimit           bool
+	RateLimitBackend    string
+	ReplicaCount        int
 	RevocationBus       string
 	RedisURL            string
 	RevocationChannel   string
@@ -200,11 +202,27 @@ func Load() (Config, error) {
 		return Config{}, errors.New("TRUSTED_PROXIES is required when TRUST_PROXY is true; trusting unnamed proxies trusts everyone")
 	}
 
-	// Redis only carries news of a ban; PostgreSQL stays the source of truth,
-	// so "none" is a complete configuration for a single instance.
+	// Rate limiting and revocation events can use Redis independently.
 	cfg.RevocationBus = strings.ToLower(strings.TrimSpace(getenv("REVOCATION_BUS", "none")))
 	cfg.RedisURL = strings.TrimSpace(os.Getenv("REDIS_URL"))
 	cfg.RevocationChannel = getenv("REVOCATION_CHANNEL", "rugo:revocations")
+	cfg.ReplicaCount, err = boundedCount("REPLICA_COUNT", 1)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RateLimitBackend = getenv("RATE_LIMIT_BACKEND", "local")
+	switch cfg.RateLimitBackend {
+	case "local":
+		if cfg.RateLimit && cfg.ReplicaCount > 1 {
+			return Config{}, errors.New("multiple replicas require RATE_LIMIT_BACKEND=redis")
+		}
+	case "redis":
+		if cfg.RedisURL == "" {
+			return Config{}, errors.New("shared rate limits require REDIS_URL")
+		}
+	default:
+		return Config{}, errors.New("RATE_LIMIT_BACKEND must be local or redis")
+	}
 	switch cfg.RevocationBus {
 	case "none":
 	case "redis":
@@ -364,6 +382,14 @@ func getenv(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func boundedCount(name string, fallback int) (int, error) {
+	n, err := strconv.Atoi(getenv(name, strconv.Itoa(fallback)))
+	if err != nil || n < 1 || n > 1000 {
+		return 0, fmt.Errorf("%s must be between 1 and 1000", name)
+	}
+	return n, nil
 }
 
 func durationEnv(key string, fallback time.Duration) (time.Duration, error) {

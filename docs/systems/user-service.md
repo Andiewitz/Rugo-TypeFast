@@ -396,12 +396,14 @@ No tracing exporter is configured yet.
 | `COGNITO_REGION` | empty | Region of the user pool; also part of the token issuer |
 | `COGNITO_USER_POOL_ID` | empty | Pool whose id tokens are accepted |
 | `COGNITO_CLIENT_ID` | empty | App client id, checked as the token audience |
-| `RATE_LIMIT_ENABLED` | `true` | In-memory limits |
+| `RATE_LIMIT_ENABLED` | `true` | Enforce request limits |
+| `RATE_LIMIT_BACKEND` | `local` | Use `redis` for shared atomic budgets. Use a dedicated Redis with no eviction. On failure each process divides its local rate and burst by the replica count (minimum burst one), logs a warning and probes again after a second. |
+| `REPLICA_COUNT` | `1` | Maximum simultaneous API processes including deployment overlap. Multiple processes require Redis for shared limits. |
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`; `true` without proxies stops startup |
 | `TRUSTED_PROXIES` | empty | Comma-separated IPs/CIDRs of trusted proxies (e.g. Railway edge); production value is read off the live deployment |
 | `REVOCATION_REFRESH_INTERVAL` | `5s` | How often replicas reload the ban list |
 | `REVOCATION_BUS` | `none` | `none` keeps bans local; `redis` shares them between instances |
-| `REDIS_URL` | empty | Required when the bus is `redis` |
+| `REDIS_URL` | empty | Required when either limits or revocation uses Redis |
 | `REVOCATION_CHANNEL` | `rugo:revocations` | Channel name, so two environments can share one Redis |
 | `RETENTION_INTERVAL` | `1h` | Cleanup cadence; `0` disables it |
 | `RETENTION_OUTBOX_WINDOW` | `168h` | How long delivered email rows are kept |
