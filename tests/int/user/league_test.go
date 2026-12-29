@@ -164,3 +164,50 @@ func TestDailyLeague(t *testing.T) {
 		}
 	}
 }
+
+func TestLeagueMembershipProjection(t *testing.T) {
+	h := newHarness(t)
+	// Rank-only pages must enforce precisely the same opt-ins as public rows.
+	var ids []uuid.UUID
+	for i, flags := range []struct {
+		visibility string
+		optIn      bool
+	}{{"public", true}, {"public", false}, {"private", false}} {
+		var id uuid.UUID
+		if err := h.pool.QueryRow(t.Context(), `
+            WITH new_user AS (
+                INSERT INTO users(id,email,password_hash,status,display_name,email_verified_at)
+                VALUES (gen_random_uuid(),'member'||$1::text||'@example.invalid','disabled','active','member',now())
+                RETURNING id
+            )
+            INSERT INTO profiles(user_id,handle,display_name,visibility,show_on_leaderboard)
+            SELECT id,'member'||$1::text,'member',$2,$3 FROM new_user
+            RETURNING user_id
+        `, string(rune('a'+i)), flags.visibility, flags.optIn).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	ids = append(ids, uuid.New())
+	for attempt := range 2 {
+		members, err := h.store.LeaderboardMemberIDs(t.Context(), ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		full, err := h.store.LeaderboardProfiles(t.Context(), ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(full) != 1-attempt || len(members) != len(full) {
+			t.Fatalf("different eligibility: %v, %v", members, full)
+		}
+		if attempt == 0 {
+			if _, ok := members[ids[0]]; !ok || full[0].UserID != ids[0] {
+				t.Fatal("unexpected visible account")
+			}
+			if _, err := h.pool.Exec(t.Context(), "UPDATE profiles SET show_on_leaderboard=false WHERE user_id=$1", ids[0]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

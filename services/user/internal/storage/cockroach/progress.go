@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/progress"
@@ -123,7 +124,7 @@ func (s *Store) ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Ti
 // exact order, so the query reads at most limit rows. It is a strong read:
 // the learner's own lesson must count as soon as it is recorded.
 func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
-	entries := make([]progress.DailyBoardEntry, 0)
+	entries := make([]progress.DailyBoardEntry, 0, max(0, min(limit, 1024)))
 	if limit <= 0 {
 		return entries, nil
 	}
@@ -150,9 +151,11 @@ func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, 
 
 	for rows.Next() {
 		var entry progress.DailyBoardEntry
-		if err := rows.Scan(&entry.UserID, &entry.Lessons, &entry.XP, &entry.BestWPM); err != nil {
+		var id pgtype.UUID
+		if err := rows.Scan(&id, &entry.Lessons, &entry.XP, &entry.BestWPM); err != nil {
 			return nil, err
 		}
+		entry.UserID = id.Bytes
 		entries = append(entries, entry)
 	}
 	if err := rows.Err(); err != nil {

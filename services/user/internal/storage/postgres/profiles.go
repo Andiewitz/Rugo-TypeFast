@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/profile"
@@ -107,29 +108,57 @@ func (s *Store) ProfileByHandle(ctx context.Context, handle string) (profile.Pro
 	return saved, nil
 }
 
-// LeaderboardProfiles returns the requested profiles that are public and
-// opted in to the leaderboard. The privacy rule lives in this query, so a
-// private profile's handle never leaves the identity database for the board.
+// Both projections must enforce the same visibility rule at read time.
+// UUID order comes from the score index, never from the identity store.
+const boardFilter = `
+    FROM profiles
+    WHERE user_id = ANY($1::uuid[])
+      AND visibility = 'public' AND show_on_leaderboard`
+
+// Pass pgx native UUIDs in binary instead of round-tripping individual
+// google/uuid elements through database/sql string encodings.
+func boardIDs(ids []uuid.UUID) []pgtype.UUID {
+	keys := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		keys[i] = pgtype.UUID{Bytes: id, Valid: true}
+	}
+	return keys
+}
+
+// LeaderboardMemberIDs avoids fetching names and avatars for rank-only pages.
+func (s *Store) LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]struct{}, error) {
+	rows, err := s.pool.Query(ctx, "SELECT user_id"+boardFilter, boardIDs(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	members := make(map[uuid.UUID]struct{}, len(ids))
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		members[id.Bytes] = struct{}{}
+	}
+	return members, rows.Err()
+}
+
+// LeaderboardProfiles only projects the fields needed for the public board.
 func (s *Store) LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]profile.Profile, error) {
 	saved := make([]profile.Profile, 0)
 	if len(userIDs) == 0 {
 		return saved, nil
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT `+profileColumns+`
-		FROM profiles
-		WHERE user_id = ANY($1::uuid[])
-		  AND visibility = 'public'
-		  AND show_on_leaderboard = true
-		ORDER BY user_id
-	`, userIDs)
+        SELECT user_id, handle, display_name, COALESCE(avatar_url,''), visibility, show_on_leaderboard`+boardFilter, boardIDs(userIDs))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		candidate, err := scanProfile(rows)
+		var candidate profile.Profile
+		err := rows.Scan(&candidate.UserID, &candidate.Handle, &candidate.DisplayName, &candidate.AvatarURL, &candidate.Visibility, &candidate.ShowOnLeaderboard)
 		if err != nil {
 			return nil, err
 		}

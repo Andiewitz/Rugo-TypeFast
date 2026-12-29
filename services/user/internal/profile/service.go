@@ -64,6 +64,7 @@ type Store interface {
 	UpdateProfile(ctx context.Context, userID uuid.UUID, changes Changes, at time.Time) (Profile, error)
 	ProfileByHandle(ctx context.Context, handle string) (Profile, error)
 	LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]Profile, error)
+	LeaderboardMemberIDs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]struct{}, error)
 }
 
 // ProgressReader returns only the aggregate fields a profile may expose.
@@ -116,6 +117,15 @@ func (s *Service) LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) 
 		}
 	}
 	return visible, nil
+}
+
+// LeaderboardMemberIDs returns the current opt-in set for a score page.
+// Only membership is needed once the public top slice has been filled.
+func (s *Service) LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]struct{}, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.profiles.LeaderboardMemberIDs(ctx, ids)
 }
 
 // Public returns a profile by handle only when it is public. A private profile

@@ -270,3 +270,17 @@ func TestLearningOutagePreservesProfileAccessAndSave(t *testing.T) {
 		t.Fatal("privacy change did not reach the identity store")
 	}
 }
+
+func (f *fakeStore) LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]struct{}, error) {
+	rows, err := f.LeaderboardProfiles(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	members := map[uuid.UUID]struct{}{}
+	for _, p := range rows {
+		if p.Visibility == profile.VisibilityPublic && p.ShowOnLeaderboard {
+			members[p.UserID] = struct{}{}
+		}
+	}
+	return members, nil
+}
