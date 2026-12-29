@@ -4,13 +4,13 @@ Every AWS service this repository depends on, where it is used, and what breaks 
 
 ## In use today
 
-One: **Cognito user pools**, and only to verify id tokens at sign-in. No AWS SDK is declared in any module — token verification is RS256 against the pool's published JWKS with the JWT library the service already used, so the image gains no dependency.
+The React app calls **Cognito user pools** directly for registration, verification, sign-in and password recovery. The Go API verifies ID tokens against Cognito’s published signing keys and issues its own session. Neither side requires the AWS SDK.
 
 | Concern | What it actually uses |
 | --- | --- |
 | Sign-in through a user pool | Cognito user pools, optional and off unless configured |
 | Runtime | Railway, one container built from the root `Dockerfile` |
-| Database | PostgreSQL 18 (Railway, or the Compose `db` service locally) |
+| Databases | PostgreSQL 18 for identity and CockroachDB for learning |
 | Email | An SMTP relay, or `MAILER=log` in development |
 | Cache and ban bus | Redis, optional (`REVOCATION_BUS=redis`) |
 | Metrics | Prometheus, Grafana, Loki, and Promtail in Docker Compose |
@@ -43,8 +43,8 @@ What is in the repository:
 
 What is deliberately absent:
 
-- **No AWS SDK.** Nothing calls the Cognito API itself, so there is no `AdminDisableUser` or `AdminUserGlobalSignOut`. Suspending an account here stops it starting a *new* session through Cognito, because the status check runs after verification, but a Cognito session that already exists keeps its own tokens.
-- **No hosted UI served by us.** The client app performs the authorization-code redirect with PKCE and posts the resulting id token; the API never redirects a browser.
+- **No AWS SDK.** The Go API verifies tokens locally and does not call `AdminDisableUser` or `AdminUserGlobalSignOut`. Suspending an account here stops it starting a *new* session through Cognito, because the status check runs after verification, but a Cognito session that already exists keeps its own tokens.
+- **No hosted UI served by us.** The client uses the Cognito JSON API and sends the resulting ID token to the session endpoint.
 - **No automatic email-based linking.** An email claim alone would let whoever controls that address at the provider take over a local account, so the link route exists and is explicit.
 
 Configuration is three variables, all required together: `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID`. With none of them set, both routes answer `404 cognito_disabled` and everything else is unchanged.
@@ -64,4 +64,4 @@ Do all six in the pull request that introduces it, so this page never lags the c
 
 | Service | Purpose | Used from | Configuration | If AWS is unreachable |
 | --- | --- | --- | --- | --- |
-| Cognito user pools | Verify id tokens at sign-in; no admin API calls | `services/user/internal/cognito` | `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | The exchange answers `401 invalid_identity_token` once the cached key set expires (one hour). Password sign-in, existing sessions, and refresh keep working, because none of them consult AWS. |
+| Cognito user pools | Browser sign-in and server token verification | `client/app/src/auth`, `services/user/internal/cognito` | `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | The exchange answers `401 invalid_identity_token` once the cached key set expires (one hour). Password sign-in, existing sessions, and refresh keep working, because none of them consult AWS. |
