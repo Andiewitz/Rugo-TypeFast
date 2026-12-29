@@ -45,21 +45,6 @@ func (s *Store) importEditionFor(totals progress.DeviceTotals) string {
 	return s.edition
 }
 
-// levelExists reports whether the edition is published and holds the level.
-func levelExists(ctx context.Context, tx pgx.Tx, editionID, levelKey string) (bool, error) {
-	var exists bool
-	err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1
-			FROM course_editions e
-			JOIN levels l
-			  ON l.edition_id = e.edition_id AND l.level_key = $2
-			WHERE e.edition_id = $1 AND e.status = 'published'
-		)
-	`, editionID, levelKey).Scan(&exists)
-	return exists, err
-}
-
 const levelsSQL = `
 		SELECT ` + levelColumns + `
 		FROM level_progress
@@ -222,7 +207,7 @@ func isSerializationFailure(err error) bool {
 // attempt on a serialization failure. The backoff is short and jittered:
 // conflicts here are two tabs or devices of one account finishing at once,
 // so a few milliseconds usually clears them. A failed attempt rolls back
-// inside fn's deferred rollback, so a retry starts clean.
+// before the next attempt, either implicitly or via a deferred rollback.
 func (s *Store) withRetry(ctx context.Context, attempts int, fn func() error) error {
 	var err error
 	for attempt := 0; attempt < attempts; attempt++ {
@@ -244,124 +229,6 @@ func (s *Store) withRetry(ctx context.Context, attempts int, fn func() error) er
 		}
 	}
 	return err
-}
-
-// RecordProgress records one clear, its day slice, and its activity day in
-// one serializable transaction. The attempts primary key replaces the
-// Postgres advisory lock and last_completion_id check: inserting the
-// completion_id either lands (this send counts) or conflicts (a retry of a
-// send that already counted, whatever the response did). First-clear XP
-// rides on whether this transaction created the level row; a racing
-// distinct completion either serializes after the winner or fails 40001
-// and retries into seeing the row, so XP is awarded exactly once.
-func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.RecordResult, error) {
-	editionID := s.editionFor(completion)
-	var result progress.RecordResult
-	err := s.withRetry(ctx, 12, func() error {
-		tx, err := s.pool.Begin(ctx)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-
-		exists, err := levelExists(ctx, tx, editionID, completion.LevelKey)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return apperr.Invalid("level_key is not in the published course edition.")
-		}
-
-		var attemptID uuid.UUID
-		err = tx.QueryRow(ctx, `
-			INSERT INTO attempts (user_id, completion_id, edition_id, level_key, stars, wpm, seconds, accepted_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (user_id, completion_id) DO NOTHING
-			RETURNING completion_id
-		`, userID, completion.ID, editionID, completion.LevelKey, completion.Stars, completion.WPM, completion.Seconds, at).Scan(&attemptID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			// Already counted. Report the stored level unchanged; the
-			// daily rollup and streak day already hold this send.
-			level, err := scanLevel(tx.QueryRow(ctx, `
-				SELECT `+levelColumns+`
-				FROM level_progress
-				WHERE user_id = $1 AND edition_id = $2 AND level_key = $3
-			`, userID, editionID, completion.LevelKey))
-			if err != nil {
-				return err
-			}
-			result = progress.RecordResult{Level: level}
-			return tx.Commit(ctx)
-		}
-		if err != nil {
-			return err
-		}
-
-		var firstClear bool
-		err = tx.QueryRow(ctx, `
-			SELECT EXISTS (
-				SELECT 1 FROM level_progress
-				WHERE user_id = $1 AND edition_id = $2 AND level_key = $3
-			)
-		`, userID, editionID, completion.LevelKey).Scan(&firstClear)
-		if err != nil {
-			return err
-		}
-		firstClear = !firstClear
-
-		level, err := scanLevel(tx.QueryRow(ctx, `
-			INSERT INTO level_progress (
-				user_id, edition_id, level_key, best_stars, best_wpm, clears,
-				seconds, first_cleared_at, updated_at
-			)
-			VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $7)
-			ON CONFLICT (user_id, edition_id, level_key) DO UPDATE SET
-				best_stars = GREATEST(level_progress.best_stars, EXCLUDED.best_stars),
-				best_wpm = GREATEST(level_progress.best_wpm, EXCLUDED.best_wpm),
-				clears = level_progress.clears + 1,
-				seconds = level_progress.seconds + EXCLUDED.seconds,
-				first_cleared_at = COALESCE(level_progress.first_cleared_at, EXCLUDED.first_cleared_at),
-				updated_at = EXCLUDED.updated_at
-			RETURNING `+levelColumns, userID, editionID, completion.LevelKey, completion.Stars, completion.WPM, completion.Seconds, at))
-		if err != nil {
-			return err
-		}
-
-		xp := 0
-		if firstClear {
-			xp = progress.XPPerLevel
-		}
-		day := at.UTC().Format(time.DateOnly)
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO progress_daily (user_id, day, lessons, seconds, xp, best_wpm)
-			VALUES ($1, $2::date, 1, $3, $4, $5)
-			ON CONFLICT (user_id, day) DO UPDATE SET
-				lessons = progress_daily.lessons + 1,
-				seconds = progress_daily.seconds + EXCLUDED.seconds,
-				xp = progress_daily.xp + EXCLUDED.xp,
-				best_wpm = GREATEST(progress_daily.best_wpm, EXCLUDED.best_wpm)
-		`, userID, day, completion.Seconds, xp, completion.WPM); err != nil {
-			return err
-		}
-
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO activity_days (user_id, day)
-			VALUES ($1, $2::date)
-			ON CONFLICT (user_id, day) DO NOTHING
-		`, userID, day); err != nil {
-			return err
-		}
-
-		if err := tx.Commit(ctx); err != nil {
-			return err
-		}
-		result = progress.RecordResult{Level: level, FirstClear: firstClear, XPAwarded: xp}
-		return nil
-	})
-	if err != nil {
-		return progress.RecordResult{}, err
-	}
-	return result, nil
 }
 
 // ImportProgress writes a batch of device-cleared levels plus the device's

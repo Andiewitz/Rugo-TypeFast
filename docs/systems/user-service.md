@@ -289,7 +289,7 @@ The server is authoritative for progress. Each snapshot reads levels, carried to
 
 `level_key` is `c<chapter>l<level>` (for example `c1l3`), checked against the course bounds. Stars, WPM, and seconds are range-checked before they reach storage; a bad body is `400 invalid_request`.
 
-- **One transaction per clear.** A serializable transaction inserts the completion ID into `attempts` and updates `level_progress`, `progress_daily` and `activity_days`.
+- **One transaction per clear.** The first batch checks the published level and prior clear and claims the completion ID in `attempts`. An invalid level rolls back the claim. Only a new ID proceeds to the second batch, which updates `level_progress`, `progress_daily` and `activity_days`. Both batches share one serializable transaction. A conflict retries the whole operation.
 - **Retries are safe.** The same account and `completion_id` return the stored result without adding a second lesson or awarding XP again.
 - **Replays count.** A new ID on a cleared level adds practice seconds and a lesson. Each level earns 20 XP once.
 - **One-time device import.** The browser omits skipped levels even if the path has advanced beyond them. Duplicate records for one level contribute the highest stars and fastest speed independently. A device with an old `rugo-progress` blob uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress` on sign-in. That statement inserts missing rows and only raises existing stars and WPM — it never touches `clears` or `seconds`, so re-importing (or importing from two devices at once) cannot double-count. Per-level time stays 0 because the browser only stores totals, and the daily rollup is never fabricated from imported dates, so it starts at cutover.
