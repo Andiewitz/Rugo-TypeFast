@@ -15,6 +15,7 @@ import (
 )
 
 type Store struct {
+	cleanupStore
 	pool *pgxpool.Pool
 	// cipher locks one-time tokens before they reach the outbox payload.
 	// It may be nil only when every enqueue path is unused, as in a store
@@ -43,7 +44,7 @@ func NewWithCipher(ctx context.Context, databaseURL string, cipherKey *outbox.To
 	if err != nil {
 		return nil, err
 	}
-	return &Store{pool: pool, cipher: cipherKey}, nil
+	return &Store{pool: pool, cipher: cipherKey, cleanupStore: cleanupStore{pool}}, nil
 }
 
 func (s *Store) Ping(ctx context.Context) error {

@@ -225,6 +225,7 @@ func run() error {
 	// else ever removes them, so the sweep is what keeps those tables bounded.
 	if cfg.RetentionInterval > 0 {
 		sweeper := &retention.Sweeper{
+			Coordinate:     store.WithSweepLock,
 			Store:          store,
 			Logger:         logger,
 			Interval:       cfg.RetentionInterval,

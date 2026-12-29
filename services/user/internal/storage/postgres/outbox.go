@@ -2,73 +2,49 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"typefast/services/user/internal/outbox"
 )
 
-func (s *Store) ClaimOutbox(ctx context.Context, limit int) ([]outbox.Message, error) {
-	rows, err := s.pool.Query(ctx, `
-		WITH claimed AS (
-			SELECT id
-			FROM outbox_events
-			WHERE processed_at IS NULL AND available_at <= now()
-			ORDER BY created_at
-			LIMIT $1
-			FOR UPDATE SKIP LOCKED
-		)
-		UPDATE outbox_events AS event
-		SET attempts = event.attempts + 1,
-		    available_at = now() + interval '30 seconds'
-		FROM claimed
-		WHERE event.id = claimed.id
-		RETURNING event.id, event.topic, event.payload, event.attempts
-	`, limit)
+// ClaimOutbox leases one row immediately before its send. The transaction
+// finishes before SMTP starts. A crashed worker leaves an expiring lease.
+func (s *Store) ClaimOutbox(ctx context.Context) (outbox.Message, bool, error) {
+	var m outbox.Message
+	err := s.pool.QueryRow(ctx, `
+ WITH next AS (
+ SELECT id FROM outbox_events
+ WHERE processed_at IS NULL AND available_at<=now()
+ ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+ )
+ UPDATE outbox_events e SET attempts=attempts+1,
+ claim_id=gen_random_uuid(), available_at=now()+interval '60 seconds'
+ FROM next WHERE e.id=next.id
+ RETURNING e.id,e.claim_id,e.topic,e.payload,e.attempts
+ `).Scan(&m.ID, &m.ClaimID, &m.Topic, &m.Payload, &m.Attempts)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return m, false, nil
+	}
+	return m, err == nil, err
+}
+
+// A late sender cannot acknowledge or reschedule another worker's claim.
+func (s *Store) FinishOutbox(ctx context.Context, m outbox.Message, reason string, retryAfter time.Duration) error {
+	tag, err := s.pool.Exec(ctx, `
+ UPDATE outbox_events
+ SET processed_at=CASE WHEN $4::float8=0 THEN now() ELSE NULL END,
+ available_at=now()+make_interval(secs=>$4::float8),
+ last_error=NULLIF($3,''),claim_id=NULL
+ WHERE id=$1 AND claim_id=$2 AND processed_at IS NULL AND available_at>now()
+ `, m.ID, m.ClaimID, reason, retryAfter.Seconds())
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer rows.Close()
-
-	var messages []outbox.Message
-	for rows.Next() {
-		var message outbox.Message
-		if err := rows.Scan(&message.ID, &message.Topic, &message.Payload, &message.Attempts); err != nil {
-			return nil, err
-		}
-		messages = append(messages, message)
+	if tag.RowsAffected() != 1 {
+		return outbox.ErrLeaseLost
 	}
-	return messages, rows.Err()
-}
-
-func (s *Store) MarkOutboxSent(ctx context.Context, id uuid.UUID) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE outbox_events
-		SET processed_at = now(), last_error = NULL
-		WHERE id = $1
-	`, id)
-	return err
-}
-
-// MarkOutboxDead retires a message that will never be delivered. It is marked
-// processed so the retention sweep removes it, while last_error keeps the cause
-// visible for the outbox window.
-func (s *Store) MarkOutboxDead(ctx context.Context, id uuid.UUID, reason string) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE outbox_events
-		SET processed_at = now(), last_error = $2
-		WHERE id = $1
-	`, id, reason)
-	return err
-}
-
-func (s *Store) MarkOutboxFailed(ctx context.Context, id uuid.UUID, reason string, retryAfter time.Duration) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE outbox_events
-		SET last_error = $2,
-		    available_at = now() + make_interval(secs => $3)
-		WHERE id = $1
-	`, id, reason, retryAfter.Seconds())
-	return err
+	return nil
 }

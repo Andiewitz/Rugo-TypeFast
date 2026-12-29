@@ -311,7 +311,7 @@ Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read`
 
 Handlers write the message into `outbox_events` in the same transaction as the state change, so a failed email never rolls back a registration and a rolled-back registration never sends mail.
 
-The worker claims pending rows with `FOR UPDATE SKIP LOCKED`, sends through the configured mailer, then marks success or schedules a retry with backoff. Delivery is **at least once**: a crash between sending and updating can duplicate a message.
+The worker leases one row immediately before each send with `FOR UPDATE SKIP LOCKED`. Migration 0010 adds the claim UUID. The lease lasts 60 seconds, SMTP has a 35-second deadline, and only the current unexpired owner can acknowledge or reschedule a delivery. Delivery is **at least once**: a crash between sending and updating can duplicate a message.
 
 A message with an unknown topic or unreadable payload is retired immediately, and a delivery that keeps failing is retired after 24 claims, so one poison row cannot be retried forever. Retired rows keep their error for `RETENTION_OUTBOX_WINDOW` and are then removed by the sweep.
 
@@ -328,7 +328,7 @@ One-time tokens are locked before they are stored: the outbox payload carries `e
 
 ## Housekeeping
 
-Expired tokens and sessions are dead the moment they expire, but nothing else deletes them. The sweeper runs inside the API process every `RETENTION_INTERVAL` and removes:
+Expired tokens and sessions are dead the moment they expire, but nothing else deletes them. A PostgreSQL advisory lock allows one sweeper at a time across replicas. The sweeper runs inside the API process every `RETENTION_INTERVAL` and removes:
 
 - expired one-time tokens,
 - expired sessions,
