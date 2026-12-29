@@ -40,10 +40,12 @@ def stage(root, replicas, users, seconds=180):
     return passed(folder, users, seconds)
 
 
-def search(root, replicas, ceiling):
+def search(root, replicas, ceiling, start=1):
     low = 0
     passing = []
-    for high in sorted({n for n in stages if n <= ceiling} | {ceiling}):
+    # A known baseline lets a follow-up search skip tiny stages. Start is
+    # always tested, and a miss there still searches all the way down.
+    for high in sorted({n for n in stages if start <= n <= ceiling} | {start, ceiling}):
         if not stage(root, replicas, high):
             break
         low = high
@@ -60,12 +62,12 @@ def search(root, replicas, ceiling):
     return [(n, replicas) for n in passing]
 
 
-def campaign(root, ceiling):
-    if ceiling < 1:
-        raise ValueError("MAX_VUS must be positive")
+def campaign(root, ceiling, start=1):
+    if not 1 <= start <= ceiling <= 65535:
+        raise ValueError("Require 1 <= START_VUS <= MAX_VUS <= 65535")
     candidates = []
     for count in (1, 2, 4):
-        candidates.extend(search(root, count, ceiling))
+        candidates.extend(search(root, count, ceiling, start))
     for users, count in sorted(candidates, reverse=True):
         if stage(root, count, users, 900):
             print("Sustained", users, "learners on", count, "replicas", flush=True)
@@ -74,4 +76,5 @@ def campaign(root, ceiling):
 
 
 if __name__ == "__main__":
-    campaign(Path(sys.argv[1]).resolve(), int(os.environ.get("MAX_VUS", "10000")))
+    campaign(Path(sys.argv[1]).resolve(), int(os.environ.get("MAX_VUS", "10000")),
+             int(os.environ.get("START_VUS", "1")))

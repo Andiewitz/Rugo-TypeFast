@@ -48,3 +48,18 @@ class CapacityTests(unittest.TestCase):
         with patch.object(capacity, "stage", sample):
             capacity.campaign(None, 25)
         self.assertEqual(attempts, [(25, 2), (10, 4)])
+
+    def test_focused_search_never_assumes_start_is_a_pass(self):
+        tried = []
+
+        def sample(root, replicas, users):
+            tried.append(users)
+            return users <= 1010
+
+        with patch.object(capacity, "stage", sample):
+            results = capacity.search(None, 4, 2500, start=1500)
+        self.assertEqual(tried[0], 1500)
+        self.assertLessEqual(max(results)[0], 1010)
+        self.assertGreaterEqual(max(results)[0], 1010 / 1.1)
+        with self.assertRaises(ValueError):
+            capacity.campaign(None, 100, start=101)
