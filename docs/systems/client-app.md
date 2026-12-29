@@ -43,6 +43,8 @@ App (MotionConfig)
 
 Lesson inputs mount on activation while the surrounding content animates. Back during an attempt opens the pause menu. Passed rounds save on this device. Sprint and Custom use focused history entries without the dashboard. Their dialogs guard Back and active work triggers the browser unload warning. Custom drafts live only in memory.
 
+`courseApi.ts` fetches a published lesson separately from progress sync. `parseLesson` checks edition, stable level key, curriculum position, pass rules and all ten prompts together. If any part fails or the request exceeds 2.4 seconds, a new attempt uses the bundled level. Leaving or changing accounts aborts the request. Saved checkpoints keep their original text.
+
 ## State
 
 `LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. The waiting screen appears immediately and runs alongside the request. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.

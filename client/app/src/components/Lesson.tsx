@@ -17,8 +17,7 @@ import { LessonText } from './lesson/LessonText'
 import { TypingKeyboard } from './lesson/TypingKeyboard'
 import { useTypingLesson, type LessonResultData } from './lesson/useTypingLesson'
 import { createRounds, ROUNDS_PER_LEVEL } from './lesson/rounds'
-import type { ServerLesson } from '../progressSync'
-import { lessons as bundledLessons } from '../curriculum'
+import type { LessonMeta, ServerLesson } from '../courseLesson'
 import { aggregateRounds, recordRetry } from './lesson/aggregateRounds'
 import { DUR, EASE } from '../motion/tokens'
 import type { DailyLoopSummary } from '../dailyLoop.ts'
@@ -28,16 +27,6 @@ import { BreakMenu } from './lesson/BreakMenu'
 import './lesson/Lesson.css'
 
 type LessonProps = { onReplay: () => void; userId: string; edition: string; index: number; bestWpm: number; isFirstClear: boolean; showIntro?: boolean; serverLesson?: ServerLesson | null; onNext?: () => void; onClose: () => void; onFinish: (index: number, seconds: number, wpm: number, accuracy: number) => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }
-
-type LessonMeta = { minWpm: number; maxMistakes: number; caseSensitive: boolean; name: string; chapterIndex: number; levelIndex: number }
-
-function lessonMeta(index: number, serverLesson?: ServerLesson | null): LessonMeta {
-  if (serverLesson && serverLesson.chapter_index === Math.floor(index / 5) && serverLesson.level_index === index % 5) {
-    return { minWpm: serverLesson.min_wpm, maxMistakes: serverLesson.max_mistakes, caseSensitive: serverLesson.case_sensitive, name: serverLesson.name, chapterIndex: serverLesson.chapter_index, levelIndex: serverLesson.level_index }
-  }
-  const bundled = bundledLessons[index]
-  return { minWpm: bundled.minWpm, maxMistakes: bundled.maxMistakes, caseSensitive: bundled.caseSensitive, name: bundled.name, chapterIndex: bundled.chapterIndex, levelIndex: bundled.levelIndex }
-}
 
 function RoundAttempt({ launch, index, text, round, bestWpm, entrance, meta, rehearse, warmup, leave, discard, onClose, onRoundComplete, onRetry, daily, onOpenQuests, onOpenLeagues, keyboardLayout }: { launch: boolean; index: number; text: string; round: number; bestWpm: number; entrance: boolean; meta: LessonMeta; rehearse: () => void; warmup: boolean; leave: () => boolean; discard: () => boolean; onClose: () => void; onRoundComplete: (result: LessonResultData) => void; onRetry: () => void; daily?: DailyLoopSummary | null; onOpenQuests?: () => void; onOpenLeagues?: () => void; keyboardLayout?: KeyboardLayoutId }) {
   const state = useTypingLesson(text, warmup ? 0 : meta.minWpm, warmup ? Infinity : meta.maxMistakes, meta.caseSensitive, round === ROUNDS_PER_LEVEL - 1, onRoundComplete)
@@ -167,11 +156,10 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
   }
   const [saveError, setSaveError] = useState(false)
   const lesson = lessons[index]
-  const meta = lessonMeta(index, serverLesson)
+  const meta = serverLesson ?? lesson
   const [bestBefore, setBestBefore] = useState(bestWpm)
   const [xpReward, setXpReward] = useState(isFirstClear ? 20 : 0)
-  const [rounds, setRounds] = useState<string[]>(() => saved?.rounds ?? (
-    serverLesson && serverLesson.rounds.length >= ROUNDS_PER_LEVEL ? serverLesson.rounds.slice(0, ROUNDS_PER_LEVEL) : createRounds(lesson)))
+  const [rounds, setRounds] = useState<string[]>(() => saved?.rounds ?? serverLesson?.rounds ?? createRounds(lesson))
   const [round, setRound] = useState(saved?.passed.length ?? 0)
   const [attempt, setAttempt] = useState(0)
   const [completedRounds, setCompletedRounds] = useState<LessonResultData[]>(saved?.passed ?? [])
@@ -245,7 +233,7 @@ function LessonRun({ onReplay, userId, edition, saved, index, bestWpm, isFirstCl
 
 export function Lesson(props: LessonProps) {
   const [saved] = useState(() => checkpointStore(props.userId, props.edition, props.index).read())
-  const meta = lessonMeta(props.index, props.serverLesson)
+  const meta = props.serverLesson ?? lessons[props.index]
   const preview = <p className="round-preview">{ROUNDS_PER_LEVEL} rounds · {meta.minWpm} WPM · Up to {meta.maxMistakes} mistakes per round<br/>Passed rounds save on this device.</p>
   const [showIntro, setShowIntro] = useState(Boolean(props.showIntro && !saved))
   return <>

@@ -28,7 +28,9 @@ import { resetDailyTotals } from '../dailyProgress'
 import { usePageHistory } from './usePageHistory'
 import { isFirstClear, continueAt } from '../courseProgress'
 import { levelKey } from '../progressMerge'
-import { fetchLesson, syncAccountProgress, type ServerLesson } from '../progressSync'
+import { syncAccountProgress } from '../progressSync'
+import { fetchLesson } from '../courseApi'
+import type { ServerLesson } from '../courseLesson'
 import { fetchDailyLeague } from '../leagueApi'
 import { dailyLoopSummary, type LeagueSnapshot, type SyncState } from '../dailyLoop.ts'
 import { readKeyboardLayout, type KeyboardLayoutId } from '../keyboardLayouts.ts'
@@ -73,7 +75,8 @@ export function LearnPage() {
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
   const [edition, setEdition] = useState('typing-v4')
   const [lessonEdition, setLessonEdition] = useState("typing-v4")
-  const lessonRequestRef = useRef(0)
+  const lessonRequestRef = useRef<AbortController | null>(null)
+  useEffect(() => () => lessonRequestRef.current?.abort(), [])
   const resultRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
   const progressRef = useRef(progress)
@@ -117,7 +120,7 @@ export function LearnPage() {
     if (previousUserId && previousUserId !== userId) clearProgressCache(previousUserId)
     previousUserRef.current = userId
     if (previousUserId !== userId) {
-      lessonRequestRef.current++
+      lessonRequestRef.current?.abort()
       resultRequestRef.current++
       setBeforeLesson(null)
       setResultProgress(null)
@@ -170,7 +173,7 @@ export function LearnPage() {
   }
   function showPage(next: Page, settings = false) {
     setProfileSettings(settings)
-    lessonRequestRef.current += 1
+    lessonRequestRef.current?.abort()
     resultRequestRef.current += 1
     setDirection(PAGE_ORDER.indexOf(next) >= PAGE_ORDER.indexOf(page) ? 1 : -1)
     setJustCleared(null)
@@ -192,19 +195,21 @@ export function LearnPage() {
     if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt(signupIntent ? 'signup' : 'signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
     resultRequestRef.current += 1
     setJustCleared(null)
-    const request = ++lessonRequestRef.current
-    const key = levelKey(index)
+    lessonRequestRef.current?.abort()
+    const request = new AbortController()
+    lessonRequestRef.current = request
     setLoadingLesson(index)
     const duration = beatLength()
     if (duration) play('launch')
-    const pending = key ? fetchLesson(edition, key) : Promise.resolve(null)
+    const pending = fetchLesson(edition, index, request.signal)
     const beat = new Promise(resolve => window.setTimeout(resolve, duration))
     void Promise.all([pending, beat]).then(([found]) => {
-      if (lessonRequestRef.current !== request) return
+      if (request.signal.aborted) return
+      lessonRequestRef.current = null
       setResultProgress(null)
       setResultLeague(null)
       setServerLesson(found)
-      setLessonEdition(found?.edition_id ?? edition)
+      setLessonEdition(edition)
       setLoadingLesson(null)
       setLesson(index)
     })

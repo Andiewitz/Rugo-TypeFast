@@ -26,6 +26,21 @@ async function setupLesson(page: Page) {
   return { prompts, submissions }
 }
 
+test('a mismatched lesson falls back to bundled rules and prompts together', async ({ page }) => {
+  await setupLesson(page)
+  await page.route('**/lessons/c1l1*', route => route.fulfill({ json: {
+    edition_id: 'typing-v4', level_key: 'c1l2', name: 'Wrong level',
+    chapter_index: 0, level_index: 1, min_wpm: 99, max_mistakes: 1, case_sensitive: true,
+    rounds: Array(10).fill('wrong prompt'),
+  } }))
+  await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
+  await expect(page.locator('.round-preview')).toContainText('14 WPM')
+  await page.getByRole('button', { name: 'Let’s practice' }).click()
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await expect(page.locator('#exercise-title')).toContainText('Home row: A to G')
+  await expect(page.locator('#lesson-instructions')).not.toContainText('wrong prompt')
+})
+
 test('a slow lesson is cancellable and its loading bar respects reduced motion', async ({ page }) => {
   await setupLesson(page)
   let release!: () => void
