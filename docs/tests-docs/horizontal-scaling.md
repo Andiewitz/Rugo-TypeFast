@@ -4,7 +4,7 @@ The lab uses local disposable stores. The production replica count and
 provider configuration stay unchanged. Read the [audit](../plans/2026-12-29-horizontal-scaling.md)
 before comparing deployments.
 
-[See measured results and the rollout recommendation](horizontal-scaling-results.md).
+[First campaign](horizontal-scaling-results.md) · [Optimized build and rollout recommendation](scaling-throughput-results.md)
 
 ## Run
 
@@ -38,7 +38,11 @@ keys and discard refresh credentials on exit. Treat all lab files as
 private. Remove leftover fixtures after a forced termination.
 
 Rerun the same Python command to resume completed stages. Set `MAX_VUS`
-to bound demand on smaller machines. A ceiling reached without a failure is
+to bound demand on smaller machines. For a repeat experiment set `START_VUS`
+to begin at a known load. A failure on the first stage still searches lower.
+Use a fresh output directory for every candidate binary. Export the recorded
+results and database pressure with `python3 -B tests/scale/report.py "$LAB"`
+after the campaign finishes. A ceiling reached without a failure is
 a lower bound on capacity. Use `python3 -B -m unittest discover -s tests/scale`
 to test the search without traffic. Never direct these scripts at a deployed
 service. Redis failures, revocations and shared throttling have their own

@@ -65,6 +65,8 @@ func TestSharedFailureAndRecovery(t *testing.T) {
 	}
 	defer l.Close()
 	p := Policy{Every: time.Second, Burst: 2}
+	now := time.Now()
+	l.now = func() time.Time { return now }
 	db.SetError("OOM simulated noeviction")
 	d := l.Take(t.Context(), "key", p)
 	if !d.Degraded || d.RetryAfter != 0 {
@@ -74,7 +76,7 @@ func TestSharedFailureAndRecovery(t *testing.T) {
 		t.Fatal(d)
 	}
 	db.SetError("")
-	l.retryAt.Store(1)
+	now = now.Add(100 * time.Millisecond)
 	if d = l.Take(t.Context(), "key", p); d.Degraded || d.RetryAfter != 0 {
 		t.Fatal(d)
 	}

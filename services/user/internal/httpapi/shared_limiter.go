@@ -32,7 +32,8 @@ type SharedLimiter struct {
 	fallback Limiter
 	replicas int
 	logger   *slog.Logger
-	retryAt  atomic.Int64
+	retry    atomic.Pointer[redisRecovery]
+	now      func() time.Time
 }
 
 // NewSharedLimiter uses a separate connection pool from the revocation bus.
@@ -47,29 +48,68 @@ func NewSharedLimiter(rawURL string, replicas int, logger *slog.Logger) (*Shared
 	opts.WriteTimeout = 100 * time.Millisecond
 	opts.ContextTimeoutEnabled = true
 	opts.MaxRetries = -1
-	return &SharedLimiter{client: redis.NewClient(opts), fallback: newLimiter(true), replicas: replicas, logger: logger}, nil
+	return &SharedLimiter{client: redis.NewClient(opts), fallback: newLimiter(true), replicas: replicas, logger: logger, now: time.Now}, nil
 }
 
 func (l *SharedLimiter) Close() error { return l.client.Close() }
 
+// A nil state is healthy. During an outage a single request per process
+// probes Redis. Other requests immediately use reduced local budgets. The
+// probe consumes exactly its own token and never replays a previous write.
+type redisRecovery struct {
+	next    time.Time
+	delay   time.Duration
+	probing bool
+}
+
+func (l *SharedLimiter) beginRedis() (*redisRecovery, bool) {
+	state := l.retry.Load()
+	if state == nil {
+		return nil, true
+	}
+	if state.probing || l.now().Before(state.next) {
+		return nil, false
+	}
+	claim := &redisRecovery{next: state.next, delay: state.delay, probing: true}
+	return claim, l.retry.CompareAndSwap(state, claim)
+}
+
+func (l *SharedLimiter) finishRedis(state *redisRecovery, err error, canceled bool) {
+	if err == nil {
+		if state != nil && l.retry.CompareAndSwap(state, nil) {
+			l.logger.Info("shared rate limiting restored")
+		}
+		return
+	}
+	if canceled {
+		// A disconnected browser says nothing about Redis availability.
+		// Release the probe so that another request can check it.
+		if state != nil {
+			l.retry.CompareAndSwap(state, &redisRecovery{next: state.next, delay: state.delay})
+		}
+		return
+	}
+	delay := 100 * time.Millisecond
+	if state != nil {
+		delay = min(2*state.delay, time.Second)
+	}
+	failed := &redisRecovery{next: l.now().Add(delay), delay: delay}
+	if l.retry.CompareAndSwap(state, failed) && state == nil {
+		l.logger.Warn("shared rate limiter unavailable, using per-replica limits")
+	}
+}
+
 func (l *SharedLimiter) Take(ctx context.Context, key string, p Policy) Decision {
-	now := time.Now()
-	retryAt := l.retryAt.Load()
-	if now.UnixNano() >= retryAt {
+	if state, ok := l.beginRedis(); ok {
 		// Keep raw email addresses, IPs and subjects out of Redis keys.
 		sum := sha256.Sum256([]byte(key))
 		bucketKey := "rugo:limit:v1:" + hex.EncodeToString(sum[:])
 		read, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 		wait, err := consume.Run(read, l.client, []string{bucketKey}, p.Every.Microseconds(), p.Burst).Int64()
 		cancel()
+		l.finishRedis(state, err, ctx.Err() != nil)
 		if err == nil {
-			if retryAt != 0 && l.retryAt.CompareAndSwap(retryAt, 0) {
-				l.logger.Info("shared rate limiting restored")
-			}
 			return Decision{RetryAfter: time.Duration(wait) * time.Microsecond}
-		}
-		if ctx.Err() == nil && l.retryAt.CompareAndSwap(retryAt, time.Now().Add(time.Second).UnixNano()) && retryAt == 0 {
-			l.logger.Warn("shared rate limiter unavailable, using per-replica limits")
 		}
 	}
 	local := l.fallback.Take(ctx, key, Policy{Every: p.Every * time.Duration(l.replicas), Burst: max(1, p.Burst/l.replicas)})

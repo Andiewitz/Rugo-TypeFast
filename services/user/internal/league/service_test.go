@@ -19,6 +19,7 @@ type fakeProfiles struct {
 	profiles     []profile.Profile
 	directoryErr error
 	directoryIDs []uuid.UUID
+	rankQueries  int
 }
 
 func (f *fakeProfiles) Own(_ context.Context, _ uuid.UUID) (profile.Profile, error) {
@@ -383,4 +384,19 @@ func TestDeepStandingsAfterHiddenPlayers(t *testing.T) {
 			t.Fatalf("rank %d: %+v", i+1, entry)
 		}
 	}
+}
+
+func (f *fakeProfiles) LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]struct{}, error) {
+	f.rankQueries++
+	rows, err := f.LeaderboardProfiles(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	members := map[uuid.UUID]struct{}{}
+	for _, p := range rows {
+		if p.Visibility == profile.VisibilityPublic && p.ShowOnLeaderboard {
+			members[p.UserID] = struct{}{}
+		}
+	}
+	return members, nil
 }

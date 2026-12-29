@@ -23,6 +23,8 @@ const (
 	Top = 20
 	// Bound the size of each identity lookup, not the number of competitors.
 	pageSize = 128
+	// A rank-only page carries UUIDs instead of full profile objects.
+	rankPageSize = 768
 )
 
 // Entry is one visible row on the daily board.
@@ -65,6 +67,7 @@ type Board struct {
 type Profiles interface {
 	Own(ctx context.Context, userID uuid.UUID) (profile.Profile, error)
 	LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]profile.Profile, error)
+	LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]struct{}, error)
 }
 
 // Progress is the learning seam the league reads.
@@ -116,13 +119,20 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 	var after *progress.DailyBoardEntry
 	rank := 0
 	for {
-		batch, err := s.readPage(ctx, day, after)
+		rankOnly := len(entries) == Top
+		batch, err := s.readPage(ctx, day, after, rankOnly)
 		if err != nil {
 			return Board{}, err
 		}
-		rows, byID := batch.scores, batch.visible
+		rows := batch.scores
 		for _, row := range rows {
-			saved, ok := byID[row.UserID]
+			var saved profile.Profile
+			var ok bool
+			if rankOnly {
+				_, ok = batch.members[row.UserID]
+			} else {
+				saved, ok = batch.visible[row.UserID]
+			}
 			if !ok {
 				continue
 			}
@@ -140,7 +150,7 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 		}
 		// Guests to the competition need only the public top slice.
 		resolved := !optedIn || me.Lessons == 0 || me.Rank > 0
-		if len(rows) < pageSize || (len(entries) == Top && resolved) {
+		if len(rows) < batch.limit || (len(entries) == Top && resolved) {
 			break
 		}
 		after = &rows[len(rows)-1]
