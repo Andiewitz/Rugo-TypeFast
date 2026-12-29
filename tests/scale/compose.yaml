@@ -1,0 +1,17 @@
+name: rugo-capacity
+services:
+  identity:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: scale_test
+    ports: ["127.0.0.1:15532:5432"]
+    tmpfs: [/var/lib/postgresql]
+  learning:
+    image: cockroachdb/cockroach:v26.4.2
+    command: start-single-node --insecure --store=type=mem,size=4GiB --cache=256MiB --max-sql-memory=512MiB
+    ports: ["127.0.0.1:26557:26257"]
+  coordination:
+    image: redis:8-alpine
+    command: ["redis-server","--save","","--appendonly","no","--maxmemory","128mb","--maxmemory-policy","noeviction"]
+    ports: ["127.0.0.1:16389:6379"]
