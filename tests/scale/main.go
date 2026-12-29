@@ -37,7 +37,9 @@ func main() {
 	cfg, err := config.Load()
 	check(err)
 	if cfg.Env != "test" || cfg.DatabaseURL != "postgres://postgres@127.0.0.1:15532/scale_test?sslmode=disable" ||
-		cfg.LearningDatabaseURL != "postgres://root@127.0.0.1:26557/defaultdb?sslmode=disable" || cfg.JWTKeyIsRandom || *replicas < 1 || *replicas > 4 {
+		cfg.LearningDatabaseURL != "postgres://root@127.0.0.1:26557/defaultdb?sslmode=disable" ||
+		cfg.RedisURL != "redis://127.0.0.1:16389/0" || cfg.JWTKeyIsRandom ||
+		*learners < 1 || *learners > 65535 || (*replicas != 1 && *replicas != 2 && *replicas != 4) {
 		log.Fatal("requires the isolated capacity lab")
 	}
 	seed(cfg, *learners)
@@ -82,6 +84,15 @@ func seed(cfg config.Config, count int) {
 	cr, err := pgxpool.New(ctx, cfg.LearningDatabaseURL)
 	check(err)
 	defer cr.Close()
+	// Verify BOTH stores before modifying either. A port collision or local
+	// tunnel must never turn a development database into a load fixture.
+	for _, db := range []*pgxpool.Pool{pg, cr} {
+		var ready bool
+		check(db.QueryRow(ctx, "SELECT count(*) = 0 FROM rugo_disposable_capacity_lab").Scan(&ready))
+		if !ready {
+			log.Fatal("missing isolated capacity lab marker")
+		}
+	}
 	// Every comparison starts with the same empty score tables.
 	_, err = cr.Exec(ctx, "TRUNCATE TABLE level_progress,progress_daily,attempts,carried_totals,activity_days")
 	check(err)

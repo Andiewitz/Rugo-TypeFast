@@ -8,7 +8,6 @@ learners=${3:?learners}
 [[ "$n" =~ ^(1|2|4)$ && "$learners" =~ ^[1-9][0-9]*$ ]] || exit 2
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-fixtures=$(mktemp "$out"/fixtures.XXXXXX)
 pids=()
 # Refuse overlapping runs before preparing data or issuing sessions.
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/rugo-capacity-$UID.lock"
@@ -18,6 +17,7 @@ cleanup() {
   wait || true
   rm -f "$fixtures"
 }
+fixtures=$(mktemp "$out"/fixtures.XXXXXX)
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 export APP_ENV=test TRUST_PROXY=true TRUSTED_PROXIES=127.0.0.1/32 RAILWAY_REQUEST_IP=false
@@ -48,7 +48,7 @@ for ((j=1; j<=n; j++)); do
   ready "$!" "$((15800+j))" "$out/api-$j.log"
 done
 status=0
-k6 run -q --no-usage-report -e FIXTURES="$fixtures" -e SECONDS_RUN="${SECONDS_RUN:-180}" -e WARMUP="${WARMUP:-30}" tests/k6/gameplay.k6.js >"$out/result.json" 2>"$out/k6.log" &
+k6 run -q --no-usage-report -e FIXTURES="$fixtures" -e SECONDS_RUN="${SECONDS_RUN:-180}" -e WARMUP="${WARMUP:-30}" tests/k6/gameplay.k6.js >"$out/result.tmp" 2>"$out/k6.log" &
 generator=$!
 pids+=($generator)
 while kill -0 "$generator" 2>/dev/null; do
@@ -59,5 +59,8 @@ wait "$generator" || status=$?
 for ((j=1; j<=n; j++)); do
   curl -fsS "http://127.0.0.1:$((15900+j))/metrics" >"$out/metrics-$j.txt"
 done
-cat "$out/result.json"
+if [[ $status == 0 || $status == 99 ]]; then
+  mv "$out/result.tmp" "$out/result.json"
+  cat "$out/result.json"
+fi
 exit "$status"

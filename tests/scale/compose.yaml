@@ -7,10 +7,18 @@ services:
       POSTGRES_DB: scale_test
     ports: ["127.0.0.1:15532:5432"]
     tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1", "-d", "scale_test"]
+      interval: 2s
+      retries: 30
   learning:
     image: cockroachdb/cockroach:v26.4.2
     command: start-single-node --insecure --store=type=mem,size=4GiB --cache=256MiB --max-sql-memory=512MiB
     ports: ["127.0.0.1:26557:26257"]
+    healthcheck:
+      test: ["CMD", "/cockroach/cockroach", "sql", "--insecure", "--execute", "SELECT 1"]
+      interval: 5s
+      retries: 20
   coordination:
     image: redis:8-alpine
     command: ["redis-server","--save","","--appendonly","no","--maxmemory","128mb","--maxmemory-policy","noeviction"]
