@@ -20,9 +20,8 @@ services:
       timeout: 5s
       retries: 20
 
-  # Carries revocation news between the API and any future instance. It holds
-  # nothing durable, so persistence is off and the whole dataset may be evicted:
-  # a miss only means an instance waits for its next refresh.
+  # Shared limits expire naturally. Memory pressure triggers stricter
+  # per-process budgets instead of silently evicting active counters.
   redis:
     image: redis:8-alpine
     restart: unless-stopped
@@ -47,6 +46,7 @@ services:
   user:
     image: ghcr.io/andiewitz/type-fast-user:${IMAGE_TAG:?set IMAGE_TAG}
     restart: unless-stopped
+    stop_grace_period: 55s
     env_file:
       - .env.production
     environment:
@@ -63,7 +63,8 @@ services:
       db:
         condition: service_healthy
       redis:
-        condition: service_healthy
+        condition: service_started
+        required: false
 
 volumes:
   # Same pin as compose.yaml: keep the physical volume name so existing hosts

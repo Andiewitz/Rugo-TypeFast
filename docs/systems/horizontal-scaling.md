@@ -1,0 +1,80 @@
+# Running Rugo across replicas
+
+![Rugo request path, replica responsibilities and shared services](horizontal-scaling.svg)
+
+The API defaults to one process with local limits. The diagram shows the
+multi-replica configuration. Changing `REPLICA_COUNT` tells the API how to
+divide fallback budgets. It does not provision machines, create a load
+balancer or change Railway settings.
+
+## What happens after a lesson
+
+1. The browser persists a completion ID before sending the clear. A 429
+   supplies `Retry-After` in whole seconds. Retrying the same ID on another
+   replica preserves the original award.
+2. Every process verifies the same signing key. Redis checks the shared
+   budgets using its own clock. A Lua operation updates one expiring
+   bucket atomically. Each route, account and login budget is independent.
+   An earlier bucket can still consume a token when a later one denies.
+3. CockroachDB commits progress. The next league request reads the current
+   UTC-day totals and ordered scores. PostgreSQL filters public opt-ins.
+   The API joins identical pending page requests for one millisecond,
+   closing the group before the first query. No completed score page or
+   personalized board is retained. Separate pages and stores do not form
+   a single point-in-time snapshot during simultaneous edits.
+4. Every API caches up to 128 published lesson inputs for an hour and the
+   current edition for a minute. Publish changed prompts under a new edition
+   ID. Generated rounds use `no-store`. Edition metadata supports ETags.
+
+## Rollout checklist
+
+1. Back up PostgreSQL. Run `/app/migrate up` once for the additive
+   `0010_outbox_lease.sql` migration. Confirm the CockroachDB course and
+   progress schema are current. Keep `AUTO_MIGRATE=false` and
+   `LEARNING_AUTO_MIGRATE=false` on every API.
+2. Supply the same database URLs, JWT private key, key ID, issuer, audience,
+   outbox encryption key and cookie settings to every process. Use existing
+   production keys. Reject ephemeral keys during a multi-replica boot.
+3. Allocate a dedicated Redis with `noeviction` on private networking.
+   Use TLS and credentials on managed hosts. Set `REDIS_URL`,
+   `RATE_LIMIT_ENABLED=true`, `RATE_LIMIT_BACKEND=redis` and
+   `REVOCATION_BUS=redis`. Choose a per-environment revocation channel.
+   Limit keys use a fixed namespace. Separate Redis databases or deployments
+   isolate environments, while changing the channel alone only isolates events.
+4. Set `REPLICA_COUNT` to peak simultaneous processes including rollouts.
+   For **each** database, subtract capacity reserved for administration,
+   migration and other clients from its connection allowance. Divide by
+   that peak and round down. With 60 connections and 12 reserved, four
+   simultaneous processes can use at most 12 each. Set
+   `POSTGRES_MAX_CONNS` and `LEARNING_MAX_CONNS` independently.
+   Use a direct or session-pooled PostgreSQL connection for advisory locks.
+5. Trust only a controlled proxy that replaces forwarded IPs. Follow the
+   [edge IP instructions](user-service.md) for Railway. Check that two
+   clients have distinct addresses and cannot choose their own. Users
+   behind one NAT still share route limits. No session affinity is required.
+6. Start with one new instance and shared limits. Drain legacy workers
+   before increasing the count. Allow at least 55 seconds for graceful
+   termination. Route traffic only after `/readyz` succeeds. It checks both
+   configured databases within two seconds. Use `/healthz` for liveness.
+7. Scrape each private metrics listener separately. Connect an Alertmanager
+   destination for external notifications and test it in staging. Verify
+   login, refresh, replay, rank, privacy changes and ban propagation across
+   instances before adding more capacity. Watch [scaling signals](observability.md#horizontal-scaling-dashboard)
+   and repeat the [capacity experiment](../tests-docs/horizontal-scaling.md)
+   with production-like CPU, network, cardinality and SQL limits.
+
+## When something fails
+
+| Symptom | Behavior and action |
+| --- | --- |
+| Redis unavailable or out of memory | The limiter logs a warning, uses separate local budgets and probes on traffic after one second. Check memory and connectivity. Each process divides rate and burst by the peak count with a minimum burst of one. |
+| Protection changes during recovery | Local and Redis counters are independent. A transition can allow an extra burst. A Redis restart clears its counters. Confirm that fallback events stop and revocation broadcasts resume. |
+| Revocation message missed | PostgreSQL remains authoritative. Each process refreshes on the configured interval, five seconds by default. |
+| Slow mail or a failed worker | Workers claim one message for 60 seconds, with a 35-second send deadline. Only the live claim can acknowledge it. A crash after SMTP acceptance can still lead to duplicate mail. Inspect pending and expired rows. |
+| Simultaneous retention ticks | One worker holds a PostgreSQL advisory lock on the same connection it uses to delete expired rows. Other workers skip that sweep. |
+| SQL pool waits, rising latency or errors | Pause expansion. Check CPU, connection headroom and number of league pages before raising any pool cap. More API processes share the same database capacity. |
+
+To roll back, drain excess replicas first. Return to one healthy API before
+enabling local-only limits. Keep the additive claim column during a binary
+rollback and allow active leases to drain. Keep the existing keys and
+database URLs. No identity-provider migration is required.

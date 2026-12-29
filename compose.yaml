@@ -40,6 +40,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    stop_grace_period: 55s
     environment:
       APP_ENV: development
       PORT: "3001"
@@ -61,6 +62,10 @@ services:
       RATE_LIMIT_ENABLED: "true"
       RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-local}
       REPLICA_COUNT: ${REPLICA_COUNT:-1}
+      OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY:-}
+      POSTGRES_MAX_CONNS: ${POSTGRES_MAX_CONNS:-10}
+      LEARNING_DATABASE_URL: ${LEARNING_DATABASE_URL:-}
+      LEARNING_MAX_CONNS: ${LEARNING_MAX_CONNS:-10}
       METRICS_ADDR: 0.0.0.0:9091
       REVOCATION_BUS: ${REVOCATION_BUS:-none}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}

@@ -8,7 +8,7 @@ The Go service behind accounts. It stores who a user is, proves who they are whe
 - Port: `3001`
 - Health: `GET /healthz` · readiness: `GET /readyz`
 
-Readiness checks both configured databases within two seconds. Redis failure only reduces the local request budget. Budget connections separately for each store. Divide available capacity after administrative and migration reserves by the maximum simultaneous replicas, including upgrades. Replicas require stable JWT and outbox keys and startup migrations disabled.
+Readiness checks both configured databases within two seconds. A Redis outage reduces request budgets and delays remote bans until the next database poll. See the [replica rollout guide](horizontal-scaling.md). Budget connections separately for each store. Divide available capacity after administrative and migration reserves by the maximum simultaneous replicas, including upgrades. Replicas require stable JWT and outbox keys and startup migrations disabled.
 
 ## What it owns
 
@@ -113,7 +113,7 @@ Suspending an account does three things in one transaction: sets `status = 'susp
 - Reactivating lifts the suspension but keeps the marker, so new tokens work and pre-ban tokens stay dead.
 - A ban and its lift carry the same marker, so replicas order the two by the event's send time. A lift that is not provably newer than the ban it reverses is ignored, and equal times keep the suspension.
 - The replica handling the ban applies it immediately; others reload every `REVOCATION_REFRESH_INTERVAL` (default `5s`).
-- With `REVOCATION_BUS=redis`, replicas also broadcast each change on a Redis channel, so the rest apply it in milliseconds instead of waiting for the next reload. Redis only carries news: if it is down, bans still commit and the timer closes the gap, and no request ever waits on it.
+- With `REVOCATION_BUS=redis`, replicas also broadcast each change on a Redis channel, so the rest apply it in milliseconds instead of waiting for the next reload. PostgreSQL records bans even when Redis is unreachable. The periodic reload closes gaps in event delivery.
 - The `admin` CLI publishes to the same channel when `REVOCATION_BUS` and `REDIS_URL` are set for its process, so `set-status` from a shell reaches other replicas as fast as a ban from the API. Without those variables it stays local and replicas learn on their next refresh.
 - The check is a map lookup, so it adds no database load and grows with banned accounts, not users.
 - Issued-at times have one-second resolution, so a token minted in the same second as a ban is allowed. The window is under a second, and the trade is deliberate: never lock out someone who just signed in.
@@ -426,8 +426,9 @@ Generate a signing key from the repository root with `go run ./services/user/cmd
 | JWT key invalid | The API refuses to start |
 | Email delivery fails | The outbox row stays pending with backoff; the registration or reset still stands |
 | Two refreshes race | The session family is revoked instead of issuing overlapping tokens |
-| Process restarts | Rate limits reset; nothing else is lost |
+| Process restarts | Local budgets and caches reset. Shared limits survive API restarts. |
 | Ban written elsewhere | Visible within `REVOCATION_REFRESH_INTERVAL`, or at once with the bus |
+| Redis unavailable (shared limits) | Reduced per-process budgets, a warning and fallback metrics until recovery |
 | Redis unreachable (bus on) | The ban commits and applies locally; other replicas catch up on the next reload |
 
 ## Before you deploy
