@@ -232,52 +232,61 @@ export function enqueuePending(userId: string, completion: PendingCompletion, st
   return writePending(userId, [...queue, completion], storage)
 }
 
-const flushing = new Map<string, Promise<boolean>>()
+type Delivery = 'confirmed' | 'rejected' | 'pending' | 'unauthorized'
+type Sender = (accessToken: string, completion: Completion) => Promise<SendOutcome>
+type ActiveFlush = { token: string; manual: boolean; result: Promise<Delivery> }
+const flushing = new Map<string, ActiveFlush>()
 
-/**
- * Keep validation failures for explicit retry. Stop on connection or auth failure
- * so order is kept; whatever remains retries on the next flush (sign-in
- * load, lesson finish, reconnect, or tab focus). Concurrent flushes for one
- * account share a single run. Returns true when the queue is empty.
- */
+/** One writer per account. Join equivalent work, but never lose a new login
+ * or an explicit retry behind a background delivery. Every waiter receives
+ * the same outcome, even when its own sender did not run. */
 export function flushPendingCompletions(
   userId: string,
-  accessToken: string,
-  send: (accessToken: string, completion: Completion) => Promise<SendOutcome>,
+  token: string,
+  send: Sender,
   storage: CacheStorage | undefined = defaultStorage(),
-  retryRejected = false,
-): Promise<boolean> {
-  if (!userId || !accessToken) return Promise.resolve(false)
-  const running = flushing.get(userId)
-  if (running) return running
-  const run = (async () => {
-    const attempted = new Set<string>()
-    for (;;) {
-      const queue = readPending(userId, storage)
-      const next = queue.find(entry => !attempted.has(entry.completion_id) && (!entry.rejected || retryRejected))
-      if (!next) return queue.length === 0
-      attempted.add(next.completion_id)
-      let sent: SendOutcome
-      try {
-        // Local queue flags are not part of the API request.
-        const payload = { ...next }
-        delete payload.rejected
-        sent = await send(accessToken, payload)
-      } catch {
-        sent = false
-      }
-      if (sent === 'rejected') {
-        writePending(userId, readPending(userId, storage).map(entry =>
-          entry.completion_id === next.completion_id ? { ...entry, rejected: true } : entry), storage)
-        continue
-      }
-      if (sent !== true) return false
-      writePending(userId, readPending(userId, storage).filter(entry => entry.completion_id !== next.completion_id), storage)
+  manual = false,
+): Promise<Delivery> {
+  if (!userId || !token) return Promise.resolve('unauthorized')
+  const active = flushing.get(userId)
+  if (active) {
+    if (active.token === token && (!manual || active.manual)) return active.result
+    return active.result.then(() => flushPendingCompletions(userId, token, send, storage, manual))
+  }
+
+  const result = deliverQueue(userId, token, send, storage, manual)
+    .finally(() => flushing.delete(userId))
+  flushing.set(userId, { token, manual, result })
+  return result
+}
+
+async function deliverQueue(
+  userId: string, token: string, send: Sender, storage: CacheStorage | undefined, manual: boolean,
+): Promise<Delivery> {
+  const attempted = new Set<string>()
+  for (;;) {
+    const queue = readPending(userId, storage)
+    const next = queue.find(entry => !attempted.has(entry.completion_id) && (!entry.rejected || manual))
+    if (!next) return queue.length === 0 ? 'confirmed' : 'rejected'
+    attempted.add(next.completion_id)
+    const payload = { ...next }
+    delete payload.rejected
+    let sent: SendOutcome
+    try {
+      sent = await send(token, payload)
+    } catch {
+      return 'pending'
     }
-  })()
-  flushing.set(userId, run)
-  void run.finally(() => flushing.delete(userId))
-  return run
+    if (sent === 'unauthorized') return 'unauthorized'
+    if (!sent) return 'pending'
+
+    // A lesson may have finished during the request. Only change this ID.
+    const latest = readPending(userId, storage)
+    const matches = (entry: PendingCompletion) => entry.completion_id === next.completion_id
+    writePending(userId, sent === 'rejected'
+      ? latest.map(entry => matches(entry) ? { ...entry, rejected: true } : entry)
+      : latest.filter(entry => !matches(entry)), storage)
+  }
 }
 
 // --- One-time device import (Stage 4) --------------------------------------

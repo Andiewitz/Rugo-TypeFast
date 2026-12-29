@@ -115,11 +115,11 @@ test('a failed send keeps the entry and a retry sends it once', async () => {
   let attempts = 0
   const send = async () => { attempts += 1; return attempts >= 2 }
 
-  assert.equal(await flushPendingCompletions('alice', 'token', send, storage), false, 'first flush fails and keeps the entry')
+  assert.equal(await flushPendingCompletions('alice', 'token', send, storage), 'pending', 'first flush fails and keeps the entry')
   assert.deepEqual(readPending('alice', storage), [completion])
-  assert.equal(await flushPendingCompletions('alice', 'token', send, storage), true, 'retry succeeds')
+  assert.equal(await flushPendingCompletions('alice', 'token', send, storage), 'confirmed', 'retry succeeds')
   assert.deepEqual(readPending('alice', storage), [])
-  assert.equal(await flushPendingCompletions('alice', 'token', send, storage), true)
+  assert.equal(await flushPendingCompletions('alice', 'token', send, storage), 'confirmed')
   assert.equal(attempts, 2, 'an empty queue sends nothing more')
 })
 
@@ -131,7 +131,7 @@ test('a queue stops at the first failure so order is kept', async () => {
   enqueuePending('alice', second, storage)
   const sent = []
   const done = await flushPendingCompletions('alice', 'token', async (_token, entry) => { sent.push(entry.completion_id); return entry.completion_id !== 'id-a' }, storage)
-  assert.equal(done, false)
+  assert.equal(done, 'pending')
   assert.deepEqual(sent, ['id-a'], 'the second entry is not sent past a failed first one')
   assert.deepEqual(readPending('alice', storage), [first, second])
 })
@@ -146,7 +146,7 @@ test('concurrent flushes for one account share one run', async () => {
     flushPendingCompletions('alice', 'token', send, storage),
     flushPendingCompletions('alice', 'token', send, storage),
   ])
-  assert.deepEqual(results, [true, true])
+  assert.deepEqual(results, ['confirmed', 'confirmed'])
   assert.equal(attempts, 1)
 })
 
@@ -195,9 +195,9 @@ test('storage refusal retains the lesson and retries the same id from memory', a
   assert.equal(enqueuePending('offline', lesson, storage), false)
   const sent = []
   const send = async (_, entry) => { sent.push(entry); return sent.length === 2 }
-  assert.equal(await flushPendingCompletions('offline', 'token', send, storage), false)
+  assert.equal(await flushPendingCompletions('offline', 'token', send, storage), 'pending')
   assert.deepEqual(readPending('other', storage), [])
-  assert.equal(await flushPendingCompletions('offline', 'token', send, storage), true)
+  assert.equal(await flushPendingCompletions('offline', 'token', send, storage), 'confirmed')
   assert.deepEqual(sent, [lesson, lesson])
   assert.deepEqual(readPending('offline', storage), [])
 })
@@ -207,7 +207,7 @@ test('a failed removal cannot cause an endless loop on stale persisted ids', asy
   enqueuePending('full', { level_key: 'c1l1', completion_id: 'once' }, storage)
   storage.setItem = () => { throw Error('quota') }
   let sends = 0
-  assert.equal(await flushPendingCompletions('full', 'token', async () => ++sends === 1, storage), true)
+  assert.equal(await flushPendingCompletions('full', 'token', async () => ++sends === 1, storage), 'confirmed')
   assert.equal(sends, 1)
 })
 
@@ -233,7 +233,7 @@ test('a browser that silently ignores storage writes still sends the completion'
   assert.equal(enqueuePending('silent', completion, storage), false)
   const sent = []
   const send = async (_, item) => { sent.push(item); return true }
-  assert.equal(await flushPendingCompletions('silent', 'token', send, storage), true)
+  assert.equal(await flushPendingCompletions('silent', 'token', send, storage), 'confirmed')
   assert.deepEqual(sent, [completion])
 })
 
@@ -246,7 +246,7 @@ test('validation failures remain recoverable without blocking later lessons', as
     sent.push(entry.completion_id)
     return entry.completion_id === 'one' ? 'rejected' : true
   }
-  assert.equal(await flushPendingCompletions(user, 't', send, storage), false)
+  assert.equal(await flushPendingCompletions(user, 't', send, storage), 'rejected')
   assert.deepEqual(sent, ['one','two'])
   assert.equal(readPending(user, storage)[0].rejected, true)
   await flushPendingCompletions(user, 't', send, storage)
@@ -260,6 +260,42 @@ test('validation failures remain recoverable without blocking later lessons', as
 test('authentication failures preserve every pending id', async () => {
   const { storage } = memoryStorage()
   enqueuePending('expired', {level_key:'c1l1',completion_id:'one'}, storage)
-  assert.equal(await flushPendingCompletions('expired','t',async () => 'unauthorized', storage), false)
+  assert.equal(await flushPendingCompletions('expired','t',async () => 'unauthorized', storage), 'unauthorized')
   assert.equal(readPending('expired', storage)[0].completion_id, 'one')
+})
+
+test('joining a flush sees the same expired session as the sender', async () => {
+  const { storage } = memoryStorage()
+  enqueuePending('joined', { level_key: 'c1l1', completion_id: 'one' }, storage)
+  let calls = 0
+  const send = async () => { calls++; return 'unauthorized' }
+  const run = () => flushPendingCompletions('joined', 'expired', send, storage)
+  assert.deepEqual(await Promise.all([run(), run()]), ['unauthorized', 'unauthorized'])
+  assert.equal(calls, 1)
+})
+
+test('a renewed login waits for the old send then reuses the same completion ID', async () => {
+  const { storage } = memoryStorage()
+  enqueuePending('renewed', { level_key: 'c1l1', completion_id: 'one' }, storage)
+  const attempts = []
+  const send = async (token, entry) => {
+    attempts.push([token, entry.completion_id])
+    return token === 'expired' ? 'unauthorized' : true
+  }
+  const run = token => flushPendingCompletions('renewed', token, send, storage)
+  await Promise.all([run('expired'), run('new'), run('new')])
+  assert.deepEqual(attempts, [['expired', 'one'], ['new', 'one']])
+  assert.deepEqual(readPending('renewed', storage), [])
+})
+
+test('explicit retry during background delivery still visits previously rejected IDs', async () => {
+  const { storage } = memoryStorage()
+  enqueuePending('retry', { level_key: 'c1l1', completion_id: 'old', rejected: true }, storage)
+  enqueuePending('retry', { level_key: 'c1l2', completion_id: 'new' }, storage)
+  const attempts = []
+  const send = async (_, entry) => { attempts.push(entry.completion_id); return true }
+  const run = manual => flushPendingCompletions('retry', 'token', send, storage, manual)
+  await Promise.all([run(false), run(true)])
+  assert.deepEqual(attempts, ['new', 'old'])
+  assert.deepEqual(readPending('retry', storage), [])
 })
