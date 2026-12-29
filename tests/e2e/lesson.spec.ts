@@ -183,6 +183,37 @@ test('sprint keeps its word boundaries, handles Back and finishes once under a d
   await expect(page.locator('#pace-target')).toContainText(words.slice(0, 3).join(' '))
 })
 
+test('privacy changes survive a stats outage and retry only reads the profile', async ({ page }) => {
+  await setupLesson(page)
+  let owner = { handle: 'maya', display_name: 'Maya', avatar_url: '', visibility: 'public', show_on_leaderboard: false }
+  let saves = 0
+  let online = false
+  await page.route('**/v1/profile', route => {
+    if (route.request().method() === 'PATCH') {
+      saves++
+      owner = { ...owner, ...route.request().postDataJSON() }
+    }
+    const stats = online
+      ? { levels_cleared: 2, lessons: 4, xp: 40, best_wpm: 32, week: { lessons: 2, xp: 20, best_wpm: 29 } }
+      : { unavailable: true, levels_cleared: 0, lessons: 0, xp: 0, best_wpm: 0 }
+    return route.fulfill({ json: { ...owner, stats } })
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Profile').click()
+  await expect(page.getByText('Course stats are temporarily unavailable.')).toBeVisible()
+  await expect(page.getByText('No completed lessons yet.')).toHaveCount(0)
+  await button('Edit profile').click()
+  await page.getByLabel('Visibility').selectOption('private')
+  await button('Save profile').click()
+  await expect(page.getByText('Profile saved.')).toBeVisible()
+  await expect(button('Share link')).toHaveCount(0)
+  online = true
+  await button('Retry stats').click()
+  await expect(page.locator('.record dd').last()).toHaveText('40')
+  expect(saves).toBe(1)
+  expect(owner.visibility).toBe('private')
+})
+
 test('publishing, previewing and withdrawing a profile keep audience boundaries', async ({ page }) => {
   await setupLesson(page)
   const stats = { levels_cleared: 2, lessons: 4, xp: 40, best_wpm: 32, week: { lessons: 2, xp: 20, best_wpm: 29 } }

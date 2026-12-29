@@ -105,6 +105,8 @@ After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, dail
 
 `ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. The form states that appearing on the daily leaderboard needs a public profile and the checked **Show me on leaderboards** box. A profile opened during sign-in also refreshes when the one-time device import settles, so its stats do not keep the snapshot fetched before the import landed.
 
+On both owner and public pages, `stats.unavailable` hides numeric placeholders. **Retry stats** repeats the profile GET without resubmitting any changes. Owners can still edit their identity and privacy settings.
+
 The page also shows the local achievements, and saving or loading a profile updates the cached handle for invite links.
 
 A signed-out visitor sees this device's totals and a sign-in prompt instead of the form. If the API is unreachable, the page keeps showing local stats and an inline error rather than an empty page. The profile page never shows the account email. Archived course history, which has no server copy, stays on this page.

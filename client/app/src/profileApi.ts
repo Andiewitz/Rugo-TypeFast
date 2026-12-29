@@ -7,6 +7,7 @@ export type ProfileWeekStats = {
 }
 
 export type ProfileStats = {
+  unavailable?: boolean
   levels_cleared: number
   stars: number
   xp: number
@@ -50,6 +51,7 @@ type Problem = { code?: string; detail?: string }
 export async function fetchOwnProfile(accessToken: string): Promise<OwnProfile | null> {
   try {
     const response = await fetch(`${apiBaseURL}/v1/profile`, {
+      signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${accessToken}` },
     })
     if (!response.ok) return null
@@ -63,6 +65,7 @@ export async function fetchOwnProfile(accessToken: string): Promise<OwnProfile |
 export async function fetchPublicProfile(handle: string): Promise<PublicProfileResult> {
   try {
     const response = await fetch(`${apiBaseURL}/v1/profiles/${encodeURIComponent(handle)}`, {
+      signal: AbortSignal.timeout(10000),
       headers: { Accept: 'application/json' },
     })
     if (response.status === 404) return { error: 'not_found' }
@@ -78,6 +81,7 @@ export async function saveOwnProfile(accessToken: string, changes: ProfileChange
   try {
     const response = await fetch(`${apiBaseURL}/v1/profile`, {
       method: 'PATCH',
+      signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(changes),
     })
