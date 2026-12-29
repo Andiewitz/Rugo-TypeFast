@@ -8,6 +8,8 @@ The Go service behind accounts. It stores who a user is, proves who they are whe
 - Port: `3001`
 - Health: `GET /healthz` · readiness: `GET /readyz`
 
+Readiness checks both configured databases within two seconds. Redis failure only reduces the local request budget. Budget connections separately for each store. Divide available capacity after administrative and migration reserves by the maximum simultaneous replicas, including upgrades. Replicas require stable JWT and outbox keys and startup migrations disabled.
+
 ## What it owns
 
 Accounts, passwords, sessions, roles and permissions, account audit history, public profile handles, each account's learning progress, the daily leaderboard built from that progress and public profile identity, verification and reset emails, and the trusted permission check other services call.
@@ -397,6 +399,8 @@ No tracing exporter is configured yet.
 | `COGNITO_USER_POOL_ID` | empty | Pool whose id tokens are accepted |
 | `COGNITO_CLIENT_ID` | empty | App client id, checked as the token audience |
 | `RATE_LIMIT_ENABLED` | `true` | Enforce request limits |
+| `POSTGRES_MAX_CONNS` | `10` | PostgreSQL connections per API process |
+| `LEARNING_MAX_CONNS` | `10` | CockroachDB connections per API process |
 | `RATE_LIMIT_BACKEND` | `local` | Use `redis` for shared atomic budgets. Use a dedicated Redis with no eviction. On failure each process divides its local rate and burst by the replica count (minimum burst one), logs a warning and probes again after a second. |
 | `REPLICA_COUNT` | `1` | Maximum simultaneous API processes including deployment overlap. Multiple processes require Redis for shared limits. |
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`; `true` without proxies stops startup |

@@ -37,6 +37,11 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 }
 
 func NewWithEdition(ctx context.Context, databaseURL, edition string) (*Store, error) {
+	return NewWithPool(ctx, databaseURL, edition, 10)
+}
+
+// NewWithPool sets the per-process connection budget for this database.
+func NewWithPool(ctx context.Context, databaseURL, edition string, maxConns int32) (*Store, error) {
 	if edition == "" {
 		edition = DefaultEdition
 	}
@@ -44,7 +49,8 @@ func NewWithEdition(ctx context.Context, databaseURL, edition string) (*Store, e
 	if err != nil {
 		return nil, err
 	}
-	config.MaxConns = 10
+	config.MaxConns = maxConns
+	config.MaxConnLifetimeJitter = 5 * time.Minute
 	config.MinConns = 1
 	config.MaxConnLifetime = time.Hour
 	config.MaxConnIdleTime = 15 * time.Minute

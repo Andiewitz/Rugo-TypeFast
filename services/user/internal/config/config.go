@@ -30,6 +30,8 @@ type Config struct {
 	LearningDatabaseURL string
 	LearningEditionID   string
 	LearningAutoMigrate bool
+	PostgresMaxConns    int32
+	LearningMaxConns    int32
 	AppOrigin           string
 	PublicAppURL        string
 	JWTPrivateKey       ed25519.PrivateKey
@@ -315,6 +317,23 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	if cfg.ReplicaCount > 1 {
+		if cfg.JWTKeyIsRandom || cfg.OutboxKeyIsRandom {
+			return Config{}, errors.New("replicas require shared JWT_PRIVATE_KEY and OUTBOX_ENCRYPTION_KEY")
+		}
+		if cfg.AutoMigrate || cfg.LearningAutoMigrate {
+			return Config{}, errors.New("run migrations once before starting replicas")
+		}
+	}
+	pgMax, err := boundedCount("POSTGRES_MAX_CONNS", 10)
+	if err != nil {
+		return Config{}, err
+	}
+	crMax, err := boundedCount("LEARNING_MAX_CONNS", 10)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.PostgresMaxConns, cfg.LearningMaxConns = int32(pgMax), int32(crMax)
 	return cfg, nil
 }
 

@@ -31,11 +31,17 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 // cipher. The API passes the configured key; a nil cipher makes enqueue fail
 // rather than store a plain token.
 func NewWithCipher(ctx context.Context, databaseURL string, cipherKey *outbox.TokenCipher) (*Store, error) {
+	return NewWithPool(ctx, databaseURL, cipherKey, 10)
+}
+
+// NewWithPool sets the per-process connection budget for this database.
+func NewWithPool(ctx context.Context, databaseURL string, cipherKey *outbox.TokenCipher, maxConns int32) (*Store, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, err
 	}
-	config.MaxConns = 10
+	config.MaxConns = maxConns
+	config.MaxConnLifetimeJitter = 5 * time.Minute
 	config.MinConns = 1
 	config.MaxConnLifetime = time.Hour
 	config.MaxConnIdleTime = 15 * time.Minute

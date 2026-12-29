@@ -17,7 +17,7 @@ var envKeys = []string{
 	"ACCESS_TOKEN_TTL", "REFRESH_TOKEN_TTL", "COOKIE_SECURE", "COOKIE_DOMAIN",
 	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
 	"COGNITO_REGION", "COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID",
-	"RATE_LIMIT_BACKEND", "REPLICA_COUNT", "RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
+	"POSTGRES_MAX_CONNS", "LEARNING_MAX_CONNS", "RATE_LIMIT_BACKEND", "REPLICA_COUNT", "RATE_LIMIT_ENABLED", "AUTO_MIGRATE", "LOG_LEVEL", "METRICS_ADDR",
 	"REVOCATION_BUS", "REDIS_URL", "REVOCATION_CHANNEL",
 	"REVOCATION_REFRESH_INTERVAL", "RETENTION_INTERVAL", "RETENTION_OUTBOX_WINDOW", "AUDIT_RETENTION",
 	"TRUST_PROXY", "TRUSTED_PROXIES",
@@ -475,6 +475,8 @@ func TestLoadRejectsInvalidSettings(t *testing.T) {
 func TestSharedLimitConfig(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REPLICA_COUNT", "2")
+	t.Setenv("JWT_PRIVATE_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("OUTBOX_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if _, err := config.Load(); err == nil {
 		t.Fatal("replicas with isolated limits")
 	}
@@ -485,5 +487,32 @@ func TestSharedLimitConfig(t *testing.T) {
 	t.Setenv("REDIS_URL", "redis://localhost:6379/0")
 	if _, err := config.Load(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestReplicaSafety(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("REPLICA_COUNT", "2")
+	t.Setenv("RATE_LIMIT_BACKEND", "redis")
+	t.Setenv("REDIS_URL", "redis://localhost")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("ephemeral keys with replicas")
+	}
+	t.Setenv("JWT_PRIVATE_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("OUTBOX_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("AUTO_MIGRATE", "true")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("startup migration with replicas")
+	}
+	t.Setenv("AUTO_MIGRATE", "false")
+	t.Setenv("POSTGRES_MAX_CONNS", "0")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("zero connections")
+	}
+	t.Setenv("POSTGRES_MAX_CONNS", "3")
+	t.Setenv("LEARNING_MAX_CONNS", "7")
+	cfg, err := config.Load()
+	if err != nil || cfg.PostgresMaxConns != 3 || cfg.LearningMaxConns != 7 {
+		t.Fatal("pool limits", err)
 	}
 }

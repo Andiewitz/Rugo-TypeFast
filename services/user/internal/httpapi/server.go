@@ -26,6 +26,18 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Dependencies probes the configured databases within one shared timeout.
+type Dependencies []Pinger
+
+func (checks Dependencies) Ping(ctx context.Context) error {
+	for _, db := range checks {
+		if err := db.Ping(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type Server struct {
 	config        config.Config
 	logger        *slog.Logger

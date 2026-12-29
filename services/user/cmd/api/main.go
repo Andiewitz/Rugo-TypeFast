@@ -93,7 +93,7 @@ func run() error {
 		logger.Info("migrations applied")
 	}
 
-	store, err := postgres.NewWithCipher(ctx, cfg.DatabaseURL, outboxCipher)
+	store, err := postgres.NewWithPool(ctx, cfg.DatabaseURL, outboxCipher, cfg.PostgresMaxConns)
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func run() error {
 			}
 			logger.Info("learning migrations applied")
 		}
-		learning, err := cockroach.NewWithEdition(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID)
+		learning, err := cockroach.NewWithPool(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID, cfg.LearningMaxConns)
 		if err != nil {
 			return err
 		}
@@ -219,7 +219,8 @@ func run() error {
 		Cipher:       outboxCipher,
 		Metrics:      metrics,
 	}
-	go worker.Run(ctx)
+	mailDone := make(chan struct{})
+	go func() { defer close(mailDone); worker.Run(ctx) }()
 
 	// Expired tokens and sessions are dead the moment they expire, but nothing
 	// else ever removes them, so the sweep is what keeps those tables bounded.
@@ -238,10 +239,14 @@ func run() error {
 		logger.Warn("RETENTION_INTERVAL is 0; expired tokens, expired sessions, and delivered outbox rows will accumulate")
 	}
 
+	ready := httpapi.Dependencies{store}
+	if learningStore != nil {
+		ready = append(ready, learningStore)
+	}
 	server := httpapi.New(
 		cfg,
 		logger,
-		store,
+		ready,
 		metrics,
 		registerService,
 		loginService,
@@ -330,6 +335,12 @@ func run() error {
 		if err := l.server.Shutdown(shutdownCtx); err != nil {
 			return err
 		}
+	}
+	// Allow a send accepted by SMTP to acknowledge its lease on shutdown.
+	select {
+	case <-mailDone:
+	case <-time.After(40 * time.Second):
+		logger.Warn("timed out draining email worker")
 	}
 	return nil
 }
