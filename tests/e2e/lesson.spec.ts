@@ -428,3 +428,24 @@ test('key feedback follows actual input, restarts on repeats and respects reduce
   await expect(page.getByRole('textbox')).toHaveValue('fa')
   await expect(page.locator('body')).toHaveAttribute('data-played', 'ff')
 })
+
+test('a throttled save waits, ignores reconnect noise and reuses the same ID', async ({ page }) => {
+  await setupLesson(page)
+  await expect(page.getByRole('button', { name: /Start level 1: Home row/i })).toBeVisible()
+  const item = { completion_id: 'one', level_key: 'c1l1', stars: 2, wpm: 31, seconds: 40 }
+  await page.evaluate(record => localStorage.setItem('rugo-pending-learner', JSON.stringify([record])), item)
+  const attempts: { id: string; at: number }[] = []
+  await page.route('**/progress/completions', route => {
+    attempts.push({ id: route.request().postDataJSON().completion_id, at: Date.now() })
+    return attempts.length === 1
+      ? route.fulfill({ status: 429, headers: { 'Retry-After': '3', 'Access-Control-Expose-Headers': 'Retry-After' }, json: {} })
+      : route.fulfill({ json: {} })
+  })
+  await page.reload()
+  await expect(page.getByText('Too many requests. We’ll retry automatically.')).toBeVisible()
+  await page.evaluate(() => { for (let i = 0; i < 4; i++) window.dispatchEvent(new Event('online')) })
+  await expect.poll(() => attempts.length).toBe(2)
+  expect(attempts.map(attempt => attempt.id)).toEqual(['one', 'one'])
+  expect(attempts[1].at - attempts[0].at).toBeGreaterThanOrEqual(2900)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('rugo-pending-learner'))).toBe('[]')
+})

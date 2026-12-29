@@ -26,7 +26,7 @@ export type DailyLeague = {
   me: LeagueMe
 }
 
-export type DailyLeagueResult = { league: DailyLeague } | { error: 'unauthorized' | 'unavailable' }
+export type DailyLeagueResult = { league: DailyLeague } | { error: 'unauthorized' | 'unavailable' } | { error: 'throttled'; retryAt: number }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/

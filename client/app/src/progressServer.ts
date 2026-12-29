@@ -177,7 +177,7 @@ export function clearProgressCache(userId: string, storage: CacheStorage | undef
 
 // --- Per-account pending queue ---------------------------------------------
 
-export type PendingCompletion = Completion & { rejected?: boolean }
+export type PendingCompletion = Completion & { rejected?: boolean; retryAt?: number }
 
 // A failed write must shadow stale storage, including when an acknowledged
 // item cannot be removed. Otherwise the flush loop sends that id forever.
@@ -232,7 +232,7 @@ export function enqueuePending(userId: string, completion: PendingCompletion, st
   return writePending(userId, [...queue, completion], storage)
 }
 
-type Delivery = 'confirmed' | 'rejected' | 'pending' | 'unauthorized'
+type Delivery = import('./apiRetry.ts').Cooldown | 'confirmed' | 'rejected' | 'pending' | 'unauthorized'
 type Sender = (accessToken: string, completion: Completion) => Promise<SendOutcome>
 type ActiveFlush = { token: string; manual: boolean; result: Promise<Delivery> }
 const flushing = new Map<string, ActiveFlush>()
@@ -270,12 +270,23 @@ async function deliverQueue(
     if (!next) return queue.length === 0 ? 'confirmed' : 'rejected'
     attempted.add(next.completion_id)
     const payload = { ...next }
+    if (next.retryAt && next.retryAt > Date.now()) return { retryAt: next.retryAt }
     delete payload.rejected
+    delete payload.retryAt
     let sent: SendOutcome
     try {
       sent = await send(token, payload)
     } catch {
       return 'pending'
+    }
+    if (typeof sent === 'object') {
+      // A reload or another tab should honor the same server deadline.
+      const { retryAt } = sent
+      if (retryAt > Date.now()) {
+        writePending(userId, readPending(userId, storage).map(entry =>
+          entry.completion_id === next.completion_id ? { ...entry, retryAt } : entry), storage)
+      }
+      return sent
     }
     if (sent === 'unauthorized') return 'unauthorized'
     if (!sent) return 'pending'

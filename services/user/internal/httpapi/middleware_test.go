@@ -8,10 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
-
-	"strconv"
 	"time"
 
 	"typefast/services/user/internal/apperr"
@@ -236,6 +235,9 @@ func TestCORS(t *testing.T) {
 	request.Header.Set("Origin", "http://app.local")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
+	if recorder.Header().Get("Access-Control-Expose-Headers") != "Retry-After" {
+		t.Fatal("browser cannot read cooldown")
+	}
 	if recorder.Header().Get("Access-Control-Allow-Origin") != "http://app.local" {
 		t.Fatal("missing allow origin")
 	}

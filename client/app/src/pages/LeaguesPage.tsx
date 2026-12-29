@@ -16,7 +16,7 @@ import { FriendLeague } from '../components/FriendLeague'
 import { addFriend, importWatchlist, readFriends, removeFriend } from '../friends.ts'
 import './LeaguesPage.css'
 
-type Status = 'idle' | 'loading' | 'ready' | 'error' | 'unauthorized'
+type Status = 'idle' | 'loading' | 'ready' | 'error' | 'unauthorized' | 'throttled'
 function Countdown({ until }: { until: string }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -45,6 +45,7 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
 }) {
   const opening = useOpeningBeat()
   const [status, setStatus] = useState<Status>('idle')
+  const [retryAt, setRetryAt] = useState(0)
   const [league, setLeague] = useState<DailyLeague | null>(null)
   const storage = accountStorage(userId)
   const [friends, setFriends] = useState<string[]>(() => readFriends(storage))
@@ -66,9 +67,16 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
       setStatus('ready')
     } else {
       setLeague(null)
-      setStatus(result.error === 'unauthorized' ? 'unauthorized' : 'error')
+      if (result.error === 'throttled') setRetryAt(result.retryAt)
+      setStatus(result.error === 'unavailable' ? 'error' : result.error)
     }
   }, [accessToken, userId])
+
+  useEffect(() => {
+    if (status !== 'throttled' || !signedIn || !accessToken) return
+    const timer = window.setTimeout(() => void load(), Math.max(1000, retryAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [status, retryAt, signedIn, accessToken, load])
 
   useEffect(() => {
     resetKeyRef.current = ''
@@ -112,6 +120,15 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
         <p>Your session ended before the league could load. Log in again to see today&apos;s standings.</p>
         <button className="primary-button" type="button" onClick={signIn}>Log in</button>
       </motion.section>
+    </main>
+  }
+
+  if (status === 'throttled') {
+    return <main className="activity league-page">
+      <section className="activity-card league-card league-state-card" role="status">
+        <h1>Taking a quick break</h1>
+        <p>Too many refreshes. Your standings will reload automatically.</p>
+      </section>
     </main>
   }
 

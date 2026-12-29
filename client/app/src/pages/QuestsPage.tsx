@@ -46,7 +46,7 @@ export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson,
       </section>
       {syncState !== 'confirmed' && <p className="quest-saving" role="status">
         {syncState === 'rejected' ? 'A lesson was declined. Retry the save below.' :
-          syncState === 'unauthorized' ? 'Log in again to confirm progress.' : syncState === 'saving' ? 'Saving your progress…' : 'Progress is pending until you reconnect.'}
+          syncState === 'throttled' ? 'Taking a short break before syncing again.' : syncState === 'unauthorized' ? 'Log in again to confirm progress.' : syncState === 'saving' ? 'Saving your progress…' : 'Progress is pending until you reconnect.'}
       </p>}
 
       <div className="quests-list">
