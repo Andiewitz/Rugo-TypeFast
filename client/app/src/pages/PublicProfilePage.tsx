@@ -26,7 +26,6 @@ export function PublicProfilePage({ handle }: { handle: string }) {
   const view: ProfileView = opening ? { status: 'loading' } : response
   useEffect(() => {
     let active = true
-    setRefreshing(true)
     fetchPublicProfile(handle).then(result => {
       if (!active) return
       setRefreshing(false)
@@ -70,7 +69,7 @@ export function PublicProfilePage({ handle }: { handle: string }) {
 
       {view.status === 'ready' && <>
         <ProfileHeader person={view.profile} actions={<ShareProfile handle={view.profile.handle} visitor/>}/>
-        <ProfileStats stats={view.profile.stats} refreshing={refreshing} retry={() => setRefresh(v => v + 1)}/>
+        <ProfileStats stats={view.profile.stats} refreshing={refreshing} retry={() => { setRefreshing(true); setRefresh(v => v + 1) }}/>
 
         <footer className="public-profile-footer">
           <p>Want a profile of your own? Practice typing with Rugo.</p>

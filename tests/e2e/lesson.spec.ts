@@ -183,6 +183,19 @@ test('sprint keeps its word boundaries, handles Back and finishes once under a d
   await expect(page.locator('#pace-target')).toContainText(words.slice(0, 3).join(' '))
 })
 
+test('public stats retry respects a profile that became private', async ({ page }) => {
+  let visible = true
+  await page.route('**/v1/profiles/maya', route => visible
+    ? route.fulfill({ json: { handle: 'maya', display_name: 'Maya', avatar_url: '', stats: { unavailable: true } } })
+    : route.fulfill({ status: 404, json: { code: 'profile_not_found' } }))
+  await page.goto('/u/maya')
+  await expect(page.getByRole('heading', { name: 'Maya' })).toBeVisible()
+  visible = false
+  await page.getByRole('button', { name: 'Retry stats' }).click()
+  await expect(page.getByRole('heading', { name: 'Profile not available' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Maya' })).toHaveCount(0)
+})
+
 test('privacy changes survive a stats outage and retry only reads the profile', async ({ page }) => {
   await setupLesson(page)
   let owner = { handle: 'maya', display_name: 'Maya', avatar_url: '', visibility: 'public', show_on_leaderboard: false }

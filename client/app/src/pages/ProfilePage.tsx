@@ -88,7 +88,6 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
     const id = ++request.current
     let active = true
     setLoadError(null)
-    setRefreshing(true)
     fetchOwnProfile(accessToken).then(saved => {
       if (!active || id !== request.current) return
       setRefreshing(false)
@@ -227,7 +226,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
         {notice && <p role="status" className="profile-notice"><Icon name="check" size={20}/>{notice}</p>}
         <motion.div key={String(badges)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .23, ease: EASE }}>
           {badges ? <div className="identity-card record"><Achievements input={input}/></div> : <>
-            <ProfileStats stats={profile.stats} refreshing={refreshing} retry={() => setRefresh(v => v + 1)}/>
+            <ProfileStats stats={profile.stats} refreshing={refreshing} retry={() => { setRefreshing(true); setRefresh(v => v + 1) }}/>
             <div className="identity-grid">
               {local}
               <section className="identity-card record">
