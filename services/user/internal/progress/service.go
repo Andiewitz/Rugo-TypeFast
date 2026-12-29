@@ -279,9 +279,8 @@ func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportL
 			return apperr.Invalid("wpm must be between 0 and 400.")
 		}
 		if at, ok := seen[level.Key]; ok {
-			if level.Stars > unique[at].Stars {
-				unique[at] = level
-			}
+			unique[at].Stars = max(unique[at].Stars, level.Stars)
+			unique[at].WPM = max(unique[at].WPM, level.WPM)
 			continue
 		}
 		seen[level.Key] = len(unique)
