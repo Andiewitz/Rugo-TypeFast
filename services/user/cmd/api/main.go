@@ -128,7 +128,6 @@ func run() error {
 		}
 		learningStore = learning
 		progressStore = learning
-		courseReader = learning
 		logger.Info("progress storage uses the learning database", "edition", learning.Edition())
 	} else {
 		logger.Warn("LEARNING_DATABASE_URL is empty; progress and course routes are unavailable")
@@ -140,6 +139,7 @@ func run() error {
 	metrics.SetBuildInfo(observability.Version)
 	if learningStore != nil {
 		learningStore.SetReadRecorder(metrics.AddLearningRead)
+		courseReader = course.NewCachedReader(learningStore, nil)
 	}
 
 	// Load bans recorded before startup, then keep the snapshot fresh. A failed
