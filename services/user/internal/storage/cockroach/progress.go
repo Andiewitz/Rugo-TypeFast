@@ -60,6 +60,32 @@ func levelExists(ctx context.Context, tx pgx.Tx, editionID, levelKey string) (bo
 	return exists, err
 }
 
+const levelsSQL = `
+		SELECT ` + levelColumns + `
+		FROM level_progress
+		WHERE user_id = $1 AND edition_id = $2
+		ORDER BY level_key
+	`
+
+const carriedSQL = `
+		SELECT extra_lessons, extra_seconds, best_wpm
+		FROM carried_totals
+		WHERE user_id = $1
+	`
+
+const dailySQL = `
+		SELECT lessons, seconds, xp, best_wpm
+		FROM progress_daily
+		WHERE user_id = $1 AND day = $2::date
+	`
+
+const activitySQL = `
+		SELECT day
+		FROM activity_days
+		WHERE user_id = $1
+		ORDER BY day
+	`
+
 func (s *Store) ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
 	levels, err := s.progressLevelsWith(ctx, s.pool, userID)
 	if err == nil {
@@ -69,17 +95,15 @@ func (s *Store) ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progres
 }
 
 func (s *Store) progressLevelsWith(ctx context.Context, q querier, userID uuid.UUID) ([]progress.Level, error) {
-	rows, err := q.Query(ctx, `
-		SELECT `+levelColumns+`
-		FROM level_progress
-		WHERE user_id = $1 AND edition_id = $2
-		ORDER BY level_key
-	`, userID, s.edition)
+	rows, err := q.Query(ctx, levelsSQL, userID, s.edition)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	return readLevels(rows)
+}
 
+func readLevels(rows pgx.Rows) ([]progress.Level, error) {
+	defer rows.Close()
 	levels := make([]progress.Level, 0)
 	for rows.Next() {
 		level, err := scanLevel(rows)
@@ -92,12 +116,12 @@ func (s *Store) progressLevelsWith(ctx context.Context, q querier, userID uuid.U
 }
 
 func (s *Store) ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
+	return readCarried(s.pool.QueryRow(ctx, carriedSQL, userID))
+}
+
+func readCarried(row pgx.Row) (progress.Totals, error) {
 	var totals progress.Totals
-	err := s.pool.QueryRow(ctx, `
-		SELECT extra_lessons, extra_seconds, best_wpm
-		FROM carried_totals
-		WHERE user_id = $1
-	`, userID).Scan(&totals.ExtraLessons, &totals.ExtraSeconds, &totals.BestWPM)
+	err := row.Scan(&totals.ExtraLessons, &totals.ExtraSeconds, &totals.BestWPM)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return progress.Totals{}, nil
 	}
@@ -107,12 +131,12 @@ func (s *Store) ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.
 // ProgressOnDay reads the same UTC bucket used by the leaderboard cursor.
 // The primary key guarantees at most one rollup per account and day.
 func (s *Store) ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error) {
+	return readDaily(s.pool.QueryRow(ctx, dailySQL, userID, day.UTC().Format(time.DateOnly)))
+}
+
+func readDaily(row pgx.Row) (progress.DailyTotals, error) {
 	var score progress.DailyTotals
-	err := s.pool.QueryRow(ctx, `
-		SELECT lessons, seconds, xp, best_wpm
-		FROM progress_daily
-		WHERE user_id = $1 AND day = $2::date
-	`, userID, day.UTC().Format(time.DateOnly)).Scan(&score.Lessons, &score.Seconds, &score.XP, &score.BestWPM)
+	err := row.Scan(&score.Lessons, &score.Seconds, &score.XP, &score.BestWPM)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return progress.DailyTotals{}, nil
 	}
@@ -166,17 +190,15 @@ func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, 
 }
 
 func (s *Store) ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT day
-		FROM activity_days
-		WHERE user_id = $1
-		ORDER BY day
-	`, userID)
+	rows, err := s.pool.Query(ctx, activitySQL, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	return readDays(rows)
+}
 
+func readDays(rows pgx.Rows) ([]time.Time, error) {
+	defer rows.Close()
 	days := make([]time.Time, 0)
 	for rows.Next() {
 		var day time.Time

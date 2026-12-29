@@ -32,17 +32,14 @@ func (f *fakeStore) ReadCourseRecord(context.Context, uuid.UUID, time.Time, prog
 	return progress.CourseRecord{LevelsCleared: len(f.levels)}, nil
 }
 
-func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
-	return f.levels, nil
+func (f *fakeStore) ReadSnapshot(_ context.Context, _ uuid.UUID, day time.Time) (progress.SnapshotData, error) {
+	f.scoreDay = day
+	return progress.SnapshotData{Levels: f.levels, Carried: f.totals, ActivityDays: f.activityDays}, nil
 }
 
 func (f *fakeStore) RecordProgress(_ context.Context, userID uuid.UUID, completion progress.Completion, at time.Time) (progress.RecordResult, error) {
 	f.userID, f.completion, f.at = userID, completion, at
 	return progress.RecordResult{Level: progress.Level{Key: completion.LevelKey, Stars: completion.Stars, BestWPM: completion.WPM, Clears: 1, Seconds: completion.Seconds}, FirstClear: true, XPAwarded: progress.XPPerLevel}, nil
-}
-
-func (f *fakeStore) ProgressTotals(context.Context, uuid.UUID) (progress.Totals, error) {
-	return f.totals, nil
 }
 
 func (f *fakeStore) ProgressOnDay(_ context.Context, _ uuid.UUID, day time.Time) (progress.DailyTotals, error) {
@@ -53,10 +50,6 @@ func (f *fakeStore) ProgressOnDay(_ context.Context, _ uuid.UUID, day time.Time)
 func (f *fakeStore) DailyLeaderboard(_ context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
 	f.boardDay, f.boardLimit = day, limit
 	return f.board, nil
-}
-
-func (f *fakeStore) ActivityDays(context.Context, uuid.UUID) ([]time.Time, error) {
-	return f.activityDays, nil
 }
 
 func (f *fakeStore) Edition() string { return f.edition }

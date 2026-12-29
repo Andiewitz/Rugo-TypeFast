@@ -44,6 +44,15 @@ type Summary struct {
 	Seconds       int
 }
 
+// SnapshotData holds one strong read of the stored inputs. The service
+// computes the public summary, keeping the XP rules out of SQL.
+type SnapshotData struct {
+	Levels       []Level
+	Carried      Totals
+	ActivityDays []time.Time
+	Today        DailyTotals
+}
+
 type Snapshot struct {
 	Summary      Summary
 	Levels       []Level
@@ -140,11 +149,9 @@ type RecordResult struct {
 
 type Store interface {
 	ReadCourseRecord(context.Context, uuid.UUID, time.Time, RecordView) (CourseRecord, error)
-	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
-	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
+	ReadSnapshot(ctx context.Context, userID uuid.UUID, day time.Time) (SnapshotData, error)
 	ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (DailyTotals, error)
 	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error)
-	ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
 	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals, at time.Time) error
 }
@@ -164,31 +171,18 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 	if s.store == nil {
 		return Snapshot{}, errUnavailable
 	}
-	levels, err := s.store.ProgressLevels(ctx, userID)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	totals, err := s.store.ProgressTotals(ctx, userID)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	activityDays, err := s.store.ActivityDays(ctx, userID)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	now := time.Now().UTC()
-	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	today, err := s.store.ProgressOnDay(ctx, userID, todayStart)
+	day := utcDay(time.Now())
+	data, err := s.store.ReadSnapshot(ctx, userID, day)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	return Snapshot{
-		Summary:      Summarize(levels, totals),
-		Levels:       levels,
+		Summary:      Summarize(data.Levels, data.Carried),
+		Levels:       data.Levels,
 		EditionID:    s.editionID(),
-		ActivityDays: activityDays,
-		Today:        today,
-		TodayDay:     todayStart,
+		ActivityDays: data.ActivityDays,
+		Today:        data.Today,
+		TodayDay:     day,
 	}, nil
 }
 
