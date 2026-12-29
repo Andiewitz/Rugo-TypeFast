@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080" role="img" aria-labelledby="title desc">
+  <title id="title">Rugo service boundaries</title>
+  <desc id="desc">The React app signs in with Cognito and calls a single Go API. Accounts and Profile own identity in PostgreSQL. Progress and Course own learning in CockroachDB. League combines eligible profiles with daily scores. Profile requests an optional course record from Progress after checking visibility.</desc>
+  <defs>
+    <style>
+      text {font: 19px 'DejaVu Sans', sans-serif; fill: #34485f}
+      .title {font-size: 43px; font-weight: 700; fill: #112742; letter-spacing: -1.4px}
+      .heading {font-size: 26px; font-weight: 700; fill: #112742; letter-spacing: -.6px}
+      .label {font-size: 15px; font-weight: 700; letter-spacing: 2px}
+      .module {font-size: 24px; font-weight: 700; letter-spacing: -.4px}
+      .small {font-size: 17px}
+      .mono {font: 17px 'DejaVu Sans Mono', monospace}
+      .identity {fill: #3154ae}
+      .learning {fill: #006e5d}
+      .optional {fill: #7942af}
+      .muted {fill: #55687e}
+      .line {fill: none; stroke: #506780; stroke-width: 2.6; marker-end: url(#arrow)}
+      .dashed {fill: none; stroke: #8650bb; stroke-width: 2.8; stroke-dasharray: 8 5; marker-end: url(#violet)}
+      .panel {fill: #fff; stroke: #d3deea; stroke-width: 2}
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#506780"/>
+    </marker>
+    <marker id="violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#8650bb"/>
+    </marker>
+    <g id="database" fill="none" stroke="currentColor" stroke-width="2.8">
+      <ellipse cx="22" cy="9" rx="20" ry="7"/>
+      <path d="M2 9v30c0 9 40 9 40 0V9 M2 24c0 9 40 9 40 0"/>
+    </g>
+  </defs>
+  <rect width="1600" height="1080" fill="#f4f7fb"/>
+  <g id="header">
+    <text x="56" y="70" class="title">Rugo service boundaries</text>
+    <text x="57" y="105" class="muted">How a lesson reaches the learner’s profile and daily leaderboard</text>
+    <path d="M1080 72h56" class="line"/>
+    <text x="1150" y="78" class="small">Calls or reads</text>
+    <path d="M1318 72h56" class="dashed"/>
+    <text x="1388" y="78" class="small">Optional read</text>
+  </g>
+  <g id="browser">
+    <rect x="56" y="144" width="1110" height="179" rx="20" class="panel"/>
+    <text x="86" y="181" class="label muted">01  /  REACT APP</text>
+    <text x="1132" y="181" text-anchor="end" class="mono muted">client/app</text>
+    <path d="M436 209v88 M800 209v88" stroke="#d3deea" stroke-width="2"/>
+    <text x="86" y="231" class="module">Lesson player</text>
+    <text x="86" y="264">Checks rules and prompts.</text>
+    <text x="86" y="290">Falls back to bundled levels.</text>
+    <text x="465" y="231" class="module">Progress sync</text>
+    <text x="465" y="264">Queues completions by account.</text>
+    <text x="465" y="290">Retries with the same ID.</text>
+    <text x="829" y="231" class="module">Profile &amp; league</text>
+    <text x="829" y="264">Shows settings, course stats</text>
+    <text x="829" y="290">and the daily standings.</text>
+    <path d="M1169 232h113" class="line" marker-start="url(#arrow)"/>
+    <text x="1225" y="214" text-anchor="middle" class="small">Sign in</text>
+    <text x="1225" y="261" text-anchor="middle" class="small">ID token</text>
+    <rect x="1286" y="144" width="258" height="179" rx="20" fill="#fff7e6" stroke="#efd397" stroke-width="2"/>
+    <text x="1312" y="181" class="label" style="fill:#875100">EXTERNAL</text>
+    <text x="1312" y="231" class="module" style="fill:#804e07">Cognito</text>
+    <text x="1312" y="264">Verifies identity</text>
+    <text x="1312" y="290">and issues tokens.</text>
+  </g>
+  <g id="api">
+    <path d="M800 324v64" class="line"/>
+    <text x="820" y="362" class="small muted">HTTPS · JSON · bearer token for account requests</text>
+    <rect x="56" y="392" width="1488" height="411" rx="22" class="panel"/>
+    <rect x="80" y="416" width="1440" height="78" rx="14" fill="#142d4a"/>
+    <text x="106" y="449" class="label" style="fill:#a6c7eb">02  /  ONE GO API</text>
+    <text x="106" y="476" class="mono" style="fill:#fff">services/user/cmd/api</text>
+    <text x="1495" y="463" text-anchor="end" style="fill:#fff;font-size:21px">HTTP handlers route public reads and check permissions for protected requests.</text>
+    <path d="M200 494v49" class="line"/>
+    <path d="M470 494v49" class="line"/>
+    <path d="M800 494v49" class="line"/>
+    <path d="M1130 494v49" class="line"/>
+    <path d="M1400 494v49" class="line"/>
+    <g id="accounts">
+      <rect x="80" y="546" width="240" height="145" rx="14" fill="#edf3ff"/>
+      <text x="102" y="585" class="module identity">Accounts</text>
+      <text x="102" y="621">Token exchange</text>
+      <text x="102" y="648">Sessions &amp; roles</text>
+    </g>
+    <g id="profile">
+      <rect x="350" y="546" width="240" height="145" rx="14" fill="#edf3ff"/>
+      <text x="372" y="585" class="module identity">Profile</text>
+      <text x="372" y="621">Handles &amp; privacy</text>
+      <text x="372" y="648">League consent</text>
+    </g>
+    <g id="league">
+      <rect x="684" y="546" width="232" height="145" rx="14" fill="#f3edfc"/>
+      <text x="706" y="585" class="module optional">League</text>
+      <text x="706" y="621">Ranks eligible</text>
+      <text x="706" y="648">learners by day</text>
+      <path d="M684 623h-91" class="line"/>
+      <path d="M916 623h91" class="line"/>
+      <text x="637" y="607" text-anchor="middle" class="small">Profiles</text>
+      <text x="963" y="607" text-anchor="middle" class="small">Scores</text>
+    </g>
+    <g id="progress">
+      <rect x="1010" y="546" width="240" height="145" rx="14" fill="#def6ed"/>
+      <text x="1032" y="585" class="module learning">Progress</text>
+      <text x="1032" y="621">Clears &amp; imports</text>
+      <text x="1032" y="648">XP &amp; daily totals</text>
+    </g>
+    <g id="course">
+      <rect x="1280" y="546" width="240" height="145" rx="14" fill="#def6ed"/>
+      <text x="1302" y="585" class="module learning">Course</text>
+      <text x="1302" y="621">Published levels</text>
+      <text x="1302" y="648">Rules &amp; prompts</text>
+    </g>
+    <path d="M530 691v48q0 12 12 12h516q12 0 12-12v-46" class="dashed"/>
+    <text x="800" y="735" class="optional" font-weight="700" text-anchor="middle">CourseRecord · weekly and lifetime stats</text>
+    <text x="800" y="779" text-anchor="middle" class="small muted">If stats fail, the profile stays editable.</text>
+  </g>
+  <g id="storage">
+    <path d="M200 691v174" class="line"/>
+    <path d="M411 691v174" class="line"/>
+    <path d="M1189 691v174" class="line"/>
+    <path d="M1400 691v174" class="line"/>
+    <text x="800" y="842" class="label muted" text-anchor="middle">03  /  SEPARATE DATABASES  ·  SHARED USER ID</text>
+    <rect x="56" y="868" width="722" height="171" rx="20" fill="#fff" stroke="#adc4f4" stroke-width="2"/>
+    <use href="#database" x="87" y="895" color="#3154ae"/>
+    <text x="156" y="927" class="heading identity">PostgreSQL</text>
+    <text x="747" y="923" text-anchor="end" class="label identity">IDENTITY</text>
+    <text x="87" y="971">Accounts, sessions, permissions and email outbox</text>
+    <text x="87" y="1005">Display names, handles, visibility and league opt-in</text>
+    <rect x="822" y="868" width="722" height="171" rx="20" fill="#fff" stroke="#91d6bf" stroke-width="2"/>
+    <use href="#database" x="853" y="895" color="#006e5d"/>
+    <text x="922" y="927" class="heading learning">CockroachDB</text>
+    <text x="1513" y="923" text-anchor="end" class="label learning">LEARNING</text>
+    <text x="853" y="971">Course editions, chapters, levels and examples</text>
+    <text x="853" y="1005">Attempts, per-level progress, activity and UTC day totals</text>
+  </g>
+</svg>

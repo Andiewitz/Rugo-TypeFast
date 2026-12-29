@@ -25,7 +25,11 @@ type fakeStore struct {
 	boardDay     time.Time
 	boardLimit   int
 	board        []progress.DailyBoardEntry
-	dailySince   time.Time
+	scoreDay     time.Time
+}
+
+func (f *fakeStore) ReadCourseRecord(context.Context, uuid.UUID, time.Time, progress.RecordView) (progress.CourseRecord, error) {
+	return progress.CourseRecord{LevelsCleared: len(f.levels)}, nil
 }
 
 func (f *fakeStore) ProgressLevels(context.Context, uuid.UUID) ([]progress.Level, error) {
@@ -41,8 +45,8 @@ func (f *fakeStore) ProgressTotals(context.Context, uuid.UUID) (progress.Totals,
 	return f.totals, nil
 }
 
-func (f *fakeStore) ProgressDailySince(_ context.Context, _ uuid.UUID, since time.Time) (progress.DailyTotals, error) {
-	f.dailySince = since
+func (f *fakeStore) ProgressOnDay(_ context.Context, _ uuid.UUID, day time.Time) (progress.DailyTotals, error) {
+	f.scoreDay = day
 	return progress.DailyTotals{}, nil
 }
 
@@ -108,10 +112,11 @@ func TestImportDedupesByKey(t *testing.T) {
 	userID := uuid.Must(uuid.NewV7())
 
 	err := service.Import(context.Background(), userID, []progress.ImportLevel{
-		{Key: "c1l1", Stars: 1},
-		{Key: "c1l2", Stars: 2},
-		{Key: "c1l1", Stars: 3},
-		{Key: "c1l1", Stars: 2},
+		{Key: "c1l1", Stars: 1, WPM: 44},
+		{Key: "c1l2", Stars: 2, WPM: 20},
+		{Key: "c1l1", Stars: 3, WPM: 30},
+		{Key: "c1l1", Stars: 2, WPM: 51},
+		{Key: "c1l2", Stars: 2, WPM: 46},
 	}, progress.DeviceTotals{Lessons: 9, Seconds: 400, BestWPM: 55})
 	if err != nil {
 		t.Fatal(err)
@@ -119,8 +124,9 @@ func TestImportDedupesByKey(t *testing.T) {
 	if store.importUser != userID || len(store.imported) != 2 {
 		t.Fatalf("stored %+v for %s", store.imported, store.importUser)
 	}
-	if store.imported[0] != (progress.ImportLevel{Key: "c1l1", Stars: 3}) {
-		t.Fatalf("duplicate kept %+v, want best stars", store.imported[0])
+	if store.imported[0] != (progress.ImportLevel{Key: "c1l1", Stars: 3, WPM: 51}) ||
+		store.imported[1] != (progress.ImportLevel{Key: "c1l2", Stars: 2, WPM: 46}) {
+		t.Fatalf("expected independent stars and speed maxima, got %+v", store.imported)
 	}
 	if store.importTotals.Lessons != 9 || store.importTotals.Seconds != 400 || store.importTotals.BestWPM != 55 || len(store.importTotals.ActivityDates) != 0 {
 		t.Fatalf("totals = %+v", store.importTotals)
@@ -240,8 +246,8 @@ func TestDailyLeaderboardNormalizesDayAndDelegates(t *testing.T) {
 	if _, err := service.DailyTotalsForUser(context.Background(), uuid.New(), day); err != nil {
 		t.Fatal(err)
 	}
-	if !store.dailySince.Equal(wantDay) {
-		t.Fatalf("daily since = %v, want %v", store.dailySince, wantDay)
+	if !store.scoreDay.Equal(wantDay) {
+		t.Fatalf("score day = %v, want %v", store.scoreDay, wantDay)
 	}
 }
 

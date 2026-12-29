@@ -139,9 +139,10 @@ type RecordResult struct {
 }
 
 type Store interface {
+	ReadCourseRecord(context.Context, uuid.UUID, time.Time, RecordView) (CourseRecord, error)
 	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]Level, error)
 	ProgressTotals(ctx context.Context, userID uuid.UUID) (Totals, error)
-	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (DailyTotals, error)
+	ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (DailyTotals, error)
 	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error)
 	ActivityDays(ctx context.Context, userID uuid.UUID) ([]time.Time, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
@@ -177,7 +178,7 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 	}
 	now := time.Now().UTC()
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	today, err := s.store.ProgressDailySince(ctx, userID, todayStart)
+	today, err := s.store.ProgressOnDay(ctx, userID, todayStart)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -218,7 +219,7 @@ func (s *Service) DailyTotalsForUser(ctx context.Context, userID uuid.UUID, day 
 	if s.store == nil {
 		return DailyTotals{}, errUnavailable
 	}
-	return s.store.ProgressDailySince(ctx, userID, utcDay(day))
+	return s.store.ProgressOnDay(ctx, userID, utcDay(day))
 }
 
 func utcDay(at time.Time) time.Time {
@@ -279,9 +280,8 @@ func (s *Service) Import(ctx context.Context, userID uuid.UUID, levels []ImportL
 			return apperr.Invalid("wpm must be between 0 and 400.")
 		}
 		if at, ok := seen[level.Key]; ok {
-			if level.Stars > unique[at].Stars {
-				unique[at] = level
-			}
+			unique[at].Stars = max(unique[at].Stars, level.Stars)
+			unique[at].WPM = max(unique[at].WPM, level.WPM)
 			continue
 		}
 		seen[level.Key] = len(unique)

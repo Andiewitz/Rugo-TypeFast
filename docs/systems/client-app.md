@@ -43,6 +43,8 @@ App (MotionConfig)
 
 Lesson inputs mount on activation while the surrounding content animates. Back during an attempt opens the pause menu. Passed rounds save on this device. Sprint and Custom use focused history entries without the dashboard. Their dialogs guard Back and active work triggers the browser unload warning. Custom drafts live only in memory.
 
+`courseApi.ts` fetches a published lesson separately from progress sync. `parseLesson` checks edition, stable level key, curriculum position, pass rules and all ten prompts together. If any part fails or the request exceeds 2.4 seconds, a new attempt uses the bundled level. Leaving or changing accounts aborts the request. Saved checkpoints keep their original text.
+
 ## State
 
 `LearnPage` holds `page`, `direction` (which way the next page should slide), `lesson`, `loadingLesson`, `justCleared` (the level whose burst plays on the path), and `progress`. Lessons run `startLesson` → `Lesson` → `finish`. The waiting screen appears immediately and runs alongside the request. If the request fails or exceeds 2.4 seconds, the bundled lesson takes over. `finish` is the only writer of scored progress: it saves the completion to a per-account pending queue first, shows an optimistic view, then sends it and refetches the server snapshot, which replaces the view. The server decides stars, XP, completion counts, today's totals, and streak dates; the client never decides them on its own.
@@ -54,6 +56,8 @@ On sign-in, `LearnPage` loads progress only from the server: it fetches `GET /v1
 The server (CockroachDB) is the source of truth for progress. The browser keeps only a per-account cache of the last server snapshot (`rugo-progress-cache-<user_id>`, replaced wholesale on every fetch and deleted on sign-out) and a per-account pending-completion queue (`rugo-pending-<user_id>`). A cache never wins a disagreement; it exists so the path renders instantly and a lesson can finish offline. Daily totals come from the snapshot's own day slice.
 
 `finish` queues the completion with its `completion_id` saved before its first send, then sends it (`progressSync.ts`). A retry after a dropped response is the same completion, and the server counts it once. Pending entries retry on sign-in load, on `online`, and when the tab becomes visible again. A failed cache write surfaces the storage-unavailable notice. When queue persistence fails, an in-memory queue preserves the same IDs for this tab. Closing the tab before a successful send can lose these unsaved attempts. Pending results show a sync message and withhold rank. A full snapshot replaces speculative totals even if a response was lost. The snapshot can already contain a queued ID. Adding the queue to the snapshot would double-count that attempt. Validation failures (400 and 422) stay on device for explicit retry and allow later items through. Authentication errors prompt a login. Transient failures preserve queue order. Acknowledged attempts trigger a league refresh. The latest progress request for the active account owns the display.
+
+`syncAccountProgress` coordinates the import, delivery and snapshot read. The page receives the save outcome before the snapshot arrives. In one tab, concurrent sends for the same account and token share the delivery result, including authentication failure. A renewed token or an explicit retry of rejected IDs waits for the current delivery to settle before checking the queue again. Network calls time out after ten seconds each.
 
 One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServer.ts` parses it (migrations and sanitizers run only inside that one-time reader), uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress`, and clears the blob only after the server accepts it. The server never fabricates a daily rollup from imported dates. After cutover the PostgreSQL progress tables are read-only history; progress is written only in CockroachDB.
 
@@ -104,6 +108,8 @@ After a lesson, `DailyLoopCard` on `LessonResult` shows the updated streak, dail
 ## Profile
 
 `ProfilePage` reads `GET /v1/profile` when the account can supply a token (`profileApi.ts`). The first read creates the server row with a generated handle, so the page is useful before the account picks one. The form patches the handle, display name, avatar URL, visibility, and leaderboard opt-in; the server validates and returns the fresh profile plus stats, which replace the form values. The form states that appearing on the daily leaderboard needs a public profile and the checked **Show me on leaderboards** box. A profile opened during sign-in also refreshes when the one-time device import settles, so its stats do not keep the snapshot fetched before the import landed.
+
+On both owner and public pages, `stats.unavailable` hides numeric placeholders. **Retry stats** repeats the profile GET without resubmitting any changes. Owners can still edit their identity and privacy settings.
 
 The page also shows the local achievements, and saving or loading a profile updates the cached handle for invite links.
 

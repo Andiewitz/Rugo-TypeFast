@@ -44,6 +44,14 @@ test('an empty account imports every cleared level', () => {
   ])
 })
 
+test('a skipped level is never imported, but an earned zero-star clear is', () => {
+  const local = { ...initialProgress(), completed: 4, stars: [3, 0, 2, 0], unearnedLevels: [0, 1] }
+  assert.deepEqual(progressToImport(local, null), [
+    { key: 'c1l3', stars: 2, best_wpm: 0 },
+    { key: 'c1l4', stars: 0, best_wpm: 0 },
+  ])
+})
+
 test('nothing is uploaded when the server already has better stars', () => {
   const local = { ...initialProgress(), completed: 1, stars: [1] }
   const server = { levels: [{ key: 'c1l1', stars: 3, best_wpm: 40, clears: 2, seconds: 60 }] }

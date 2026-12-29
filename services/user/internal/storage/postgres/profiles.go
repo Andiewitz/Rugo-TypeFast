@@ -10,7 +10,6 @@ import (
 
 	"typefast/services/user/internal/apperr"
 	"typefast/services/user/internal/profile"
-	"typefast/services/user/internal/progress"
 )
 
 const profileColumns = `user_id, handle, display_name, COALESCE(avatar_url, ''), visibility, show_on_leaderboard, created_at, updated_at`
@@ -140,19 +139,4 @@ func (s *Store) LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([
 		return nil, err
 	}
 	return saved, nil
-}
-
-// ProgressDailySince sums the rollup from a UTC date onward. Days before the
-// rollup existed are absent, so an old account's first week starts at zero.
-func (s *Store) ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
-	var totals progress.DailyTotals
-	err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(lessons), 0),
-			COALESCE(SUM(seconds), 0),
-			COALESCE(SUM(xp), 0),
-			COALESCE(MAX(best_wpm), 0)
-		FROM progress_daily
-		WHERE user_id = $1 AND day >= ($2 AT TIME ZONE 'UTC')::date
-	`, userID, since).Scan(&totals.Lessons, &totals.Seconds, &totals.XP, &totals.BestWPM)
-	return totals, err
 }

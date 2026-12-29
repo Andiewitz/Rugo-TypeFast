@@ -43,6 +43,8 @@ export function progressToImport(local: Progress, server: ServerProgress | null)
   const levels: ImportLevel[] = []
   const cleared = Math.min(local.completed, lessons.length)
   for (let index = 0; index < cleared; index += 1) {
+    // The path frontier also includes levels skipped by placement or migration.
+    if (local.unearnedLevels.includes(index)) continue
     const key = levelKey(index)
     if (!key) continue
     const earned = Math.min(3, count(local.stars[index]))

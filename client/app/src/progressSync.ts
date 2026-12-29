@@ -1,5 +1,7 @@
 import { apiBaseURL } from './auth/config'
 import type { ImportLevel, ServerProgress } from './progressMerge'
+import { flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending } from './progressServer'
+import type { SyncState } from './dailyLoop'
 
 export type DeviceTotals = { lessons: number; seconds: number; best_wpm: number; activity_days?: string[] }
 
@@ -15,6 +17,7 @@ export type Completion = {
 export async function fetchServerProgress(accessToken: string): Promise<ServerProgress | null> {
   try {
     const response = await fetch(`${apiBaseURL}/v1/progress`, {
+      signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${accessToken}` },
     })
     if (!response.ok) return null
@@ -34,6 +37,7 @@ export async function importServerProgress(accessToken: string, levels: ImportLe
   try {
     return (await fetch(`${apiBaseURL}/v1/progress`, {
       method: 'PUT',
+      signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ levels, totals }),
     })).ok
@@ -67,27 +71,36 @@ export async function sendCompletion(accessToken: string, completion: Completion
   }
 }
 
-export type ServerLesson = {
-  edition_id: string
-  level_key: string
-  name: string
-  chapter_index: number
-  level_index: number
-  min_wpm: number
-  max_mistakes: number
-  case_sensitive: boolean
-  rounds: string[]
+type SyncRequest = {
+  userId: string
+  token: string
+  manual: boolean
+  completionId: string
+  current: () => boolean
+  onDelivery: (state: SyncState, rejected: number) => void
 }
 
-/** Read one level's server-assembled rounds. Null means: use the bundled course. */
-export async function fetchLesson(editionID: string, levelKey: string): Promise<ServerLesson | null> {
-  try {
-    const response = await fetch(`${apiBaseURL}/v1/courses/${encodeURIComponent(editionID)}/lessons/${encodeURIComponent(levelKey)}`, { signal: AbortSignal.timeout(2400) })
-    if (!response.ok) return null
-    const lesson = await response.json() as ServerLesson
-    if (!Array.isArray(lesson.rounds) || lesson.rounds.length === 0) return null
-    return lesson
-  } catch {
-    return null
-  }
+/** Only the active request may publish delivery status or a new snapshot.
+ * Report saves before waiting for the separate snapshot read. */
+export async function syncAccountProgress(request: SyncRequest) {
+  const { userId, token, current, manual, completionId, onDelivery } = request
+  await importLegacyProgress(token, importServerProgress)
+  if (!current()) return null
+
+  const outcome = await flushPendingCompletions(userId, token, sendCompletion, undefined, manual)
+  if (!current()) return null
+  const queue = readPending(userId)
+  const rejected = queue.filter(entry => entry.rejected)
+  const state = outcome === 'unauthorized' ? 'unauthorized'
+    : rejected.some(entry => entry.completion_id === completionId) ? 'rejected'
+    : queue.some(entry => !entry.rejected) ? 'pending' : 'confirmed'
+  onDelivery(state, rejected.length)
+  if (state === 'unauthorized') return null
+
+  const server = await fetchServerProgress(token)
+  // A lost response may leave an already-counted ID in the queue.
+  // Never add pending completions to a server snapshot.
+  if (!current() || !server) return null
+  const progress = progressFromSnapshot(server)
+  return progress ? { edition: server.edition_id, progress } : null
 }

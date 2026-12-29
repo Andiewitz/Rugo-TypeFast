@@ -19,6 +19,8 @@ type ProfileView =
 
 export function PublicProfilePage({ handle }: { handle: string }) {
   const opening = useOpeningBeat()
+  const [refresh, setRefresh] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
   const [response, setResponse] = useState<ProfileView>({ status: 'loading' })
 
   const view: ProfileView = opening ? { status: 'loading' } : response
@@ -26,11 +28,12 @@ export function PublicProfilePage({ handle }: { handle: string }) {
     let active = true
     fetchPublicProfile(handle).then(result => {
       if (!active) return
+      setRefreshing(false)
       if ('profile' in result) setResponse({ status: 'ready', profile: result.profile })
       else setResponse({ status: result.error })
     })
     return () => { active = false }
-  }, [handle])
+  }, [handle, refresh])
 
   useEffect(() => {
     if (response.status !== 'ready') return
@@ -66,7 +69,7 @@ export function PublicProfilePage({ handle }: { handle: string }) {
 
       {view.status === 'ready' && <>
         <ProfileHeader person={view.profile} actions={<ShareProfile handle={view.profile.handle} visitor/>}/>
-        <ProfileStats stats={view.profile.stats}/>
+        <ProfileStats stats={view.profile.stats} refreshing={refreshing} retry={() => { setRefreshing(true); setRefresh(v => v + 1) }}/>
 
         <footer className="public-profile-footer">
           <p>Want a profile of your own? Practice typing with Rugo.</p>

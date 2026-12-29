@@ -116,6 +116,9 @@ jobs:
       # The harness creates and migrates rugo_test itself, so no manual migration step.
       - name: Integration tests
         run: go -C tests test ./int/user/... -count=1
+      # The HTTP harness truncates learning tables, so run these suites in sequence.
+      - name: CockroachDB storage tests
+        run: COCKROACH_URL="$COCKROACH_TEST_URL" go -C services/user test ./internal/storage/cockroach -count=1
 
   security:
     name: Security

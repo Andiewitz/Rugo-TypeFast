@@ -4,7 +4,7 @@ The Go service behind accounts. It stores who a user is, proves who they are whe
 
 - Location: `services/user`
 - Language: Go 1.27.4
-- Database: PostgreSQL 18
+- Databases: PostgreSQL 18 for identity and CockroachDB for learning
 - Port: `3001`
 - Health: `GET /healthz` · readiness: `GET /readyz`
 
@@ -35,30 +35,24 @@ All four binaries ship in one image; the default entrypoint is `/app/api`.
 
 ## How the pieces fit
 
-```
-client app or site
-   │  HTTPS, JSON, bearer token, refresh cookie
-   ▼
-cmd/api
-   ├── internal/httpapi        routes, middleware, handlers
-   ├── internal/register       sign-up and email verification
-   ├── internal/login          password check and session start
-   ├── internal/session        tokens, rotation, revocation
-   ├── internal/recovery       password reset
-   ├── internal/account        profile, sessions, audit history
-   	   ├── internal/progress       per-level learning progress
-	   ├── internal/profile        public handle, display settings, profile stats
-	   ├── internal/authorization  admin users and roles, permission checks
-	   ├── internal/league         daily leaderboard composition and privacy filter
-   ├── internal/outbox         sends queued email
-   ├── internal/retention      deletes rows nobody needs
-   └── internal/storage        PostgreSQL and migrations
-        │
-        ├─► PostgreSQL
-        └─► SMTP
-```
+[![Rugo modules and the data they own](service-boundaries.svg)](service-boundaries.svg)
 
-It is one deployable unit with clean internal seams: feature packages depend on small interfaces, and `cmd/api/main.go` wires them together.
+The API runs as one Go process. `cmd/api/main.go` wires the modules together. `internal/httpapi` checks permissions and maps requests and responses. Modules call Go interfaces inside the process.
+
+| Module | Owns | Reads from other modules |
+| --- | --- | --- |
+| Accounts and sessions | Identity, login, roles, recovery, tokens, audit and queued email in PostgreSQL | Cognito verifies identity for the browser sign-in flow |
+| Profile | Handle, name, avatar and visibility in PostgreSQL | One optional `progress.CourseRecord` after the visibility check or successful save |
+| Progress | Completion IDs, level results, imports, activity, XP and UTC totals in CockroachDB | Validates level keys against the published edition |
+| Course | Published lessons and pass rules in CockroachDB | None |
+| League | Daily ranking, personal result and top 20 | Progress supplies scores and Profile filters public, opted-in learners |
+
+### From lesson to leaderboard
+
+1. The browser requests a published lesson. If the response fails validation, the app uses the bundled lesson. A finished level goes into the account’s local queue before its first send.
+2. Progress records the completion once. A fresh snapshot replaces the browser cache. A replay with a new ID counts as practice, while XP is awarded on the first clear.
+3. League reads ordered scores and checks eligibility in batches. The two stores share a user ID. There is no cross-database transaction or SQL join.
+4. Profile reads a single aggregate record. A failed learning read leaves the saved identity and privacy controls usable. The browser can retry a GET to refresh the missing statistics.
 
 ## How signing in works
 
@@ -207,7 +201,7 @@ It reads the account's current status and roles, so it is fresher than a client'
 
 ## Data
 
-Migrations live in `internal/storage/migrations`, are embedded in the binary, and run through goose. Add the next number; never edit an applied migration.
+PostgreSQL migrations live in `internal/storage/migrations`. They are embedded in the binary and run through goose. Add the next number and leave applied migrations unchanged. The active identity tables are listed below.
 
 | Table | Holds |
 | --- | --- |
@@ -217,14 +211,21 @@ Migrations live in `internal/storage/migrations`, are embedded in the binary, an
 | `one_time_tokens` | hashed verification and reset tokens |
 | `audit_events` | actor, subject, action, IP, metadata |
 | `outbox_events` | queued email with retry state |
-| `progress_levels` | one row per account and level: best stars and WPM, clears, seconds, last completion id, first clear, update time |
-| `progress_totals` | one row per account: lessons and seconds the level rows cannot explain, plus the best WPM seen by a device |
-| `progress_daily` | one row per account and UTC day: lessons, seconds, first-clear XP, and best WPM for real completions |
 | `profiles` | one row per account: unique handle, display name, avatar URL, visibility, leaderboard opt-in |
 
 Indexes cover user status, active sessions, token lookup, audit history, pending outbox work, token and session expiry, and delivered outbox rows — the last three exist for the cleanup sweeper.
 
 Privileged changes write their audit row in the same database transaction as the change itself: suspending a user, granting or revoking a role, resetting a password, verifying an email, updating a display name, and revoking a session either all commit or all roll back. A failed audit insert therefore fails the whole action, never a silent unaudited change. High-volume events (login, refresh reuse, Cognito sign-in) are recorded after the fact; a failed write there is logged at `Warn` with the request ID, counted in `rugo_user_audit_write_failed_total`, and must not fail the request. Audit rows past `AUDIT_RETENTION` are removed by the sweeper, so the table stays bounded; see Housekeeping.
+
+CockroachDB migrations live in `internal/storage/cockroach/migrations`. The active learning tables are separate from historical PostgreSQL progress tables.
+
+| Table | Holds |
+| --- | --- |
+| `course_editions`, `chapters`, `levels`, `level_examples` | Published content, ordering, examples and rules |
+| `attempts` | One accepted submission per account and completion ID |
+| `level_progress` | Best stars and speed, clears and time per account, edition and level |
+| `progress_daily`, `activity_days` | Daily scores and dates for streaks |
+| `carried_totals` | Imported practice totals beyond the per-level records |
 
 ### Cognito identity
 
@@ -255,7 +256,8 @@ New profiles start private with league participation off. Publishing and joining
 The first read is the create: `EnsureProfile` inserts the row with `display_name` copied from `users.display_name` (or `Typist`) and a generated `typist_<12 hex>` handle, so the profile tab works before the account picks a handle. Two simultaneous first reads are safe: the loser of the `ON CONFLICT (user_id)` insert reads the row the winner created. Handles are 3–20 lowercase letters, numbers, or underscores; a case-insensitive duplicate is `409 handle_taken`. Avatar URLs must be `http` or `https` and at most 500 characters.
 
 - **Private means indistinguishable from missing.** `GET /v1/profiles/{handle}` answers `404` for a private profile, so a stranger cannot enumerate who opted out. The owner still sees it through `GET /v1/profile`.
-- **Stats are bounded.** The response carries all-time levels, XP, lessons, and best WPM from the progress summary, plus the current ISO week (Monday 00:00 UTC) from `progress_daily`. Lessons include replays, XP counts first clears, and practice seconds are omitted.
+- **Stats are bounded.** The response carries all-time levels, XP, lessons, and best WPM from the progress service, plus the current ISO week (Monday 00:00 UTC). One CockroachDB query reads lifetime and weekly counters at the same timestamp. Lessons include replays, XP counts first clears, and practice seconds are omitted.
+- **Profile settings survive a stats outage.** PostgreSQL owns visibility and identity. After checking visibility or saving changes, Profile gives Progress two seconds to return a course record. If that read fails, the API returns the profile with `stats.unavailable: true`. Clients should ignore numeric placeholders and retry with GET. A healthy response omits the flag.
 - **The settings stay private.** `visibility` and `show_on_leaderboard` appear only on the owner's response; both gate the daily leaderboard. A handle can be renamed, but the old one is immediately free.
 
 The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the progress tables: a profile is identity, not learning data, and is meaningless without the account. Migration `0008_profiles.sql` creates the table and adds `profile.read` / `profile.write` to the `user` and `admin` roles.
@@ -266,7 +268,7 @@ The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the prog
 
 - **Ranking.** `progress_daily` rows for the current UTC day are ordered by `lessons` desc, `best_wpm` desc, `xp` desc, then `user_id` asc. Lessons include replays; best WPM and XP break ties. Ranks are assigned after privacy filtering, so the visible top 20 has ranks 1..N with no gaps.
 - **Privacy.** The service reads pages of 128 scores in index order and calls `profile.LeaderboardProfiles` for each batch. The cursor carries all four ordering fields. Paging stops once the public top 20 and personal rank are resolved or scores run out. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; the SQL filter lives in PostgreSQL and the profile service filters again. Email, seconds, privacy flags, and private profiles never appear in the response.
-- **Own status.** The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets the existing default public/opted-in placeholder profile; Profile explains how to opt out.
+- **Own status.** The personal score and the board use the same exact UTC date, including requests that cross midnight. The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets the existing default public/opted-in placeholder profile; Profile explains how to opt out.
 - **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and is rate limited like public profiles.
 - **Storage and docs.** CockroachDB migration `0003_leaderboard.sql` adds `progress_daily_day_board_idx` on `(day, lessons DESC, best_wpm DESC, xp DESC, user_id)`; the index is an additive read optimization and is harmless if a rollback leaves it in place.
 
@@ -280,15 +282,15 @@ The server is authoritative for progress. The browser keeps a per-account cache 
 | `GET` | `/v1/leagues/daily` | — current UTC-day board: `{day, resets_at, entries, me}`; up to 20 public opted-in entries, plus the signed-in account's own totals and rank |
 | `POST` | `/v1/progress/completions` | `{level_key, stars, wpm, seconds, completion_id, edition_id?}`; `200` with `{level, first_clear, xp_awarded}` (a replayed `completion_id` returns the stored level with `first_clear=false`, `xp_awarded=0`) |
 | `PUT` | `/v1/progress` | `{levels: [{key, stars, best_wpm}], totals: {lessons, seconds, best_wpm}}`, up to 200 levels; backfills a device's local clears and totals; `204`, no body |
-| `GET` | `/v1/courses/current` | public; the published edition with chapters, levels, and pass rules. `404 course_unavailable` when progress runs on PostgreSQL (no course tables) |
+| `GET` | `/v1/courses/current` | public; the published edition with chapters, levels, and pass rules. `404 course_unavailable` when the learning database is unconfigured |
 | `GET` | `/v1/courses/{edition_id}/lessons/{level_key}` | public; the 10 assembled round texts, pass rules, and `case_sensitive` for one level. Assembly ports the client's selection and pairing rules; hand-practice strings stay client-side |
 
 `level_key` is `c<chapter>l<level>` (for example `c1l3`), checked against the course bounds. Stars, WPM, and seconds are range-checked before they reach storage; a bad body is `400 invalid_request`.
 
-- **One transaction, two writes.** Recording a clear locks the level row, upserts `progress_levels`, and adds the same clear to `progress_daily` for the server's UTC day. The level row stays the account's all-time total; the daily row is the by-day slice weekly boards and profile activity read. Both are keyed upserts with no outbox or audit row, so the hot path stays two statements in one transaction rather than a write fan-out.
-- **Retries are safe.** The client sends a `completion_id` with each clear. A repeated request keeps the stars and WPM maxima but adds nothing to `clears`, `seconds`, or the daily rollup, so a dropped response cannot double-count a lesson.
-- **Replays count.** `clears` and `seconds` accumulate, and the summary uses the sum, so XP (20 per level) and lesson totals match the client even when a level is replayed.
-- **One-time device import.** A device with an old `rugo-progress` blob uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress` on sign-in. That statement inserts missing rows and only raises existing stars and WPM — it never touches `clears` or `seconds`, so re-importing (or importing from two devices at once) cannot double-count. Per-level time stays 0 because the browser only stores totals, and the daily rollup is never fabricated from imported dates, so it starts at cutover.
+- **One transaction per clear.** A serializable transaction inserts the completion ID into `attempts` and updates `level_progress`, `progress_daily` and `activity_days`.
+- **Retries are safe.** The same account and `completion_id` return the stored result without adding a second lesson or awarding XP again.
+- **Replays count.** A new ID on a cleared level adds practice seconds and a lesson. Each level earns 20 XP once.
+- **One-time device import.** The browser omits skipped levels even if the path has advanced beyond them. Duplicate records for one level contribute the highest stars and fastest speed independently. A device with an old `rugo-progress` blob uploads its cleared levels, totals, and activity dates once with `PUT /v1/progress` on sign-in. That statement inserts missing rows and only raises existing stars and WPM — it never touches `clears` or `seconds`, so re-importing (or importing from two devices at once) cannot double-count. Per-level time stays 0 because the browser only stores totals, and the daily rollup is never fabricated from imported dates, so it starts at cutover.
 - **Totals the rows cannot hold are carried.** The browser knows how many lessons a device played and how long it spent, but not how a replay split across levels. Import therefore writes the residual, `totals.lessons - SUM(clears)` and `totals.seconds - SUM(seconds)`, to `carried_totals` in CockroachDB, keeping the larger residual it already had. The summary adds those extras and takes the larger `best_wpm`, so a second device shows the same lessons and seconds as the device that imported. A later completion still adds to the sums on top of the carry. Only the per-level split stays approximate.
 - **The server snapshot replaces the cache, it does not merge.** On sign-in the client fetches the snapshot and derives display state from it alone: `completed` is the highest cleared level plus one, levels below that frontier with no server row are unearned, and today's totals and streak dates come from the server. The per-account browser cache exists only for instant first paint and offline display, and the pending queue holds clears the server has not confirmed yet.
 
@@ -297,7 +299,7 @@ The server is authoritative for progress. The browser keeps a per-account cache 
 Progress lives in CockroachDB. Identity (users, sessions, roles, outbox, audit, and profiles) stays in PostgreSQL. The split has landed (Stages 2-5 of `docs/plans/2026-12-15-cockroachdb-course-progress.md`); there is no fallback store to select.
 
 - No foreign keys, joins, or cascade to `users`, `sessions`, or roles. `user_id` is an opaque uuid the owning service reads from the access token, so the rows stay valid in their own database.
-- All access goes through `progress.Store` (`ProgressLevels`, `ProgressTotals`, `ProgressDailySince`, `DailyLeaderboard`, `ActivityDays`, `RecordProgress`, `ImportProgress`), with `internal/progress` owning validation and summarising; no handler or identity service queries the tables directly. Profile stats read the learning store through the separate `profile.ProgressReader` seam; profiles themselves stay on PostgreSQL, and the daily league reads profile identity through `profile.Service.LeaderboardProfiles`.
+- `internal/progress` owns validation and scoring. It uses `progress.Store` for snapshots, exact UTC days, aggregate records, leaderboard pages and writes. Profile depends on the single method in `profile.ProgressReader`. League asks Profile for eligible identities and Progress for scores.
 - `internal/storage/cockroach` implements the interface on CockroachDB. It deduplicates with an `attempts` primary key and a serializable retry loop instead of the old advisory lock, validates levels against the published course tables, and stores imported activity dates for the streak without fabricating a daily rollup. Course reads come from `internal/course`, served only by the CockroachDB store.
 - Production startup refuses an empty `LEARNING_DATABASE_URL`. A development boot without it serves identity routes and answers `503` on progress routes. The PostgreSQL progress tables (`progress_levels`, `progress_totals`, `progress_daily`) stay as read-only history for rollback and for the importer; the PostgreSQL request-path progress methods are removed.
 - Reads are split by kind (Stage 5): course and lesson endpoints and public profile stats are bounded follower reads (five seconds as of five seconds ago, one read-only transaction per read, strong retry on timestamp error), with one-day public cache headers and an edition ETag on course responses. Own snapshot, own profile, and the completion write path stay strong. Learning reads are counted by kind in `rugo_user_learning_reads_total`.

@@ -313,15 +313,12 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 	registerService := register.NewService(store, cfg.PublicAppURL, logger)
 	loginService := login.NewService(store, sessionService, store, logger)
 	accountService := account.NewService(store, logger)
-	var progressService *progress.Service
-	var profileService *profile.Service
+	var progressStore progress.Store
 	if learning != nil {
-		progressService = progress.NewService(learning)
-		profileService = profile.NewService(store, learning)
-	} else {
-		progressService = progress.NewService(nil)
-		profileService = profile.NewService(store, emptyReader{})
+		progressStore = learning
 	}
+	progressService := progress.NewService(progressStore)
+	profileService := profile.NewService(store, progressService)
 	leagueService := league.NewService(profileService, progressService)
 	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
 	authorizationService := authorization.NewService(store, revocations, logger)
@@ -621,35 +618,6 @@ func bearer(token string) string {
 		return ""
 	}
 	return "Bearer " + token
-}
-
-// emptyReader stands in for progress when no CockroachDB test URL is set:
-// profile stats read as an account with no rows. Progress routes come from
-// progress.NewService(nil) and answer 503.
-type emptyReader struct{}
-
-func (emptyReader) ProgressLevels(_ context.Context, _ uuid.UUID) ([]progress.Level, error) {
-	return nil, nil
-}
-
-func (emptyReader) ProgressTotals(_ context.Context, _ uuid.UUID) (progress.Totals, error) {
-	return progress.Totals{}, nil
-}
-
-func (emptyReader) ProgressDailySince(_ context.Context, _ uuid.UUID, _ time.Time) (progress.DailyTotals, error) {
-	return progress.DailyTotals{}, nil
-}
-
-func (emptyReader) ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error) {
-	return emptyReader{}.ProgressLevels(ctx, userID)
-}
-
-func (emptyReader) ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error) {
-	return emptyReader{}.ProgressTotals(ctx, userID)
-}
-
-func (emptyReader) ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error) {
-	return emptyReader{}.ProgressDailySince(ctx, userID, since)
 }
 
 // requireLearning skips a progress test when COCKROACH_TEST_URL is unset.

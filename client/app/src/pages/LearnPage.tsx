@@ -28,12 +28,14 @@ import { resetDailyTotals } from '../dailyProgress'
 import { usePageHistory } from './usePageHistory'
 import { isFirstClear, continueAt } from '../courseProgress'
 import { levelKey } from '../progressMerge'
-import { fetchLesson, fetchServerProgress, importServerProgress, sendCompletion, type ServerLesson } from '../progressSync'
+import { syncAccountProgress } from '../progressSync'
+import { fetchLesson } from '../courseApi'
+import type { ServerLesson } from '../courseLesson'
 import { fetchDailyLeague } from '../leagueApi'
 import { dailyLoopSummary, type LeagueSnapshot, type SyncState } from '../dailyLoop.ts'
 import { readKeyboardLayout, type KeyboardLayoutId } from '../keyboardLayouts.ts'
 import { writeCachedHandle } from '../share.ts'
-import { applyCompletion, clearProgressCache, enqueuePending, flushPendingCompletions, importLegacyProgress, progressFromSnapshot, readPending, readProgressCache, writeProgressCache } from '../progressServer'
+import { applyCompletion, clearProgressCache, enqueuePending, readProgressCache, writeProgressCache } from '../progressServer'
 import { DUR, EASE, pageVariants } from '../motion/tokens'
 
 const PAGE_ORDER: Page[] = ['Learn', 'Practice', 'Custom', 'Sprint', 'Leagues', 'Quests', 'Profile', 'Settings']
@@ -73,7 +75,8 @@ export function LearnPage() {
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
   const [edition, setEdition] = useState('typing-v4')
   const [lessonEdition, setLessonEdition] = useState("typing-v4")
-  const lessonRequestRef = useRef(0)
+  const lessonRequestRef = useRef<AbortController | null>(null)
+  useEffect(() => () => lessonRequestRef.current?.abort(), [])
   const resultRequestRef = useRef(0)
   const [accountSyncVersion, setAccountSyncVersion] = useState(0)
   const progressRef = useRef(progress)
@@ -95,35 +98,19 @@ export function LearnPage() {
   const refreshProgress = useCallback(async (forUserId: string, token: string, manual = false) => {
     const request = ++syncRequest.current
     const current = () => request === syncRequest.current && previousUserRef.current === forUserId
-    // One-time device import: an old browser blob joins this account once.
-    // It is cleared only after the server accepts it, so a failed send
-    // retries on the next load and a landed batch changes nothing twice.
-    await importLegacyProgress(token, importServerProgress)
+    const snapshot = await syncAccountProgress({
+      userId: forUserId, token, manual, current, completionId: lastCompletion.current,
+      onDelivery(state, count) {
+        setRejected(count)
+        setSyncState(state)
+      },
+    })
     if (!current()) return
-    let needsLogin = false
-    await flushPendingCompletions(forUserId, token, async (access, entry) => {
-      const outcome = await sendCompletion(access, entry)
-      if (outcome === 'unauthorized') needsLogin = true
-      return outcome
-    }, undefined, manual)
-    if (!current()) return
-    const queue = readPending(forUserId)
-    const invalid = queue.filter(entry => entry.rejected)
-    setRejected(invalid.length)
-    const currentRejected = invalid.some(item => item.completion_id === lastCompletion.current)
-    setSyncState(needsLogin ? 'unauthorized' : currentRejected ? 'rejected'
-      : queue.some(item => !item.rejected) ? 'pending' : 'confirmed')
-    const server = await fetchServerProgress(token)
-    if (!current()) return
-    const derived = server ? progressFromSnapshot(server) : null
-    if (server?.edition_id) setEdition(server.edition_id)
-    if (derived) {
-      // A lost response can leave an already-counted ID in our queue.
-      // Keep pending work separate until we know the server accepted it.
-      const next = derived
-      progressRef.current = next
-      setProgress(next)
-      setResultProgress(old => old ? next : null)
+    if (snapshot?.edition) setEdition(snapshot.edition)
+    if (snapshot) {
+      progressRef.current = snapshot.progress
+      setProgress(snapshot.progress)
+      setResultProgress(old => old ? snapshot.progress : null)
     }
     setAccountSyncVersion(version => version + 1)
   }, [])
@@ -133,7 +120,7 @@ export function LearnPage() {
     if (previousUserId && previousUserId !== userId) clearProgressCache(previousUserId)
     previousUserRef.current = userId
     if (previousUserId !== userId) {
-      lessonRequestRef.current++
+      lessonRequestRef.current?.abort()
       resultRequestRef.current++
       setBeforeLesson(null)
       setResultProgress(null)
@@ -186,7 +173,7 @@ export function LearnPage() {
   }
   function showPage(next: Page, settings = false) {
     setProfileSettings(settings)
-    lessonRequestRef.current += 1
+    lessonRequestRef.current?.abort()
     resultRequestRef.current += 1
     setDirection(PAGE_ORDER.indexOf(next) >= PAGE_ORDER.indexOf(page) ? 1 : -1)
     setJustCleared(null)
@@ -208,19 +195,21 @@ export function LearnPage() {
     if (authStatus !== 'signed-in') { pendingLesson.current = index; openAuthPrompt(signupIntent ? 'signup' : 'signin', 'Log in or sign up to play — levels and progress are tied to your account.'); return }
     resultRequestRef.current += 1
     setJustCleared(null)
-    const request = ++lessonRequestRef.current
-    const key = levelKey(index)
+    lessonRequestRef.current?.abort()
+    const request = new AbortController()
+    lessonRequestRef.current = request
     setLoadingLesson(index)
     const duration = beatLength()
     if (duration) play('launch')
-    const pending = key ? fetchLesson(edition, key) : Promise.resolve(null)
+    const pending = fetchLesson(edition, index, request.signal)
     const beat = new Promise(resolve => window.setTimeout(resolve, duration))
     void Promise.all([pending, beat]).then(([found]) => {
-      if (lessonRequestRef.current !== request) return
+      if (request.signal.aborted) return
+      lessonRequestRef.current = null
       setResultProgress(null)
       setResultLeague(null)
       setServerLesson(found)
-      setLessonEdition(found?.edition_id ?? edition)
+      setLessonEdition(edition)
       setLoadingLesson(null)
       setLesson(index)
     })

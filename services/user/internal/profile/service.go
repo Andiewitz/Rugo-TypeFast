@@ -1,8 +1,8 @@
 // Package profile owns the public face of an account: a unique handle, a
 // display name and optional avatar, and the visibility flags that decide
-// whether a profile can be shown to someone else. It reads learning progress
-// through its store so a profile response is one bounded slice of an account's
-// data, and it never exposes email, sessions, or raw practice seconds.
+// whether a profile can be shown to someone else. It reads course totals
+// through the progress service and never exposes email, sessions, or raw
+// practice seconds.
 package profile
 
 import (
@@ -50,23 +50,10 @@ type Changes struct {
 	ShowOnLeaderboard *bool
 }
 
-// WeekStats is the current week's slice of activity. It comes from
-// progress_daily, which only contains completions made while signed in.
-type WeekStats struct {
-	Lessons int
-	XP      int
-	BestWPM int
-}
-
-// Stats is what a profile shows. Lessons includes replays, XP counts first
-// clears, and seconds stay private.
+// Stats keeps an optional read failure separate from the identity outcome.
 type Stats struct {
-	LevelsCleared int
-	Stars         int
-	XP            int
-	Lessons       int
-	BestWPM       int
-	Week          WeekStats
+	progress.CourseRecord
+	Err error
 }
 
 // Store is the identity half of a profile: the account's handle and name.
@@ -79,18 +66,9 @@ type Store interface {
 	LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]Profile, error)
 }
 
-// ProgressReader is the learning half of a profile's stats. It is a
-// separate seam so the CockroachDB learning store can serve it while
-// profiles stay on PostgreSQL. The own-stats methods are strong reads; the
-// ForPublic twins are bounded-stale follower reads for a stranger's view
-// (Stage 5).
+// ProgressReader returns only the aggregate fields a profile may expose.
 type ProgressReader interface {
-	ProgressLevels(ctx context.Context, userID uuid.UUID) ([]progress.Level, error)
-	ProgressTotals(ctx context.Context, userID uuid.UUID) (progress.Totals, error)
-	ProgressDailySince(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error)
-	ProgressLevelsForPublic(ctx context.Context, userID uuid.UUID) ([]progress.Level, error)
-	ProgressTotalsForPublic(ctx context.Context, userID uuid.UUID) (progress.Totals, error)
-	ProgressDailySinceForPublic(ctx context.Context, userID uuid.UUID, since time.Time) (progress.DailyTotals, error)
+	CourseRecord(context.Context, uuid.UUID, time.Time, progress.RecordView) (progress.CourseRecord, error)
 }
 
 type Service struct {
@@ -99,9 +77,6 @@ type Service struct {
 	now      func() time.Time
 }
 
-// NewService wires the identity profile store and the progress reader
-// separately, so progress can move to the learning database (Stage 2 of
-// the CockroachDB plan) without moving profiles.
 func NewService(store Store, progress ProgressReader) *Service {
 	return &Service{profiles: store, progress: progress, now: time.Now}
 }
@@ -113,11 +88,7 @@ func (s *Service) Self(ctx context.Context, userID uuid.UUID) (Profile, Stats, e
 	if err != nil {
 		return Profile{}, Stats{}, err
 	}
-	stats, err := s.stats(ctx, userID)
-	if err != nil {
-		return Profile{}, Stats{}, err
-	}
-	return saved, stats, nil
+	return saved, s.stats(ctx, userID, progress.OwnerView), nil
 }
 
 // Own returns the signed-in account's profile, creating the placeholder on
@@ -162,11 +133,7 @@ func (s *Service) Public(ctx context.Context, rawHandle string) (Profile, Stats,
 	if saved.Visibility != VisibilityPublic {
 		return Profile{}, Stats{}, apperr.NotFound("profile_not_found")
 	}
-	stats, err := s.publicStats(ctx, saved.UserID)
-	if err != nil {
-		return Profile{}, Stats{}, err
-	}
-	return saved, stats, nil
+	return saved, s.stats(ctx, saved.UserID, progress.PublicView), nil
 }
 
 // Update applies a validated partial change and returns the fresh profile with
@@ -183,11 +150,7 @@ func (s *Service) Update(ctx context.Context, userID uuid.UUID, changes Changes)
 	if err != nil {
 		return Profile{}, Stats{}, err
 	}
-	stats, err := s.stats(ctx, userID)
-	if err != nil {
-		return Profile{}, Stats{}, err
-	}
-	return saved, stats, nil
+	return saved, s.stats(ctx, userID, progress.OwnerView), nil
 }
 
 func (s *Service) ensure(ctx context.Context, userID uuid.UUID) (Profile, error) {
@@ -201,56 +164,16 @@ func (s *Service) ensure(ctx context.Context, userID uuid.UUID) (Profile, error)
 	return s.profiles.EnsureProfile(ctx, userID, defaultHandle(userID))
 }
 
-// stats is the signed-in account's own view: strong reads, so a just-made
-// completion is always in it.
-func (s *Service) stats(ctx context.Context, userID uuid.UUID) (Stats, error) {
-	levels, err := s.progress.ProgressLevels(ctx, userID)
+// A slow learning store must not block editing privacy settings or turn
+// an already committed identity update into a failed PATCH response.
+func (s *Service) stats(ctx context.Context, userID uuid.UUID, view progress.RecordView) Stats {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	record, err := s.progress.CourseRecord(ctx, userID, weekStart(s.now()), view)
 	if err != nil {
-		return Stats{}, err
+		return Stats{Err: err}
 	}
-	totals, err := s.progress.ProgressTotals(ctx, userID)
-	if err != nil {
-		return Stats{}, err
-	}
-	week, err := s.progress.ProgressDailySince(ctx, userID, weekStart(s.now()))
-	if err != nil {
-		return Stats{}, err
-	}
-	return summarizeStats(levels, totals, week), nil
-}
-
-// publicStats is a stranger's view of one account: the bounded-stale
-// follower twins, so the leaseholder is not read for every public view.
-func (s *Service) publicStats(ctx context.Context, userID uuid.UUID) (Stats, error) {
-	levels, err := s.progress.ProgressLevelsForPublic(ctx, userID)
-	if err != nil {
-		return Stats{}, err
-	}
-	totals, err := s.progress.ProgressTotalsForPublic(ctx, userID)
-	if err != nil {
-		return Stats{}, err
-	}
-	week, err := s.progress.ProgressDailySinceForPublic(ctx, userID, weekStart(s.now()))
-	if err != nil {
-		return Stats{}, err
-	}
-	return summarizeStats(levels, totals, week), nil
-}
-
-func summarizeStats(levels []progress.Level, totals progress.Totals, week progress.DailyTotals) Stats {
-	summary := progress.Summarize(levels, totals)
-	return Stats{
-		LevelsCleared: summary.LevelsCleared,
-		Stars:         summary.Stars,
-		XP:            summary.XP,
-		Lessons:       summary.Lessons,
-		BestWPM:       summary.BestWPM,
-		Week: WeekStats{
-			Lessons: week.Lessons,
-			XP:      week.XP,
-			BestWPM: week.BestWPM,
-		},
-	}
+	return Stats{CourseRecord: record}
 }
 
 // weekStart is the Monday 00:00 UTC of the current ISO week, matching the

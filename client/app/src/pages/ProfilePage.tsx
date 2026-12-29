@@ -72,6 +72,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
   const [notice, setNotice] = useState<string | null>(null)
   const [badges, setBadges] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const editButton = useRef<HTMLButtonElement>(null)
   const request = useRef(0)
@@ -89,6 +90,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
     setLoadError(null)
     fetchOwnProfile(accessToken).then(saved => {
       if (!active || id !== request.current) return
+      setRefreshing(false)
       if (!saved) {
         setLoadError('Your profile could not be loaded right now. Your local progress is still here.')
         return
@@ -156,6 +158,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
     setForm(formFrom(result.profile))
     dirty.current = false
     cachePublicHandle(userId, result.profile)
+    setRefreshing(false)
     request.current++
     closeEditor()
     play('save')
@@ -223,7 +226,7 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
         {notice && <p role="status" className="profile-notice"><Icon name="check" size={20}/>{notice}</p>}
         <motion.div key={String(badges)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .23, ease: EASE }}>
           {badges ? <div className="identity-card record"><Achievements input={input}/></div> : <>
-            <ProfileStats stats={profile.stats}/>
+            <ProfileStats stats={profile.stats} refreshing={refreshing} retry={() => { setRefreshing(true); setRefresh(v => v + 1) }}/>
             <div className="identity-grid">
               {local}
               <section className="identity-card record">

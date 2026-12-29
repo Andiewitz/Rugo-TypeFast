@@ -26,6 +26,21 @@ async function setupLesson(page: Page) {
   return { prompts, submissions }
 }
 
+test('a mismatched lesson falls back to bundled rules and prompts together', async ({ page }) => {
+  await setupLesson(page)
+  await page.route('**/lessons/c1l1*', route => route.fulfill({ json: {
+    edition_id: 'typing-v4', level_key: 'c1l2', name: 'Wrong level',
+    chapter_index: 0, level_index: 1, min_wpm: 99, max_mistakes: 1, case_sensitive: true,
+    rounds: Array(10).fill('wrong prompt'),
+  } }))
+  await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
+  await expect(page.locator('.round-preview')).toContainText('14 WPM')
+  await page.getByRole('button', { name: 'Let’s practice' }).click()
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await expect(page.locator('#exercise-title')).toContainText('Home row: A to G')
+  await expect(page.locator('#lesson-instructions')).not.toContainText('wrong prompt')
+})
+
 test('a slow lesson is cancellable and its loading bar respects reduced motion', async ({ page }) => {
   await setupLesson(page)
   let release!: () => void
@@ -181,6 +196,50 @@ test('sprint keeps its word boundaries, handles Back and finishes once under a d
   await page.getByRole('button', { name: 'Retry same text' }).click()
   await expect(input).toBeFocused()
   await expect(page.locator('#pace-target')).toContainText(words.slice(0, 3).join(' '))
+})
+
+test('public stats retry respects a profile that became private', async ({ page }) => {
+  let visible = true
+  await page.route('**/v1/profiles/maya', route => visible
+    ? route.fulfill({ json: { handle: 'maya', display_name: 'Maya', avatar_url: '', stats: { unavailable: true } } })
+    : route.fulfill({ status: 404, json: { code: 'profile_not_found' } }))
+  await page.goto('/u/maya')
+  await expect(page.getByRole('heading', { name: 'Maya' })).toBeVisible()
+  visible = false
+  await page.getByRole('button', { name: 'Retry stats' }).click()
+  await expect(page.getByRole('heading', { name: 'Profile not available' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Maya' })).toHaveCount(0)
+})
+
+test('privacy changes survive a stats outage and retry only reads the profile', async ({ page }) => {
+  await setupLesson(page)
+  let owner = { handle: 'maya', display_name: 'Maya', avatar_url: '', visibility: 'public', show_on_leaderboard: false }
+  let saves = 0
+  let online = false
+  await page.route('**/v1/profile', route => {
+    if (route.request().method() === 'PATCH') {
+      saves++
+      owner = { ...owner, ...route.request().postDataJSON() }
+    }
+    const stats = online
+      ? { levels_cleared: 2, lessons: 4, xp: 40, best_wpm: 32, week: { lessons: 2, xp: 20, best_wpm: 29 } }
+      : { unavailable: true, levels_cleared: 0, lessons: 0, xp: 0, best_wpm: 0 }
+    return route.fulfill({ json: { ...owner, stats } })
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Profile').click()
+  await expect(page.getByText('Course stats are temporarily unavailable.')).toBeVisible()
+  await expect(page.getByText('No completed lessons yet.')).toHaveCount(0)
+  await button('Edit profile').click()
+  await page.getByLabel('Visibility').selectOption('private')
+  await button('Save profile').click()
+  await expect(page.getByText('Profile saved.')).toBeVisible()
+  await expect(button('Share link')).toHaveCount(0)
+  online = true
+  await button('Retry stats').click()
+  await expect(page.locator('.record dd').last()).toHaveText('40')
+  expect(saves).toBe(1)
+  expect(owner.visibility).toBe('private')
 })
 
 test('publishing, previewing and withdrawing a profile keep audience boundaries', async ({ page }) => {

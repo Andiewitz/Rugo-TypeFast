@@ -2,7 +2,21 @@ import { AnimatedNumber } from '../motion/AnimatedNumber'
 import type { ProfileStats as Stats } from '../profileApi'
 import { Icon } from './Icon'
 
-export function ProfileStats({ stats }: { stats: Stats }) {
+type Props = {
+  stats: Stats
+  retry: () => void
+  refreshing: boolean
+}
+
+export function ProfileStats({ stats, retry, refreshing }: Props) {
+  if (stats.unavailable) {
+    return <section className="identity-card">
+      <h2><Icon name="trophy"/>Course record</h2>
+      <p role="status">{refreshing ? 'Checking course stats…' : 'Course stats are temporarily unavailable.'}</p>
+      <button type="button" className="identity-button" disabled={refreshing} onClick={retry}>Retry stats</button>
+    </section>
+  }
+
   const { week } = stats
   return <div className="identity-grid">
     <section className="identity-card record">

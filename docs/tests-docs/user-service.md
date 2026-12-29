@@ -66,7 +66,8 @@ go -C tests test ./int/user/... -count=1
 ## Learning database harness
 
 - Integration tests run against a real PostgreSQL 18 (identity) and a real CockroachDB (course and progress). See `tests/int/user/harness_test.go`: `TEST_DATABASE_URL` points at PostgreSQL, `COCKROACH_TEST_URL` at CockroachDB. Progress and course tests seed a small fixture course (`c1l1`, `c1l2`) into CockroachDB through the store pool and read totals back from there.
-- Without `COCKROACH_TEST_URL` the learning tests skip. The CockroachDB store unit tests under `services/user/internal/storage/cockroach` skip without `COCKROACH_URL`.
+- Without `COCKROACH_TEST_URL` the learning tests skip. The CockroachDB storage integration tests skip without `COCKROACH_URL`. CI runs them after the HTTP suite because that harness truncates the learning tables.
+- To run the same storage checks locally, set `COCKROACH_TEST_URL` to a disposable test database and run `COCKROACH_URL="$COCKROACH_TEST_URL" go -C services/user test ./internal/storage/cockroach -count=1`. This covers concurrent completions, UTC boundaries, carried totals, weekly stats and the public follower read delay.
 - Public profile reads are follower reads with a five-second bound (Stage 5), so an immediate read after a completion may lag. The int tests assert no error inside the bound and check committed stats through the own strong read; the bound drill itself is `TestFollowerReadDrill` in the CockroachDB store tests.
 
 ## Load
