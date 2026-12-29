@@ -273,8 +273,6 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		t.Fatal(err)
 	}
 
-	sessionService := session.NewService(store, tokens, cfg.RefreshTTL, store, logger)
-
 	learningURL := strings.TrimSpace(os.Getenv("COCKROACH_TEST_URL"))
 	var learning *cockroach.Store
 	var lpool *pgxpool.Pool
@@ -305,26 +303,7 @@ func newHarness(t *testing.T, options ...harnessOption) *harness {
 		}
 	}
 
-	var cognitoService *cognito.Service
-	if settings.cognitoVerifier != nil {
-		cognitoService = cognito.NewService(store, settings.cognitoVerifier, sessionService, store, logger)
-	}
-
-	registerService := register.NewService(store, cfg.PublicAppURL, logger)
-	loginService := login.NewService(store, sessionService, store, logger)
-	accountService := account.NewService(store, logger)
-	var progressStore progress.Store
-	if learning != nil {
-		progressStore = learning
-	}
-	progressService := progress.NewService(progressStore)
-	profileService := profile.NewService(store, progressService)
-	leagueService := league.NewService(profileService, progressService)
-	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
-	authorizationService := authorization.NewService(store, revocations, logger)
-
-	metrics := observability.NewPrometheus()
-	api := httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, leagueService, recoveryService, authorizationService, nil, tokens, revocations, cognitoService)
+	api := testAPI(cfg, logger, store, learning, revocations, tokens, settings)
 	server := httptest.NewServer(api.Routes())
 
 	jar, err := cookiejar.New(nil)
@@ -626,4 +605,28 @@ func (h *harness) requireLearning(t *testing.T) {
 	if h.learning == nil {
 		t.Skip("COCKROACH_TEST_URL not set; skipping CockroachDB progress test")
 	}
+}
+
+func testAPI(cfg config.Config, logger *slog.Logger, store *postgres.Store, learning *cockroach.Store, revocations *revocation.Registry, tokens *session.TokenManager, settings harnessOptions) *httpapi.Server {
+	sessionService := session.NewService(store, tokens, cfg.RefreshTTL, store, logger)
+	var cognitoService *cognito.Service
+	if settings.cognitoVerifier != nil {
+		cognitoService = cognito.NewService(store, settings.cognitoVerifier, sessionService, store, logger)
+	}
+
+	registerService := register.NewService(store, cfg.PublicAppURL, logger)
+	loginService := login.NewService(store, sessionService, store, logger)
+	accountService := account.NewService(store, logger)
+	var progressStore progress.Store
+	if learning != nil {
+		progressStore = learning
+	}
+	progressService := progress.NewService(progressStore)
+	profileService := profile.NewService(store, progressService)
+	leagueService := league.NewService(profileService, progressService)
+	recoveryService := recovery.NewService(store, cfg.PublicAppURL, revocations, logger)
+	authorizationService := authorization.NewService(store, revocations, logger)
+
+	metrics := observability.NewPrometheus()
+	return httpapi.New(cfg, logger, store, metrics, registerService, loginService, sessionService, accountService, profileService, progressService, leagueService, recoveryService, authorizationService, nil, tokens, revocations, cognitoService)
 }

@@ -12,7 +12,7 @@ Five jobs run in parallel for pull requests to any branch, including stacked bra
 | --- | --- | --- |
 | Client | typecheck, lint, course tests, build, Chrome smoke tests | Type errors, lint, course-rule regressions, broken builds |
 | Go | gofmt, vet, tests with `-race`, build | Formatting drift, vet findings, data races, compile breaks |
-| Integration | HTTP and database tests against PostgreSQL 18 and CockroachDB | Behavior that only appears with a real database |
+| Integration | HTTP and replica tests against PostgreSQL 18, CockroachDB and Redis 8 | Behavior that only appears with a real database |
 | Security | `npm audit`, `govulncheck`, secret scan | Known vulnerable dependencies, committed secrets |
 | Image | Docker build, no push | A Dockerfile that no longer builds |
 
