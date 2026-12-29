@@ -401,7 +401,7 @@ No tracing exporter is configured yet.
 | `RATE_LIMIT_ENABLED` | `true` | Enforce request limits |
 | `POSTGRES_MAX_CONNS` | `10` | PostgreSQL connections per API process |
 | `LEARNING_MAX_CONNS` | `10` | CockroachDB connections per API process |
-| `RATE_LIMIT_BACKEND` | `local` | Use `redis` for shared atomic budgets. Use a dedicated Redis with no eviction. On failure each process divides its local rate and burst by the replica count (minimum burst one), logs a warning and probes again after a second. |
+| `RATE_LIMIT_BACKEND` | `local` | Use `redis` for shared atomic budgets. Use a dedicated Redis with no eviction. On failure each process divides its local rate and burst by the replica count (minimum burst one), logs a warning and lets one request probe after 100 ms. Repeated failures double the delay up to one second. |
 | `REPLICA_COUNT` | `1` | Maximum simultaneous API processes including deployment overlap. Multiple processes require Redis for shared limits. |
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`; `true` without proxies stops startup |
 | `TRUSTED_PROXIES` | empty | Comma-separated IPs/CIDRs of trusted proxies (e.g. Railway edge); production value is read off the live deployment |

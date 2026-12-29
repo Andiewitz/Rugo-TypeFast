@@ -67,7 +67,7 @@ balancer or change Railway settings.
 
 | Symptom | Behavior and action |
 | --- | --- |
-| Redis unavailable or out of memory | The limiter logs a warning, uses separate local budgets and probes on traffic after one second. Check memory and connectivity. Each process divides rate and burst by the peak count with a minimum burst of one. |
+| Redis unavailable or out of memory | The limiter logs a warning, uses separate local budgets and lets a single request probe on traffic after 100 ms. The delay doubles on failure up to one second. Check memory and connectivity. Each process divides rate and burst by the peak count with a minimum burst of one. |
 | Protection changes during recovery | Local and Redis counters are independent. A transition can allow an extra burst. A Redis restart clears its counters. Confirm that fallback events stop and revocation broadcasts resume. |
 | Revocation message missed | PostgreSQL remains authoritative. Each process refreshes on the configured interval, five seconds by default. |
 | Slow mail or a failed worker | Workers claim one message for 60 seconds, with a 35-second send deadline. Only the live claim can acknowledge it. A crash after SMTP acceptance can still lead to duplicate mail. Inspect pending and expired rows. |
