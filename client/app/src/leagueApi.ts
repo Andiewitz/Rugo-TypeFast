@@ -3,9 +3,10 @@ import { apiBaseURL } from './auth/config'
 import { parseDailyLeague, type DailyLeagueResult } from './league.ts'
 
 /** Read the signed-in account's current UTC-day league. */
-export async function fetchDailyLeague(accessToken: string, signal?: AbortSignal): Promise<DailyLeagueResult> {
+export async function fetchDailyLeague(accessToken: string, signal?: AbortSignal, view: 'board' | 'standing' = 'board'): Promise<DailyLeagueResult> {
   try {
-    const response = await apiRequest('league', `${apiBaseURL}/v1/leagues/daily`, {
+    const query = view === 'standing' ? '?view=standing' : ''
+    const response = await apiRequest('league', `${apiBaseURL}/v1/leagues/daily${query}`, {
       headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
     })

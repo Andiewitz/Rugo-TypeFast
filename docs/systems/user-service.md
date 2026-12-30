@@ -266,11 +266,22 @@ The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the prog
 
 ## Daily league
 
+The result screen requests `GET /v1/leagues/daily?view=standing` once the
+save is confirmed. It uses the same authorization and request budget as
+the full board. The response keeps `me`, `day`, `resets_at` and an empty
+`entries` array. Private, opted-out and scoreless learners need only their
+own profile and totals. Other learners use the ID-only ranking projection
+from the first page. Both views can use the
+[small opt-in lookup](horizontal-scaling.md#when-most-scores-are-private).
+If a checkout exceeds the admission budget, HTTP 429 carries
+`league_busy` and `Retry-After: 1`. A failed rank read leaves the saved
+lesson intact. The full Leagues page can fetch a fresh board later.
+
 `GET /v1/leagues/daily` returns the current UTC day's leaderboard for a signed-in learner. The board resets at midnight UTC with no scheduled job: every request asks for the current UTC date and returns `resets_at` as the next UTC midnight.
 
 - **Ranking.** `progress_daily` rows for the current UTC day are ordered by `lessons` desc, `best_wpm` desc, `xp` desc, then `user_id` asc. Lessons include replays; best WPM and XP break ties. Ranks are assigned after privacy filtering, so the visible top 20 has ranks 1..N with no gaps.
 - **Privacy.** The service reads 128 scores at a time until the top 20 are filled. Further pages use up to 768 scores and only request the set of visible IDs. The cursor carries all four ordering fields. Each replica groups requests with the same day, cursor and projection for 1 ms. The first page can wait 32 ms when another board read started in the previous 100 ms. The batch closes before either query starts. No completed page or personalized response is cached. Paging stops once the public top 20 and personal rank are resolved or scores run out. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; PostgreSQL applies the same filter to both projections. The profile service checks full profiles again. Email, seconds, privacy flags, and private profiles never appear in the response.
-- **Own status.** The personal score and the board use the same exact UTC date, including requests that cross midnight. The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets the existing default public/opted-in placeholder profile; Profile explains how to opt out.
+- **Own status.** The personal score and the board use the same exact UTC date, including requests that cross midnight. The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets a private placeholder profile with participation off.
 - **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and is rate limited like public profiles.
 - **Storage and docs.** CockroachDB migration `0003_leaderboard.sql` adds `progress_daily_day_board_idx` on `(day, lessons DESC, best_wpm DESC, xp DESC, user_id)`; the index is an additive read optimization and is harmless if a rollback leaves it in place.
 

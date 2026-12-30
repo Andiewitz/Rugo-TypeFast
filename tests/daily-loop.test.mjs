@@ -89,3 +89,16 @@ test('unconfirmed results never promise a safe streak or rank', () => {
     assert.match(result.streakMessage, /awaiting confirmation/)
   }
 })
+
+test('a slow or refused standing leaves the lesson confirmed', () => {
+  for (const standing of ['checking', 'unavailable']) {
+    const result = dailyLoopSummary(progress(), standing)
+    assert.equal(result.sync, 'confirmed')
+    assert.equal(result.leagueRank, null)
+    assert.equal(result.movement, '')
+    assert.match(result.leagueMessage, /Lesson saved/)
+    const pending = dailyLoopSummary(progress(), standing, new Date(), 'saving')
+    assert.doesNotMatch(pending.leagueMessage, /Lesson saved/)
+  }
+  assert.doesNotMatch(dailyLoopSummary(progress()).leagueMessage, /Lesson saved/)
+})

@@ -7,6 +7,7 @@ const users = new SharedArray('isolated sessions', () => JSON.parse(open(__ENV.F
 const base = 'http://127.0.0.1:15800/v1'
 const warmup = Number(__ENV.WARMUP || 30)
 const duration = Number(__ENV.SECONDS_RUN || 180)
+const standing = __ENV.LEAGUE_VIEW === 'standing'
 const delay = new Trend('gameplay_ms', true)
 const errors = new Rate('gameplay_errors')
 const requests = new Counter('gameplay_requests')
@@ -59,12 +60,14 @@ export default function (start) {
     level_key: 'c1l1', stars: 2, seconds: 26, wpm: 35, completion_id: crypto.randomUUID(),
   })
   request(start, '/progress', b => b.today.lessons === __ITER + 1 && b.today.xp === 20)
-  request(start, '/leagues/daily', b => b.me.handle === 'lab' + __VU && b.me.lessons === __ITER + 1 && b.me.rank > 0)
+  request(start, standing ? '/leagues/daily?view=standing' : '/leagues/daily', b =>
+    b.me.handle === 'lab' + __VU && b.me.lessons === __ITER + 1 && b.me.rank > 0 &&
+    (!standing || b.entries.length === 0))
   if (__ITER % 3 === 0) request(start, '/profile', b => b.handle === 'lab' + __VU && !b.stats.unavailable && b.stats.lessons === __ITER + 1)
   sleep(4)
 }
 export function handleSummary({metrics: m}) {
-  return {stdout: JSON.stringify({ learners: users.length, seconds: duration,
+  return {stdout: JSON.stringify({ learners: users.length, seconds: duration, leagueView: standing ? 'standing' : 'board',
     requests: m.gameplay_requests.values.count, ms: m.gameplay_ms.values,
     errors: m.gameplay_errors.values.rate, correct: m.gameplay_correct.values.rate }) + '\n'}
 }

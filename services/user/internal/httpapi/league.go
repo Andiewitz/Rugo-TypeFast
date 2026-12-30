@@ -41,7 +41,11 @@ func (s *Server) handleDailyLeague(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	board, err := s.league.Daily(r.Context(), userID)
+	read := s.league.Daily
+	if r.URL.Query().Get("view") == "standing" {
+		read = s.league.Standing
+	}
+	board, err := read(r.Context(), userID)
 	if err != nil {
 		if apperr.Code(err) == "league_busy" {
 			w.Header().Set("Retry-After", "1")

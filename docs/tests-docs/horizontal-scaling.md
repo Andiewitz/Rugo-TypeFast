@@ -59,6 +59,9 @@ service. Redis failures, revocations and shared throttling have their own
   reads progress and daily rank, then pauses four seconds. Profile reads run
   every third cycle and token refresh every tenth, starting on cycle one.
   The same level is replayed. First-clear XP should accrue once.
+  The default reads the full board for historical comparisons. Run with
+  `LEAGUE_VIEW=standing` to model the result screen, which also checks that
+  the entries array is empty. Compare runs with the same `leagueView` value.
 - The measured interval is 180 seconds per stage. Each request finishing in
   the window contributes to latency, status and correctness. Checks include
   saved lesson counts, XP, rank, profile identity and refresh. The test checks

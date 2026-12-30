@@ -48,7 +48,7 @@ for ((j=1; j<=n; j++)); do
   ready "$!" "$((15800+j))" "$out/api-$j.log"
 done
 status=0
-k6 run -q --no-usage-report -e FIXTURES="$fixtures" -e SECONDS_RUN="${SECONDS_RUN:-180}" -e WARMUP="${WARMUP:-30}" tests/k6/gameplay.k6.js >"$out/result.tmp" 2>"$out/k6.log" &
+k6 run -q --no-usage-report -e LEAGUE_VIEW="${LEAGUE_VIEW:-board}" -e FIXTURES="$fixtures" -e SECONDS_RUN="${SECONDS_RUN:-180}" -e WARMUP="${WARMUP:-30}" tests/k6/gameplay.k6.js >"$out/result.tmp" 2>"$out/k6.log" &
 generator=$!
 pids+=($generator)
 while kill -0 "$generator" 2>/dev/null; do

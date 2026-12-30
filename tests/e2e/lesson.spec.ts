@@ -449,3 +449,33 @@ test('a throttled save waits, ignores reconnect noise and reuses the same ID', a
   expect(attempts[1].at - attempts[0].at).toBeGreaterThanOrEqual(2900)
   await expect.poll(() => page.evaluate(() => localStorage.getItem('rugo-pending-learner'))).toBe('[]')
 })
+
+test('a busy standing after a confirmed lesson never resubmits the clear', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { prompts } = await setupLesson(page)
+  const saves: string[] = []
+  await page.route('**/v1/progress/completions', route => {
+    saves.push(route.request().postDataJSON().completion_id)
+    return route.fulfill({ json: { first_clear: true, xp_awarded: 20 } })
+  })
+  let release!: () => void
+  const pause = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/v1/leagues/daily?view=standing', async route => {
+    await pause
+    await route.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { code: 'league_busy' } })
+  })
+  await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
+  await page.getByRole('button', { name: 'Let’s practice' }).click()
+  for (let round = 0; round < 10; round++) {
+    if (round) await page.getByRole('button', { name: new RegExp(`Start round ${round + 1}\\b`) }).click()
+    await expect(page.getByRole('textbox')).toBeFocused()
+    await page.keyboard.type(prompts[round % 2], { delay: 35 })
+  }
+  await expect(page.getByText('Lesson saved. Checking your standing…')).toBeVisible()
+  release()
+  await expect(page.getByText('Lesson saved. Check the league later for your rank.')).toBeVisible()
+  await expect(page.getByText('XP earned', { exact: true })).toBeVisible()
+  expect(saves).toHaveLength(1)
+  expect(saves[0]).toBeTruthy()
+})
