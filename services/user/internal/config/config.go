@@ -18,7 +18,14 @@ import (
 // A deployment that keeps it has a shared secret anyone can read.
 const developmentInternalToken = "dev-internal-token-change-me"
 
+const (
+	RoleMonolith = "monolith"
+	RoleCore     = "core"
+	RoleCourses  = "courses"
+)
+
 type Config struct {
+	Role        string
 	Env         string
 	Port        string
 	MetricsAddr string
@@ -84,27 +91,110 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
+		Role:                getenv("APP_ROLE", RoleMonolith),
 		Env:                 env,
 		Port:                getenv("PORT", "3001"),
 		MetricsAddr:         strings.TrimSpace(getenv("METRICS_ADDR", "127.0.0.1:9091")),
-		DatabaseURL:         strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		LearningDatabaseURL: strings.TrimSpace(os.Getenv("LEARNING_DATABASE_URL")),
 		LearningEditionID:   getenv("LEARNING_EDITION_ID", "typing-v4"),
 		AppOrigin:           strings.TrimRight(getenv("APP_ORIGIN", "http://localhost:5173"), "/"),
-		PublicAppURL:        strings.TrimRight(getenv("PUBLIC_APP_URL", "http://localhost:5173"), "/"),
-		JWTKeyID:            getenv("JWT_KEY_ID", "dev-1"),
-		JWTIssuer:           getenv("JWT_ISSUER", "rugo-user"),
-		JWTAudience:         getenv("JWT_AUDIENCE", "rugo-api"),
-		CookieDomain:        strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")),
-		Mailer:              getenv("MAILER", "log"),
-		SMTPAddr:            getenv("SMTP_ADDR", "localhost:1025"),
-		MailFrom:            getenv("MAIL_FROM", "no-reply@rugo.local"),
-		InternalToken:       strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN")),
-
-		CognitoRegion:     strings.TrimSpace(os.Getenv("COGNITO_REGION")),
-		CognitoUserPoolID: strings.TrimSpace(os.Getenv("COGNITO_USER_POOL_ID")),
-		CognitoClientID:   strings.TrimSpace(os.Getenv("COGNITO_CLIENT_ID")),
 	}
+
+	// Metrics get their own listener so the internet-facing port exposes no
+	// scrape surface. "off" disables the listener entirely.
+	if strings.EqualFold(cfg.MetricsAddr, "off") {
+		cfg.MetricsAddr = ""
+	}
+
+	if cfg.Role != RoleMonolith && cfg.Role != RoleCore && cfg.Role != RoleCourses {
+		return Config{}, errors.New("APP_ROLE must be monolith, core or courses")
+	}
+	var err error
+	secureDefault := env == "production"
+	cfg.CookieSecure, err = boolEnv("COOKIE_SECURE", secureDefault)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RateLimit, err = boolEnv("RATE_LIMIT_ENABLED", true)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.TrustProxy, err = boolEnv("TRUST_PROXY", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RailwayEdgeIP, err = boolEnv("RAILWAY_REQUEST_IP", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.TrustedProxies, err = trustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.TrustProxy && len(cfg.TrustedProxies) == 0 {
+		return Config{}, errors.New("TRUSTED_PROXIES is required when TRUST_PROXY is true; trusting unnamed proxies trusts everyone")
+	}
+
+	cfg.RedisURL = strings.TrimSpace(os.Getenv("REDIS_URL"))
+	cfg.ReplicaCount, err = boundedCount("REPLICA_COUNT", 1)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RateLimitBackend = getenv("RATE_LIMIT_BACKEND", "local")
+	switch cfg.RateLimitBackend {
+	case "local":
+		if cfg.RateLimit && cfg.ReplicaCount > 1 {
+			return Config{}, errors.New("multiple replicas require RATE_LIMIT_BACKEND=redis")
+		}
+	case "redis":
+		if cfg.RedisURL == "" {
+			return Config{}, errors.New("shared rate limits require REDIS_URL")
+		}
+	default:
+		return Config{}, errors.New("RATE_LIMIT_BACKEND must be local or redis")
+	}
+	level, err := logLevel(getenv("LOG_LEVEL", "info"))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.LogLevel = level
+
+	crMax, err := boundedCount("LEARNING_MAX_CONNS", 10)
+	if err != nil {
+		return Config{}, err
+	}
+
+	cfg.LearningMaxConns = int32(crMax)
+	// A standalone public reader has no identity, worker or migration duties.
+	if cfg.Role == RoleCourses {
+		if cfg.LearningDatabaseURL == "" {
+			return Config{}, errors.New("LEARNING_DATABASE_URL is required for courses")
+		}
+		for _, key := range []string{"AUTO_MIGRATE", "LEARNING_AUTO_MIGRATE"} {
+			enabled, err := boolEnv(key, false)
+			if err != nil {
+				return Config{}, err
+			}
+			if enabled {
+				return Config{}, errors.New("courses cannot run migrations")
+			}
+		}
+		return cfg, nil
+	}
+
+	cfg.DatabaseURL = strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	cfg.PublicAppURL = strings.TrimRight(getenv("PUBLIC_APP_URL", "http://localhost:5173"), "/")
+	cfg.JWTKeyID = getenv("JWT_KEY_ID", "dev-1")
+	cfg.JWTIssuer = getenv("JWT_ISSUER", "rugo-user")
+	cfg.JWTAudience = getenv("JWT_AUDIENCE", "rugo-api")
+	cfg.CookieDomain = strings.TrimSpace(os.Getenv("COOKIE_DOMAIN"))
+	cfg.Mailer = getenv("MAILER", "log")
+	cfg.SMTPAddr = getenv("SMTP_ADDR", "localhost:1025")
+	cfg.MailFrom = getenv("MAIL_FROM", "no-reply@rugo.local")
+	cfg.InternalToken = strings.TrimSpace(os.Getenv("INTERNAL_SERVICE_TOKEN"))
+	cfg.CognitoRegion = strings.TrimSpace(os.Getenv("COGNITO_REGION"))
+	cfg.CognitoUserPoolID = strings.TrimSpace(os.Getenv("COGNITO_USER_POOL_ID"))
+	cfg.CognitoClientID = strings.TrimSpace(os.Getenv("COGNITO_CLIENT_ID"))
 
 	// Sign-in through a user pool needs all three settings; a partial set is
 	// almost always a deployment that lost one variable, so it stops startup
@@ -117,12 +207,6 @@ func Load() (Config, error) {
 	}
 	if cognitoSettings != 0 && cognitoSettings != 3 {
 		return Config{}, errors.New("COGNITO_REGION, COGNITO_USER_POOL_ID, and COGNITO_CLIENT_ID must be set together")
-	}
-
-	// Metrics get their own listener so the internet-facing port exposes no
-	// scrape surface. "off" disables the listener entirely.
-	if strings.EqualFold(cfg.MetricsAddr, "off") {
-		cfg.MetricsAddr = ""
 	}
 
 	smtpTLSDefault := "none"
@@ -175,56 +259,13 @@ func Load() (Config, error) {
 		return Config{}, errors.New("REFRESH_TOKEN_TTL must be greater than ACCESS_TOKEN_TTL")
 	}
 
-	secureDefault := env == "production"
-	cfg.CookieSecure, err = boolEnv("COOKIE_SECURE", secureDefault)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RateLimit, err = boolEnv("RATE_LIMIT_ENABLED", true)
-	if err != nil {
-		return Config{}, err
-	}
 	cfg.AutoMigrate, err = boolEnv("AUTO_MIGRATE", false)
 	if err != nil {
 		return Config{}, err
 	}
-	cfg.TrustProxy, err = boolEnv("TRUST_PROXY", false)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RailwayEdgeIP, err = boolEnv("RAILWAY_REQUEST_IP", false)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.TrustedProxies, err = trustedProxies(os.Getenv("TRUSTED_PROXIES"))
-	if err != nil {
-		return Config{}, err
-	}
-	if cfg.TrustProxy && len(cfg.TrustedProxies) == 0 {
-		return Config{}, errors.New("TRUSTED_PROXIES is required when TRUST_PROXY is true; trusting unnamed proxies trusts everyone")
-	}
-
 	// Rate limiting and revocation events can use Redis independently.
 	cfg.RevocationBus = strings.ToLower(strings.TrimSpace(getenv("REVOCATION_BUS", "none")))
-	cfg.RedisURL = strings.TrimSpace(os.Getenv("REDIS_URL"))
 	cfg.RevocationChannel = getenv("REVOCATION_CHANNEL", "rugo:revocations")
-	cfg.ReplicaCount, err = boundedCount("REPLICA_COUNT", 1)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RateLimitBackend = getenv("RATE_LIMIT_BACKEND", "local")
-	switch cfg.RateLimitBackend {
-	case "local":
-		if cfg.RateLimit && cfg.ReplicaCount > 1 {
-			return Config{}, errors.New("multiple replicas require RATE_LIMIT_BACKEND=redis")
-		}
-	case "redis":
-		if cfg.RedisURL == "" {
-			return Config{}, errors.New("shared rate limits require REDIS_URL")
-		}
-	default:
-		return Config{}, errors.New("RATE_LIMIT_BACKEND must be local or redis")
-	}
 	switch cfg.RevocationBus {
 	case "none":
 	case "redis":
@@ -269,12 +310,6 @@ func Load() (Config, error) {
 	if cfg.AuditRetention < 0 {
 		return Config{}, errors.New("AUDIT_RETENTION must not be negative; use 0 to disable the audit sweep")
 	}
-
-	level, err := logLevel(getenv("LOG_LEVEL", "info"))
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.LogLevel = level
 
 	if cfg.Mailer != "log" && cfg.Mailer != "smtp" {
 		return Config{}, fmt.Errorf("MAILER must be log or smtp, got %q", cfg.Mailer)
@@ -329,11 +364,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	crMax, err := boundedCount("LEARNING_MAX_CONNS", 10)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.PostgresMaxConns, cfg.LearningMaxConns = int32(pgMax), int32(crMax)
+	cfg.PostgresMaxConns = int32(pgMax)
 	return cfg, nil
 }
 

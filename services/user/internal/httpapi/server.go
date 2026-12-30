@@ -107,12 +107,43 @@ func New(
 // SetLimiter installs the process-wide limiter before serving requests.
 func (s *Server) SetLimiter(l Limiter) { s.limiter = l }
 
+// NewCourses exposes only the public reader and probes. No session or
+// account dependencies are constructed in this process.
+func NewCourses(cfg config.Config, logger *slog.Logger, pinger Pinger, metrics observability.Metrics, reader course.Reader) *Server {
+	cfg.Role = config.RoleCourses
+	return &Server{config: cfg, logger: logger, pinger: pinger, metrics: metrics, courses: reader, limiter: newLimiter(cfg.RateLimit)}
+}
+
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /readyz", s.handleReady)
 
+	if s.config.Role != config.RoleCourses {
+		s.coreRoutes(mux)
+	}
+	if s.config.Role != config.RoleCore {
+		// Course content is public and edition-addressed; lesson assembly is the
+		// hot read, so it carries its own limiter.
+		mux.Handle("GET /v1/courses/current", s.rateLimit(200*time.Millisecond, 20, http.HandlerFunc(s.handleCurrentCourse)))
+		mux.Handle("GET /v1/courses/{edition_id}/lessons/{level_key}", s.rateLimit(200*time.Millisecond, 20, http.HandlerFunc(s.handleLesson)))
+	}
+	handler := s.withRailwayEdgeIP(s.withRequestID(
+		s.recoverer(
+			s.logRequests(
+				s.cors(
+					s.securityHeaders(
+						s.limitBody(mux),
+					),
+				),
+			),
+		),
+	))
+	return handler
+}
+
+func (s *Server) coreRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /v1/auth/register", s.rateLimit(12*time.Second, 5, http.HandlerFunc(s.handleRegister)))
 	mux.Handle("POST /v1/auth/email/verify", s.rateLimit(3*time.Second, 10, http.HandlerFunc(s.handleVerifyEmail)))
 	mux.Handle("POST /v1/auth/email/resend", s.rateLimit(12*time.Second, 5, http.HandlerFunc(s.handleResendVerification)))
@@ -144,11 +175,6 @@ func (s *Server) Routes() http.Handler {
 	// working.
 	mux.Handle("GET /v1/leagues/daily", s.rateLimit(200*time.Millisecond, 20, s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleDailyLeague))))
 
-	// Course content is public and edition-addressed; lesson assembly is the
-	// hot read, so it carries its own limiter.
-	mux.Handle("GET /v1/courses/current", s.rateLimit(200*time.Millisecond, 20, http.HandlerFunc(s.handleCurrentCourse)))
-	mux.Handle("GET /v1/courses/{edition_id}/lessons/{level_key}", s.rateLimit(200*time.Millisecond, 20, http.HandlerFunc(s.handleLesson)))
-
 	// A profile handle is public; the signed-in view and edits are not.
 	mux.Handle("GET /v1/profile", s.requirePermission(permissionProfileRead, http.HandlerFunc(s.handleGetProfile)))
 	mux.Handle("PATCH /v1/profile", s.requirePermission(permissionProfileWrite, http.HandlerFunc(s.handleUpdateProfile)))
@@ -162,18 +188,6 @@ func (s *Server) Routes() http.Handler {
 
 	mux.Handle("POST /internal/v1/authz/check", s.rateLimit(50*time.Millisecond, 20, http.HandlerFunc(s.handleInternalAuthz)))
 
-	handler := s.withRailwayEdgeIP(s.withRequestID(
-		s.recoverer(
-			s.logRequests(
-				s.cors(
-					s.securityHeaders(
-						s.limitBody(mux),
-					),
-				),
-			),
-		),
-	))
-	return handler
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

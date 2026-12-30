@@ -12,7 +12,7 @@ import (
 )
 
 var envKeys = []string{
-	"APP_ENV", "PORT", "DATABASE_URL", "APP_ORIGIN", "PUBLIC_APP_URL",
+	"APP_ROLE", "APP_ENV", "PORT", "DATABASE_URL", "APP_ORIGIN", "PUBLIC_APP_URL",
 	"JWT_PRIVATE_KEY", "JWT_KEY_ID", "JWT_ISSUER", "JWT_AUDIENCE",
 	"ACCESS_TOKEN_TTL", "REFRESH_TOKEN_TTL", "COOKIE_SECURE", "COOKIE_DOMAIN",
 	"MAILER", "SMTP_ADDR", "MAIL_FROM", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "OUTBOX_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN",
@@ -514,5 +514,54 @@ func TestReplicaSafety(t *testing.T) {
 	cfg, err := config.Load()
 	if err != nil || cfg.PostgresMaxConns != 3 || cfg.LearningMaxConns != 7 {
 		t.Fatal("pool limits", err)
+	}
+}
+
+func TestPublicReaderHasOnlyCourseDependencies(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("APP_ROLE", "courses")
+	t.Setenv("LEARNING_DATABASE_URL", "postgres://reader@learning/rugo")
+	t.Setenv("REPLICA_COUNT", "3")
+	t.Setenv("RATE_LIMIT_BACKEND", "redis")
+	t.Setenv("REDIS_URL", "redis://coordination")
+	t.Setenv("LEARNING_MAX_CONNS", "2")
+	t.Setenv("DATABASE_URL", "should-not-load")
+	t.Setenv("JWT_PRIVATE_KEY", "should-not-load")
+	t.Setenv("SMTP_PASSWORD", "should-not-load")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DatabaseURL != "" || cfg.JWTPrivateKey != nil || cfg.OutboxEncryptionKey != nil || cfg.SMTPPassword != "" || cfg.RevocationBus != "" {
+		t.Fatal("private configuration reached reader")
+	}
+	if cfg.Role != config.RoleCourses || !cfg.CookieSecure || !cfg.RateLimit || cfg.ReplicaCount != 3 || cfg.LearningMaxConns != 2 {
+		t.Fatal("missing shared HTTP or pool configuration")
+	}
+	for key, value := range map[string]string{
+		"APP_ROLE": "course", "AUTO_MIGRATE": "true", "LEARNING_AUTO_MIGRATE": "true",
+		"LEARNING_DATABASE_URL": "", "TRUST_PROXY": "true", "RATE_LIMIT_BACKEND": "local", "REDIS_URL": "", "LEARNING_MAX_CONNS": "0",
+	} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, value)
+			if _, err := config.Load(); err == nil {
+				t.Fatal("invalid reader configuration accepted")
+			}
+		})
+	}
+}
+
+func TestCoreKeepsProductionRequirements(t *testing.T) {
+	clearEnv(t)
+	cfg, err := config.Load()
+	if err != nil || cfg.Role != config.RoleMonolith {
+		t.Fatal("monolith must remain default", err)
+	}
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("APP_ROLE", "core")
+	t.Setenv("LEARNING_DATABASE_URL", "postgres://learning/rugo")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("core accepted missing identity database and keys")
 	}
 }

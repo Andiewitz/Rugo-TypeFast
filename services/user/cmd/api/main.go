@@ -52,7 +52,13 @@ func run() error {
 	}
 
 	logger := observability.NewLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}), "user", observability.Version)
-	logger.Info("starting user api", "env", cfg.Env, "mailer", cfg.Mailer)
+	logger.Info("starting user api", "env", cfg.Env, "role", cfg.Role)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if cfg.Role == config.RoleCourses {
+		return runCourses(ctx, cfg, *addr, logger)
+	}
 
 	outboxCipher, err := outbox.NewTokenCipher(cfg.OutboxEncryptionKey)
 	if err != nil {
@@ -82,9 +88,6 @@ func run() error {
 	if cfg.OutboxKeyIsRandom {
 		logger.Warn("OUTBOX_ENCRYPTION_KEY is not set; using an ephemeral outbox key")
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	if cfg.AutoMigrate {
 		if err := migrations.Up(ctx, cfg.DatabaseURL); err != nil {
@@ -272,6 +275,32 @@ func run() error {
 		cognitoService,
 	)
 
+	return serve(ctx, cfg, *addr, logger, server, metrics, mailDone)
+}
+
+func runCourses(ctx context.Context, cfg config.Config, addr string, logger *slog.Logger) error {
+	db, err := cockroach.NewWithPool(ctx, cfg.LearningDatabaseURL, cfg.LearningEditionID, cfg.LearningMaxConns)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	metrics := observability.NewPrometheus()
+	metrics.SetBuildInfo(observability.Version)
+	metrics.ObservePool("learning", db.PoolStats)
+	db.SetReadRecorder(metrics.AddLearningRead)
+	reader := course.NewCachedReader(db, metrics.CourseCache)
+	reader.SetLoadRecorder(metrics.CourseLoad)
+	// Ensure the read-only role can see this edition before accepting traffic.
+	startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := reader.CurrentEdition(startup); err != nil {
+		return err
+	}
+	server := httpapi.NewCourses(cfg, logger, db, metrics, reader)
+	return serve(ctx, cfg, addr, logger, server, metrics, nil)
+}
+
+func serve(ctx context.Context, cfg config.Config, listenAddr string, logger *slog.Logger, server *httpapi.Server, metrics observability.Metrics, mailDone <-chan struct{}) error {
 	if cfg.RateLimit && cfg.RateLimitBackend == "redis" {
 		limiter, err := httpapi.NewSharedLimiter(cfg.RedisURL, cfg.ReplicaCount, logger)
 		if err != nil {
@@ -280,7 +309,6 @@ func run() error {
 		defer limiter.Close()
 		server.SetLimiter(limiter)
 	}
-	listenAddr := *addr
 	if listenAddr == "" {
 		listenAddr = ":" + cfg.Port
 	}
@@ -344,6 +372,9 @@ func run() error {
 		if err := l.server.Shutdown(shutdownCtx); err != nil {
 			return err
 		}
+	}
+	if mailDone == nil {
+		return nil
 	}
 	// Allow a send accepted by SMTP to acknowledge its lease on shutdown.
 	select {

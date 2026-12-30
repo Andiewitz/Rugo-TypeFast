@@ -78,3 +78,18 @@ To roll back, drain excess replicas first. Return to one healthy API before
 enabling local-only limits. Keep the additive claim column during a binary
 rollback and allow active leases to drain. Keep the existing keys and
 database URLs. No identity-provider migration is required.
+
+## Deployment roles
+
+`APP_ROLE` defaults to `monolith`. It serves all routes and runs the existing
+mail and retention workers. Neither Compose nor Railway needs a new variable.
+
+In a split deployment route `/v1/courses/` to `APP_ROLE=courses` and other
+public API routes to `APP_ROLE=core`. Core excludes course delivery and keeps
+all existing identity, learning, signing and worker requirements. Courses
+only mounts the public reader and probes. It checks the published edition
+at startup and needs a separate read-only `LEARNING_DATABASE_URL`, with
+SELECT on course_editions, chapters, levels and level_examples. Do not pass
+it the identity database, signing keys, SMTP or outbox credentials. Both
+roles keep the same CORS, rate limits, proxy trust, health and metrics
+contract. Change routing and roles together.
