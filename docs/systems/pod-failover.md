@@ -65,3 +65,30 @@ ceiling of two removes the HPA for that deployment.
 - All replicas depend on shared stores. Database outages can make every
   API unready. Check PostgreSQL and CockroachDB health before scaling out
   further. Redis fallback and its tradeoffs are [documented separately](horizontal-scaling.md).
+
+## What a learner sees
+
+When a pod stops, the EndpointSlice controller updates the ready backend
+list. NGINX re-resolves headless Service names every two seconds. DNS
+caches and failure detection can delay removal. A failed upstream attempt
+can take a peer out of rotation for five seconds while another peer exists.
+A healthy replacement joins automatically after readiness and discovery.
+
+| Request at the instant of failure | Gateway behavior |
+| --- | --- |
+| GET, HEAD or OPTIONS | At most two upstream attempts in total on connection errors, timeouts, malformed headers or HTTP 502/503/504. A retry needs another peer and must happen before response data reaches the client. |
+| HTTP 429 or validation failure | Return the original response. Preserve the rate limiter's cooldown. |
+| POST, PATCH, PUT or DELETE | Send once. A lost response can mean the write already committed. The client keeps unresolved lesson saves and retries the original completion ID. Other actions need their own recovery semantics. |
+| Response already streaming | An interrupted connection can fail. A new request can reach a healthy replica. |
+
+For backends with a floor of two or more, NGINX uses a 250 ms connection
+timeout within the cluster. It waits up to 800 ms between course response
+reads and four seconds for other reads. The retry windows are 1.1 and
+4.5 seconds respectively. These settings leave room for another attempt
+within the client's typical 2.4 and 10 second deadlines. They cannot
+guarantee total latency. Tune against actual network and database timing.
+One-pod floors retain the original connect and read timeouts.
+
+Inspect edge access logs for `upstream=503, 200` to identify a successful
+retry. Check the failed backend, pool saturation and endpoint membership
+if retries persist. Another pod cannot repair an unavailable shared store.
