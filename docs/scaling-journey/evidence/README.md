@@ -136,3 +136,59 @@ only simultaneous HTTP 503s.
 ---
 
 [Scaling Rugo](../README.md) · [← Protecting lesson saves](../07-protecting-saves.md)
+
+## Fixed demand and deep rank comparisons
+
+[Chapter 8](../08-capacity-under-fixed-demand.md) uses the same
+two-process allowance as chapter 7. The merged application is `3c229ac`.
+The grouped build is `5d926d4`. The wider page experiment adds `d3d92d8`.
+The combined fixed-rate build adds strong profile measurements
+as in `8fea870`. The final gameplay repeat includes the cancellation
+bound from `cb299a6`.
+
+- [Fixed arrivals](fixed-rate.csv) lists steps in execution order. The
+  merged and grouped trials used individually selected rates. The combined
+  build used the [search](../../../tests/scale/ceiling.py). Each stage
+  starts with empty scores. Times are milliseconds. Error and validity
+  columns are fractions. HTTP measurements exclude warmup. The ledger and
+  lease counts include warmup. `result` lists failed gates. A dropped
+  arrival can fail both the arrival and the scheduled-ID checks.
+- The nominal count is rate times total seconds. Compare `offered` minus
+  `started` to `missing`. k6 can report an additional dropped tick at
+  the closing boundary. The grouped 50/s sample had 54 unstarted scheduled
+  cycles and 55 reported drops. The generator discards any extra iteration
+  before sending another clear. Any reported drop fails the stage. The generator selects measured
+  cycles by iteration number. Drops during warmup can delay the first
+  measured cycle. A failed run with drops therefore has a nominal window,
+  and its timing percentiles cover the work that actually started.
+- [Resource budgets](resource-budgets.csv) use the combined build only.
+  The [exporter](../../../tests/scale/budget.py) summarizes both APIs'
+  measured connection holds, including canceled work. Costs use finished
+  cycles as the denominator. A failed window has no extrapolated rates.
+  CPU includes the host's other work within the shared quota.
+- [Deep ranks](deep-ranks.csv) follows the chapter 5 ranking procedure.
+  The public tests use five samples at each depth per build and the
+  private test uses three. Each group of measurements runs in order.
+  The two runs reseed the fixtures. There is no concurrent gameplay.
+- [Gameplay](gameplay-1500.csv) and [probe pairs](paired-1500.csv) use
+  1,500 virtual learners, 30 s warmup and 90 s measured. The gameplay
+  generator sleeps while typing and refreshes sessions. It does not
+  schedule a fixed number of completions. Percentages here use 0–100.
+
+One additional 40/s confirmation is excluded. A change to the shell
+runner during that experiment prevented the end-of-run metrics export.
+An independent reconciliation before the next stage matched all 4,800
+scheduled completions. The complete repeat appears in the dataset.
+
+The final fixed-rate control `workers384-42` repeats the 42/s confirmation
+with 384 workers after the search. The fixed-rate and gameplay columns
+`league_429` and `league_500` sum HTTP responses from both API processes
+over their full lifetimes, including warmup. They can include requests
+canceled as a gameplay window ends. The codes alone do not distinguish
+account limits from an overloaded page queue.
+
+[Gameplay lease timings](leases-1500.csv) include all recorded phases
+from process startup to the end of each window. Strong profile timing
+was introduced on the revised build. Mean wait uses successful acquisitions
+and mean hold uses releases, each with its own denominator. The measured
+HTTP percentages exclude the 30 seconds of warmup.

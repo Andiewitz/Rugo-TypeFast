@@ -15,6 +15,7 @@ import sys
 import time
 
 from capacity import passed
+from budget import cpu_snapshot
 
 WARMUP = 30
 DURATION = 90
@@ -33,13 +34,14 @@ def ping(port):
     return status, round((time.monotonic() - start) * 1000, 1)
 
 
-def sample(process, folder):
-    # result.tmp is opened immediately before k6 starts. The first 30
+def sample(process, folder, warmup=WARMUP, duration=DURATION):
+    # result.tmp is opened immediately before k6 starts. The initial
     # seconds cover warmup. Never include an API startup or shutdown probe.
     while not (folder / "result.tmp").exists():
         if process.poll() is not None:
             raise RuntimeError("Lab exited before k6 started")
         time.sleep(.1)
+    cpu = cpu_snapshot()
     origin = time.monotonic()
     with ThreadPoolExecutor(2) as pool, (folder / "pairs.csv").open("w") as output:
         writer = csv.writer(output, lineterminator="\n")
@@ -47,13 +49,17 @@ def sample(process, folder):
         while process.poll() is None:
             start = time.monotonic()
             elapsed = start - origin
-            if elapsed >= WARMUP + DURATION:
+            if elapsed >= warmup + duration:
                 break
             a, b = pool.map(ping, (15801, 15802))
-            if elapsed >= WARMUP:
+            if elapsed >= warmup:
                 writer.writerow([round(elapsed, 2), *a, *b])
                 output.flush()
-            time.sleep(max(0, 3 - (time.monotonic() - start)))
+            remaining = warmup + duration - (time.monotonic() - origin)
+            time.sleep(max(0, min(remaining, 3 - (time.monotonic() - start))))
+    end = cpu_snapshot()
+    if cpu and end:
+        (folder / "cpu.json").write_text(json.dumps([cpu, end]))
 
 
 def summarize(folder, learners, view):

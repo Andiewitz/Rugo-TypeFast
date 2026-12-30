@@ -6,6 +6,10 @@ before comparing deployments.
 
 [First campaign](horizontal-scaling-results.md) · [Optimized build and rollout recommendation](scaling-throughput-results.md)
 
+The Go job in CI runs the shell syntax check, Go ledger unit tests and
+Python search and reporting tests. Load campaigns remain opt-in on
+disposable hosts.
+
 ## Run
 
 From the repository root on Linux, use Go as pinned in `go.work`, Python 3,
@@ -115,3 +119,86 @@ The separate Go integration test `TestReplicaHandoff` discards the response
 after API A completes a lesson. It retries the same ID on B and verifies
 attempt count, clears, XP, lesson count and seconds in CockroachDB. It
 requires the integration databases and Redis described in the test harness.
+
+## Fixed arrivals and durable results
+
+With the same prepared binaries, schedule 30 cycles per second across 900
+accounts. Use a fresh directory. Keep the entire stage within one UTC day.
+
+```bash
+LAB_LAYOUT=monolith WARMUP=10 SECONDS_RUN=30 CYCLES_PER_SECOND=30 \
+  tests/scale/lab.sh "$LAB/fixed-30" 2 900
+```
+
+Each cycle uses a pre-issued session to fetch a lesson, save a clear, fetch
+progress and read personal standing. Every third cycle adds the profile.
+Accounts rotate every 30 seconds. The virtual users issue requests without
+typing delays. The older gameplay test still covers refresh and think time.
+
+Each route and the aggregate must stay below 500 ms p95, 1 s p99 and 1%
+invalid responses. Any missed arrival fails the stage. The generator caps
+concurrency at 384 workers. If workers run out, examine dropped iterations
+and CPU before blaming the API. The lab checks every scheduled completion
+ID including warmup against its expected account, then compares the stored
+attempts with clears, time, daily awards and activity. Missing includes
+unsent arrivals. The summary in `ledger.json` contains only counts.
+Exit 99 means a threshold or reconciliation failed. Other failures invalidate
+the experiment. Never publish the session file or raw logs.
+
+### Search the fixed-rate boundary
+
+```bash
+python3 -B tests/scale/ceiling.py "$LAB/search" --rates 20 30 40 50 60 --resolution 2 --confirm 180
+```
+
+A short step has 10 s warmup and 30 s measured by default. The search
+stops at the first failure, halves the interval to within two cycles/s
+and tries passing candidates in descending order with a longer window
+and 30 s warmup. Both replicas must answer every readiness sample with
+200. Each step gets new processes and fixtures. See `stages.csv` for the
+observed range. Repeat with a fresh directory to measure variability.
+If all requested steps passed, the fastest one is a lower bound. A run
+with no confirmed candidate exits 99. Interrupted or invalid stages abort
+the campaign. The search assumes an approximate boundary and cannot
+establish a theoretical maximum on a shared host.
+
+### Estimate resource limits
+
+Run `python3 -B tests/scale/budget.py "$LAB/search"` after a fixed-rate
+campaign. It requires the six instrumented operations on each process.
+It sums measured learning connection time including retries, probes and
+cancellations, excludes time spent waiting for a connection and divides
+by finished cycles including warmup. For passing windows the two estimates
+in cycles/s assume constant per-cycle costs and the same traffic mix.
+
+- `pooled_bound` divides the four available slots by seconds held per cycle.
+- `busier_bound` divides two slots by the larger process contribution per
+  cycle. Routing, locks, unmeasured work and latency limits can lower it.
+- With a finite Linux cgroup v2 quota, `cpu_pct` measures total use of that
+  allocation across the approximate k6 window. It includes other processes
+  in that cgroup. `throttled_period_pct` is the share of accounting periods
+  where throttling occurred. Neither measures time lost to CPU contention
+  outside the guest. Missing CPU values indicate unavailable counters.
+- `cpu_projection` divides the passing arrival rate by the fraction of CPU
+  consumed. This assumes proportional CPU demand, includes the generator
+  when it shares the quota, and ignores any increase in work under load.
+  It indicates where to retest with a dedicated generator.
+
+### Check whether the generator ran out of workers
+
+By default k6 allocates three workers per cycle/s, with a minimum of 32
+and maximum of 384. To repeat an overloaded step with more headroom,
+hold the rate, accounts, API binary and stores constant. Run the two
+commands sequentially and keep the runner files unchanged during a stage.
+
+```bash
+for workers in 126 384; do
+  LAB_LAYOUT=monolith WARMUP=30 SECONDS_RUN=90 CYCLES_PER_SECOND=42 \
+    FIXED_WORKERS="$workers" tests/scale/lab.sh "$LAB/workers-$workers" 2 1260
+done
+```
+
+These single stages check responses and the ledger. To include paired
+readiness measurements, set `FIXED_WORKERS` on a fresh search instead.
+Extra workers also consume CPU and memory. Compare missed starts, p95,
+p99 and database holds together before changing the server budget.

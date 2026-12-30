@@ -64,13 +64,15 @@ services/observability/
 
 Each process tracks `rugo_user_learning_in_flight` by operation and phase.
 The `rugo_user_learning_phase_seconds` histogram also labels the outcome.
-Compare `save`, `snapshot`, `league_totals`, `league_page` and `probe`.
+Compare `save`, `snapshot`, `profile`, `league_totals`, `league_page` and
+`probe`. The `profile` series covers strong course-record reads, including
+fallback from a failed follower timestamp.
 Acquisition includes opening a connection when the pool is cold.
 Hold time runs until release, including rollback or commit. A retry has
 a separate lease. The hold outcome describes releasing the connection,
 not whether the application returned a successful response. Check HTTP
-statuses separately. Course material, imports and profile aggregates can
-also use this pool and are outside these five operation measurements.
+statuses separately. Course material, imports and successful public profile
+follower reads can also use this pool outside these six measurements.
 
 For example, the following estimates the number of connections occupied
 on average per operation over five minutes, summed across scraped replicas.
@@ -85,7 +87,11 @@ or acquisition attempts, with 16 waiting places per slot. The process
 spends up to two seconds across admission and pool acquisition per checkout.
 The query still uses its own deadline. The shared pool remains available
 to saves, personal totals and probes, though they can still queue behind
-other work. A single indexed totals lookup bypasses the page queue.
+other work. Personal totals bypass the page queue. Under contention,
+one `league_totals` lease can cover up to 64 waiting readers on a single
+UTC day. Compare leases to HTTP request counts to detect grouping. A shared
+lookup that runs out of its three-second budget reports a canceled phase
+and returns `league_busy` to remaining readers.
 One-connection deployments have no spare slot.
 
 Check for `full` or `timeout` in admission and `timeout` in acquisition.

@@ -171,7 +171,7 @@ func TestOnlyFirstPageWaitsForOtherLearners(t *testing.T) {
 func TestDeepRankProjectionAndWithdrawal(t *testing.T) {
 	ids := &fakeProfiles{}
 	scores := &fakeProgress{totals: progress.DailyTotals{Lessons: 1}}
-	const count = pageSize + rankPageSize + 1
+	const count = pageSize + deepRankPageSize + 1
 	for i := range count {
 		id := uuid.New()
 		saved := publicProfile(id, id.String())

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"typefast/services/user/internal/apperr"
+	"typefast/services/user/internal/progress"
 	"typefast/services/user/internal/storage/cockroach"
 )
 
@@ -37,6 +38,9 @@ func TestLearningCheckoutLifecycle(t *testing.T) {
 	if _, err := store.ReadSnapshot(ctx, id, day); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := store.ReadCourseRecord(ctx, id, day, progress.OwnerView); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.ProgressOnDay(ctx, id, day); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +52,7 @@ func TestLearningCheckoutLifecycle(t *testing.T) {
 	if _, err := store.ReadSnapshot(stopped, id, day); err == nil {
 		t.Fatal("expected canceled read")
 	}
-	for _, operation := range []string{"probe", "save", "snapshot", "league_totals", "league_page"} {
+	for _, operation := range []string{"probe", "save", "snapshot", "profile", "league_totals", "league_page"} {
 		n := observed[operation+"/acquire/acquired"]
 		if n == 0 || observed[operation+"/hold/released"] != n {
 			t.Errorf("unbalanced %s: %v", operation, observed)

@@ -24,6 +24,12 @@ case still took **1.82 seconds**. The same project exposed a second cost
 when we tried to protect lesson saves. Our first queue refused more than
 2,500 standings requests. We kept measuring until we understood why.
 
+The [next experiment](08-capacity-under-fixed-demand.md) reduced that
+public scan from 132 pages to 34. It also revealed a measurement problem.
+At 45 scheduled lessons per second all 1,800 saves were present and the
+overall request p95 was 384 ms. Personal standing alone took 573 ms at
+p95. Measuring each route changed the release decision.
+
 ## What changed
 
 Across the first three scaling pull requests, we kept one Go application as the
@@ -40,7 +46,7 @@ optional independent course delivery and recovery after a pod failure.
 | Can a whole class save at once? | On one shared address the first burst accepted 10 of 30 attempts. The revised policy accepted all 30 with Redis available. |
 | What still fails? | High pressure can remove both replicas from service. Exact personal ranks still require deep reads on large public boards. |
 
-**Scope.** The earlier application changes reached Railway. Chapter 7 covers a development branch tested locally. Terraform, Helm,
+**Scope.** The earlier application changes reached Railway. PR #68 merged into main. Chapters 7 and 8 report local tests. Terraform, Helm,
 NGINX and an optional database index rewrite were prepared for an Oracle
 deployment. The load measurements come from a shared lab machine and the
 pod drills ran on disposable Kubernetes clusters. Production capacity and
@@ -57,6 +63,7 @@ Oracle failover remain unverified.
 | [5 · Where it breaks](05-where-it-breaks.md) | Paired readiness failures, a classroom behind one address and the cost of ranking private scores |
 | [6 · Next decisions](06-next-decisions.md) | Proposed changes, failure budgets and the measurements needed before claiming higher capacity |
 | [7 · Protecting lesson saves](07-protecting-saves.md) | Two failed queue designs, how the database read boundary changed the result, and the limits of the fix |
+| [8 · Capacity under fixed demand](08-capacity-under-fixed-demand.md) | A missed arrival, a missing write and a slow response require different evidence. How CPU and SQL constrain the same workload |
 | [Measurement record](evidence/README.md) | Gameplay windows, paired probes, rank timings, classroom bursts and connection budget checks |
 
 ## Revision history
@@ -68,6 +75,7 @@ Oracle failover remain unverified.
 | [#65](https://github.com/Andiewitz/Rugo-TypeFast/pull/65) · `af20308` | Reduced database round trips and measured the tradeoffs |
 | [#66](https://github.com/Andiewitz/Rugo-TypeFast/pull/66) · `e0d7a3d` | Added the optional Oracle deployment path and automated pod recovery tests |
 | [#67](https://github.com/Andiewitz/Rugo-TypeFast/pull/67) · `14454a0` | Published the case history and the first 71 gameplay windows |
+| [#68](https://github.com/Andiewitz/Rugo-TypeFast/pull/68) · `3c229ac` | Bounded score-page pressure, separated personal standing, and reduced the cost of ranking private boards |
 
 This account covers work through 30 December 2026. Later targets appear
 only as proposals. The [operating documentation](../systems/horizontal-scaling.md)

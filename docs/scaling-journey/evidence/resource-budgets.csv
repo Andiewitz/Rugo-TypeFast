@@ -1,0 +1,8 @@
+stage,cycles,result,cpu_cores,cpu_pct,throttled_period_pct,hold_a_s,hold_b_s,save_ms,snapshot_ms,profile_ms,league_totals_ms,league_page_ms,probe_ms,total_ms,pooled_bound,busier_bound,cpu_projection
+step-40,1600,pass,4.0,79.61,23.5,53.888,51.509,35.667,12.436,4.451,5.421,7.787,0.111,65.873,60.72,59.38,50.24
+step-45,1800,standing,4.0,88.79,27.25,67.114,67.517,42.295,14.741,5.342,5.157,7.187,0.073,74.795,,,
+step-42,1680,pass,4.0,90.02,41.25,67.216,67.485,45.843,15.052,5.525,5.257,8.423,0.08,80.179,49.89,49.79,46.66
+step-43,1380,arrivals+ledger+readiness+responses+all+save+progress+standing+profile,4.0,94.34,51.74,76.533,76.95,68.147,24.578,9.266,4.346,4.73,0.153,111.22,,,
+confirm-42,4893,arrivals+ledger,4.0,92.2,37.5,215.357,216.246,48.415,16.503,6.075,5.031,12.031,0.154,88.208,,,
+confirm-40,4800,pass,4.0,87.31,29.08,194.743,195.139,42.151,13.994,5.387,5.807,13.792,0.094,81.225,49.25,49.2,45.81
+workers384-42,5040,readiness+all+save+progress+standing+profile,4.0,92.79,45.5,216.899,218.308,49.09,16.668,6.181,4.667,9.606,0.137,86.351,,,

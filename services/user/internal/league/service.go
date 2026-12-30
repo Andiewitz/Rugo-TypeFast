@@ -25,6 +25,9 @@ const (
 	pageSize = 128
 	// A rank-only page carries UUIDs instead of full profile objects.
 	rankPageSize = 768
+	// Once a reader follows a cursor, trade a larger bounded ID list for
+	// fewer serialized trips through both stores on long public boards.
+	deepRankPageSize = 3072
 )
 
 // Entry is one visible row on the daily board.
@@ -137,27 +140,27 @@ func (s *Service) daily(ctx context.Context, userID uuid.UUID, displayLimit int)
 			return Board{}, err
 		}
 		rows := batch.scores
-		for _, row := range rows {
-			var saved profile.Profile
-			var ok bool
-			if rankOnly {
-				_, ok = batch.members[row.UserID]
-			} else {
-				saved, ok = batch.visible[row.UserID]
+		if rankOnly {
+			if batch.findRank(userID, rank, &me) {
+				break
 			}
-			if !ok {
-				continue
-			}
-			rank++
-			if row.UserID == userID && optedIn {
-				me.Rank = rank
-				me.Lessons, me.BestWPM, me.XP = row.Lessons, row.BestWPM, row.XP
-			}
-			if len(entries) < displayLimit {
-				entries = append(entries, Entry{
-					Rank: rank, Handle: saved.Handle, DisplayName: saved.DisplayName,
-					AvatarURL: saved.AvatarURL, Lessons: row.Lessons, XP: row.XP, BestWPM: row.BestWPM,
-				})
+			rank += len(batch.members)
+		} else {
+			for _, row := range rows {
+				saved, ok := batch.visible[row.UserID]
+				if !ok {
+					continue
+				}
+				rank++
+				if row.UserID == userID && optedIn {
+					me.setRank(rank, row)
+				}
+				if len(entries) < displayLimit {
+					entries = append(entries, Entry{
+						Rank: rank, Handle: saved.Handle, DisplayName: saved.DisplayName,
+						AvatarURL: saved.AvatarURL, Lessons: row.Lessons, XP: row.XP, BestWPM: row.BestWPM,
+					})
+				}
 			}
 		}
 		if batch.complete || len(rows) < batch.limit {
@@ -172,4 +175,9 @@ func (s *Service) daily(ctx context.Context, userID uuid.UUID, displayLimit int)
 		Entries:  entries,
 		Me:       me,
 	}, nil
+}
+
+func (m *Me) setRank(rank int, score progress.DailyBoardEntry) {
+	m.Rank = rank
+	m.Lessons, m.BestWPM, m.XP = score.Lessons, score.BestWPM, score.XP
 }

@@ -70,6 +70,11 @@ jobs:
         run: go -C services/user vet ./...
       - name: Unit tests with the race detector
         run: npm run test:ci
+      - name: Test the scaling lab without traffic
+        run: |
+          bash -n tests/scale/lab.sh
+          go -C tests test ./scale -count=1
+          python3 -B -m unittest discover -s tests/scale
       - name: Build binaries
         run: go -C services/user build ./...
 

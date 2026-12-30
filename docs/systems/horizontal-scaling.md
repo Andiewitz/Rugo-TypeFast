@@ -28,6 +28,20 @@ balancer or change Railway settings.
    current edition for a minute. Publish changed prompts under a new edition
    ID. Generated rounds use `no-store`. Edition metadata supports ETags.
 
+### Grouping personal totals under contention
+
+With an idle CockroachDB connection, the API reads one learner by primary
+key. If the pool is occupied, up to 64 waiting readers on the same UTC day
+can share a checkout. The first reader starts acquisition immediately.
+The group closes before SQL begins. A new request after a save cannot join
+a query that already took its snapshot. Each caller receives only the row
+for its verified user ID. Missing scores return zero and SQL failures
+propagate to the whole group.
+
+Canceling the first request leaves the others running. Canceling the final
+one cancels the lookup. A grouped lookup has a three-second deadline and
+reports `league_busy` on timeout. Replicas share no local result cache.
+
 ## Simultaneous classroom saves
 
 One shared school address can now submit a burst of 40 authorized completions
@@ -47,6 +61,21 @@ divisor of seven a cold local bucket admits five verified saves per address
 and one per account. The client should honor `Retry-After` and reuse the
 same completion ID. Confirm trusted proxy settings before deployment.
 An entire installation appearing as a single address can still be throttled.
+
+## Reading a long public leaderboard
+
+A page that needs names or avatars asks for at most 128 scores. A personal
+standing starts with up to 768 scores and asks PostgreSQL only for eligible
+account IDs. Once there is a cursor, rank-only queries use up to 3,072 IDs
+per trip. The cursor remains the final raw score, including a hidden one.
+A fully hidden page can therefore advance without adding anyone to the rank.
+
+A daily score is unique per account. If the learner is absent from a
+page's eligible set, its size is the exact number of ranks to add. Only
+the page containing the viewer needs an ordered walk to find their
+position. The IDs come from a fresh visibility query for each page.
+The larger window trades more work in a single checkout for fewer trips
+at depth. Watch the lease histogram under simultaneous deep requests.
 
 ## When most scores are private
 

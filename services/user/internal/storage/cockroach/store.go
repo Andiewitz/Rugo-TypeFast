@@ -17,6 +17,7 @@ const DefaultEdition = "typing-v4"
 type Store struct {
 	pool    *pgxpool.Pool
 	league  leagueGate
+	totals  totalsQueue
 	edition string
 	// onRead, when set, fires once per read with "strong" or "follower"
 	// (Stage 5). The API wiring attaches the Prometheus counter.

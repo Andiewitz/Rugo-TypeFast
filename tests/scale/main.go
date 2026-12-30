@@ -33,7 +33,19 @@ func check(err error) {
 func main() {
 	replicas := flag.Int("replicas", 1, "API process count")
 	learners := flag.Int("learners", 25, "Number of unique accounts")
+	expected := 0
+	flag.Func("verify", "Reconcile fixed-rate attempts instead of seeding or serving", func(value string) error {
+		n, err := strconv.Atoi(value)
+		if err != nil || n <= 0 || n > 1800000 {
+			return fmt.Errorf("invalid expected attempt count")
+		}
+		expected = n
+		return nil
+	})
 	flag.Parse()
+	if flag.NArg() != 0 {
+		log.Fatal("unexpected arguments")
+	}
 	cfg, err := config.Load()
 	check(err)
 	if cfg.Env != "test" || cfg.DatabaseURL != "postgres://postgres@127.0.0.1:15532/scale_test?sslmode=disable" ||
@@ -42,7 +54,10 @@ func main() {
 		*learners < 1 || *learners > 65535 || (*replicas != 1 && *replicas != 2 && *replicas != 4) {
 		log.Fatal("requires the isolated capacity lab")
 	}
-	seed(cfg, *learners)
+	prepare(cfg, *learners, expected)
+	if expected > 0 {
+		return
+	}
 	var round atomic.Uint64
 	proxies := make([]*httputil.ReverseProxy, *replicas)
 	for i := range proxies {
@@ -76,7 +91,7 @@ func main() {
 	check(srv.ListenAndServe())
 }
 
-func seed(cfg config.Config, count int) {
+func prepare(cfg config.Config, count, expected int) {
 	ctx := context.Background()
 	pg, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	check(err)
@@ -92,6 +107,15 @@ func seed(cfg config.Config, count int) {
 		if !ready {
 			log.Fatal("missing isolated capacity lab marker")
 		}
+	}
+	if expected > 0 {
+		report, err := reconcile(ctx, pg, cr, count, expected)
+		check(err)
+		check(json.NewEncoder(os.Stdout).Encode(report))
+		if !report.passed() {
+			os.Exit(99)
+		}
+		return
 	}
 	// Every comparison starts with the same empty score tables.
 	_, err = cr.Exec(ctx, "TRUNCATE TABLE level_progress,progress_daily,attempts,carried_totals,activity_days")

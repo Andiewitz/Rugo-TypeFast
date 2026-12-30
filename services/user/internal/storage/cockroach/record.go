@@ -44,7 +44,12 @@ func (s *Store) ReadCourseRecord(ctx context.Context, id uuid.UUID, monday time.
 			return progress.CourseRecord{}, err
 		}
 	}
-	if err := read(s.pool); err != nil {
+	conn, release, err := s.checkout(ctx, "profile")
+	if err != nil {
+		return progress.CourseRecord{}, err
+	}
+	defer release()
+	if err := read(conn); err != nil {
 		return progress.CourseRecord{}, err
 	}
 	s.recordRead("strong")

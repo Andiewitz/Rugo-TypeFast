@@ -132,6 +132,9 @@ func (s *Service) fillPage(ctx context.Context, key pageKey, batch *page, seal f
 	batch.limit = pageSize
 	if key.rankOnly {
 		batch.limit = rankPageSize
+		if key.hasCursor {
+			batch.limit = deepRankPageSize
+		}
 	}
 	rows, err := s.progress.DailyLeaderboard(ctx, key.day, batch.limit, after, seal)
 	if err != nil || len(rows) == 0 {
@@ -180,4 +183,24 @@ func (s *Service) identify(ctx context.Context, batch *page, rows []progress.Dai
 		}
 	}
 	return nil
+}
+
+// Each UTC day has at most one row per account. The membership lookup
+// returns the eligible subset of exactly those rows. Readers outside that
+// subset can count the entire page without walking its scores again.
+func (p *page) findRank(id uuid.UUID, rank int, me *Me) bool {
+	if _, ok := p.members[id]; !ok {
+		return false
+	}
+	for _, row := range p.scores {
+		if _, ok := p.members[row.UserID]; !ok {
+			continue
+		}
+		rank++
+		if row.UserID == id {
+			me.setRank(rank, row)
+			return true
+		}
+	}
+	return false
 }
