@@ -78,3 +78,16 @@ on average per operation over five minutes, summed across scraped replicas.
 ```promql
 sum by (operation) (rate(rugo_user_learning_phase_seconds_sum{phase="hold"}[5m]))
 ```
+
+League totals and pages also report an `admission` phase. Each process
+allows at most `max(1, LEARNING_MAX_CONNS - 1)` simultaneous league leases
+or acquisition attempts, with 16 waiting places per slot. The process
+spends up to 200 ms across admission and pool acquisition per checkout.
+The query still uses its own deadline. The shared pool remains available
+to saves and probes, though they can still queue behind other work.
+One-connection deployments have no spare slot.
+
+Check for `full` or `timeout` in admission and `timeout` in acquisition.
+These return HTTP 429 with `league_busy` and `Retry-After: 1`. Track them
+separately from account or network limits. Only retry the standings read.
+Once every caller leaves a shared read, the API cancels the batch.

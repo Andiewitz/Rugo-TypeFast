@@ -22,6 +22,9 @@ type pageKey struct {
 }
 
 type page struct {
+	// The queue mutex protects readers, including after dispatch.
+	readers int
+	cancel  context.CancelFunc
 	ready   chan struct{}
 	limit   int
 	members map[uuid.UUID]struct{}
@@ -50,6 +53,9 @@ func newPageQueue() pageQueue {
 func (s *Service) SetPageRecorder(observe func(bool)) { s.pages.observe = observe }
 
 func (s *Service) readPage(ctx context.Context, day time.Time, after *progress.DailyBoardEntry, rankOnly bool) (*page, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	key := pageKey{day: day, rankOnly: rankOnly}
 	if after != nil {
 		key.hasCursor = true
@@ -58,9 +64,11 @@ func (s *Service) readPage(ctx context.Context, day time.Time, after *progress.D
 	q := &s.pages
 	q.mu.Lock()
 	delay := time.Millisecond
+	var read context.Context
 	batch, joined := q.waiting[key]
 	if !joined {
 		batch = &page{ready: make(chan struct{})}
+		read, batch.cancel = context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		q.waiting[key] = batch
 		// Let nearby board opens share the first page under load. Later
 		// pages already have a synchronized group and need no extra wait.
@@ -72,6 +80,7 @@ func (s *Service) readPage(ctx context.Context, day time.Time, after *progress.D
 			q.lastStart = now
 		}
 	}
+	batch.readers++
 	q.mu.Unlock()
 	if q.observe != nil {
 		q.observe(joined)
@@ -79,16 +88,30 @@ func (s *Service) readPage(ctx context.Context, day time.Time, after *progress.D
 	if !joined {
 		q.schedule(delay, func() {
 			q.mu.Lock()
+			// The last reader may have left and a new batch may
+			// already own the same cursor.
+			if q.waiting[key] != batch {
+				q.mu.Unlock()
+				return
+			}
 			delete(q.waiting, key)
 			q.mu.Unlock()
 			defer close(batch.ready)
-			read, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-			defer cancel()
+			defer batch.cancel()
 			batch.err = s.fillPage(read, key, batch)
 		})
 	}
 	select {
 	case <-ctx.Done():
+		q.mu.Lock()
+		batch.readers--
+		if batch.readers == 0 {
+			if q.waiting[key] == batch {
+				delete(q.waiting, key)
+			}
+			batch.cancel()
+		}
+		q.mu.Unlock()
 		return nil, ctx.Err()
 	case <-batch.ready:
 		return batch, batch.err

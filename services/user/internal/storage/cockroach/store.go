@@ -16,6 +16,7 @@ const DefaultEdition = "typing-v4"
 // settings mirror the Postgres store; CockroachDB group pools separately.
 type Store struct {
 	pool    *pgxpool.Pool
+	league  leagueGate
 	edition string
 	// onRead, when set, fires once per read with "strong" or "follower"
 	// (Stage 5). The API wiring attaches the Prometheus counter.
@@ -61,7 +62,7 @@ func NewWithPool(ctx context.Context, databaseURL, edition string, maxConns int3
 	if err != nil {
 		return nil, err
 	}
-	return &Store{pool: pool, edition: edition}, nil
+	return &Store{pool: pool, edition: edition, league: newLeagueGate(maxConns)}, nil
 }
 
 // Edition is the store's current published edition.

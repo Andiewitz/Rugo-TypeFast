@@ -116,7 +116,7 @@ func readCarried(row pgx.Row) (progress.Totals, error) {
 // ProgressOnDay reads the same UTC bucket used by the leaderboard cursor.
 // The primary key guarantees at most one rollup per account and day.
 func (s *Store) ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error) {
-	conn, release, err := s.checkout(ctx, "league_totals")
+	conn, release, err := s.leagueCheckout(ctx, "league_totals")
 	if err != nil {
 		return progress.DailyTotals{}, err
 	}
@@ -157,7 +157,7 @@ func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, 
 		args = append(args, after.Lessons, after.BestWPM, after.XP, after.UserID)
 	}
 	query += ` ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC LIMIT $2`
-	conn, release, err := s.checkout(ctx, "league_page")
+	conn, release, err := s.leagueCheckout(ctx, "league_page")
 	if err != nil {
 		return nil, err
 	}

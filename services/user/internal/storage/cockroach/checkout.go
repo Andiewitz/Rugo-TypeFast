@@ -22,11 +22,17 @@ func (s *Store) measure(operation, phase string) func(string) {
 // checkout measures a single lease, including transaction cleanup. Each retry
 // starts a new measurement so backoff is never billed as connection time.
 func (s *Store) checkout(ctx context.Context, operation string) (*pgxpool.Conn, func(), error) {
+	return s.acquire(ctx, ctx, operation)
+}
+
+func (s *Store) acquire(ctx, wait context.Context, operation string) (*pgxpool.Conn, func(), error) {
 	acquired := s.measure(operation, "acquire")
-	conn, err := s.pool.Acquire(ctx)
+	conn, err := s.pool.Acquire(wait)
 	if err != nil {
 		if ctx.Err() != nil {
 			acquired("canceled")
+		} else if wait.Err() != nil {
+			acquired("timeout")
 		} else {
 			acquired("failed")
 		}
