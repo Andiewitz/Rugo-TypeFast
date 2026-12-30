@@ -36,7 +36,7 @@ class Edge(unittest.TestCase):
             self.assertEqual(svc["spec"]["externalTrafficPolicy"], "Local")
             annotations = svc["metadata"]["annotations"]
             prefix = "oci-network-load-balancer.oraclecloud.com/"
-            self.assertEqual(annotations[prefix + "is-internal"], str(mode == "internal").lower())
+            self.assertEqual(annotations[prefix + "internal"], str(mode == "internal").lower())
             self.assertEqual(annotations[prefix + "is-preserve-source"], "true")
 
     def test_monolith_has_no_course_dns_dependency(self):

@@ -17,7 +17,7 @@ metadata:
   {{- if $external }}
   annotations:
     oci.oraclecloud.com/load-balancer-type: "nlb"
-    oci-network-load-balancer.oraclecloud.com/is-internal: {{ eq $edge.exposure "internal" | quote }}
+    oci-network-load-balancer.oraclecloud.com/internal: {{ eq $edge.exposure "internal" | quote }}
     oci-network-load-balancer.oraclecloud.com/is-preserve-source: "true"
     oci-network-load-balancer.oraclecloud.com/subnet: {{ required "set edge.subnetID to the OKE load balancer subnet" $edge.subnetID | quote }}
   {{- end }}
