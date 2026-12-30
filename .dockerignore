@@ -16,3 +16,8 @@ coverage
 dist
 .astro
 .vite
+infra
+deploy
+**/.terraform
+**/*.tfstate*
+**/*.tfvars*

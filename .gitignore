@@ -52,3 +52,14 @@ test-results/
 *.swo
 .DS_Store
 Thumbs.db
+
+# Terraform runtime, local deployment inputs and rendered plans
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
