@@ -40,9 +40,9 @@ jobs:
           tests/deploy/sharding.sh
 
   scaling:
-    name: Kubernetes scale out and back
+    name: Kubernetes scaling and pod failover
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6

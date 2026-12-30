@@ -72,3 +72,33 @@ class Availability(unittest.TestCase):
             for small in ("budgets.postgres=13", "budgets.learning=13"):
                 error = render(*BUDGETS, small, split=split, ha=True, invalid=True)
                 self.assertIn("Need PostgreSQL 14 and learning 14", error)
+
+
+class FailureDrill(unittest.TestCase):
+    def test_broken_connection_during_handoff_is_reported(self):
+        from pod_failover import check_samples
+
+        self.assertEqual(check_samples([200] * 40, 200, "courses"), 0)
+        codes = [401] * 12 + [0, 502] + [401] * 26
+        self.assertEqual(check_samples(codes, 401, "api"), 2)
+
+    def test_short_run_bad_baseline_auth_bypass_or_late_errors_fail(self):
+        from pod_failover import check_samples
+
+        for codes in ([401] * 39, [0] + [401] * 39,
+                      [401] * 14 + [200] + [401] * 25, [401] * 39 + [503],
+                      [401] * 14 + [504] * 4 + [401] * 22):
+            with self.subTest(codes=codes):
+                with self.assertRaises(RuntimeError):
+                    check_samples(codes, 401, "api")
+
+    def test_only_the_last_peer_gets_credit_for_a_success(self):
+        from unittest.mock import patch
+        from pod_failover import routed_to
+
+        line = "10.2.0.1 GET /v1/progress 401 0.01 10.2.0.2:3001, 10.2.0.3:3001 upstream=503, 401"
+        with patch("pod_failover.kubectl", return_value=line):
+            for ip, served in (("10.2.0.2", False), ("10.2.0.3", True)):
+                pod = {"status": {"podIP": ip}}
+                self.assertEqual(routed_to("api", pod, "/v1/progress", 401, "now"), served)
+                self.assertFalse(routed_to("api", pod, "/v1/profile", 401, "now"))

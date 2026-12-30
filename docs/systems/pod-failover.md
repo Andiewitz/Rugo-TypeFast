@@ -92,3 +92,24 @@ One-pod floors retain the original connect and read timeouts.
 Inspect edge access logs for `upstream=503, 200` to identify a successful
 retry. Check the failed backend, pool saturation and endpoint membership
 if retries persist. Another pod cannot repair an unavailable shared store.
+
+## Failure rehearsal
+
+The [deployment workflow](../../.github/workflows/deployment-checks.yml)
+runs `tests/deploy/kind.sh` on a disposable runner. It exercises scaling
+from one course pod to two and back before installing the availability
+profile. An in-cluster client then opens fresh TLS connections through the
+gateway Service. A port-forward would stay pinned to one gateway.
+
+The drill forces the removal of a serving core, course and gateway pod,
+one at a time. It checks the authenticated progress endpoint returns 401
+to an anonymous client and validates the public course shape. The job
+requires access-log evidence of traffic to the original and surviving
+pods. It verifies the old UID leaves the ready endpoints, the survivor
+remains, and the replacement restores a pair on separate workers.
+
+The CI job summary reports misses for each group of 40 requests. The
+first and last 12 must all succeed. At most three transport or gateway
+failures are allowed in between. This is a regression check under light
+load. Repeat under expected peak load with the real Oracle load balancer
+before setting an availability objective. Test a worker outage separately.

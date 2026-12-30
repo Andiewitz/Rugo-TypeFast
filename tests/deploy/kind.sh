@@ -20,7 +20,15 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-kind create cluster --name "$name" --image kindest/node:v1.34.0 --wait 120s
+# Two different worker hostnames exercise the production spread constraints.
+kind create cluster --name "$name" --image kindest/node:v1.34.0 --wait 180s --config=- <<'YAML'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+YAML
 [[ $(kubectl config current-context) == "kind-$name" ]]
 
 # The test kubelet uses a self-signed serving certificate.
@@ -52,7 +60,7 @@ kubectl create secret generic rugo-core --from-env-file="$work/core"
 kubectl create secret generic rugo-courses --from-literal="LEARNING_DATABASE_URL=postgres://reader@$(cat "$work/learning"):26257/defaultdb?sslmode=disable"
 kubectl create secret generic rugo-redis --from-literal="REDIS_URL=redis://$(cat "$work/coordination"):6379/0"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj '/CN=localhost' \
-  -addext 'subjectAltName=IP:127.0.0.1' -days 1 -keyout "$work/tls.key" -out "$work/tls.crt"
+  -addext 'subjectAltName=IP:127.0.0.1,DNS:trial-edge' -days 1 -keyout "$work/tls.key" -out "$work/tls.crt"
 kubectl create secret tls rugo-api-tls --cert="$work/tls.crt" --key="$work/tls.key"
 docker build -t "rugo:$name" .
 kind load docker-image --name "$name" "rugo:$name"
@@ -84,3 +92,18 @@ unset load
 kubectl wait deployment/trial-courses --for=jsonpath='{.spec.replicas}'=1 --timeout=210s
 kubectl rollout status deployment/trial-courses --timeout=120s
 kubectl get hpa
+
+# A port-forward follows just one pod. Probe through the actual Service
+# from inside this disposable cluster for the failure and recovery drill.
+kill "$forward"
+wait "$forward" || true
+unset forward
+helm upgrade trial deploy/rugo --reset-values -f deploy/rugo/split.yaml \
+  -f deploy/rugo/high-availability.yaml --wait --timeout 4m \
+  --set image="rugo:$name" --set appOrigin=https://app.example \
+  --set proxyCIDR=10.244.0.0/16 --set budgets.postgres=14,budgets.learning=14
+kubectl run observer --image=python:3.13-alpine --restart=Never \
+  --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsUser":65532,"runAsNonRoot":true}}}' \
+  --command -- sleep 600
+kubectl wait pod/observer --for=condition=Ready --timeout=120s
+python3 tests/deploy/pod_failover.py "$name" "$work/tls.crt"
