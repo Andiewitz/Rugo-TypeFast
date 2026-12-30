@@ -19,17 +19,54 @@ balancer or change Railway settings.
 3. CockroachDB commits progress. The next league request reads the current
    UTC-day totals and ordered scores. PostgreSQL filters public opt-ins.
    The API joins identical pending page requests for 1 ms (up to 32 ms on busy first pages),
-   closing the group before the first query. No completed score page or
+   then admits one page per group to the database queue. Callers can still
+   join while the group waits for a connection. The group closes before
+   the first score query. No completed score page or
    personalized board is retained. Separate pages and stores do not form
    a single point-in-time snapshot during simultaneous edits.
 4. Every API caches up to 128 published lesson inputs for an hour and the
    current edition for a minute. Publish changed prompts under a new edition
    ID. Generated rounds use `no-store`. Edition metadata supports ETags.
 
+## Simultaneous classroom saves
+
+One shared school address can now submit a burst of 40 authorized completions
+and request 40 standings. Only the burst changes on league reads. A separate
+80-request address allowance before token verification includes rejected
+traffic. Both address buckets are independent of the existing verified
+account limit of 10 saves, replenished at one every two seconds. A browser
+retrying one ID still consumes tokens.
+
+These values allow a 30-learner class to finish together with room for ten
+additional saves. Sustained writes on one address are limited to two per
+second. An earlier guard can consume a token even when a later one denies
+the request. Login, public profiles and imports keep their existing limits.
+
+During a Redis outage each process keeps stricter local budgets. With a
+divisor of seven a cold local bucket admits five verified saves per address
+and one per account. The client should honor `Retry-After` and reuse the
+same completion ID. Confirm trusted proxy settings before deployment.
+An entire installation appearing as a single address can still be throttled.
+
+## When most scores are private
+
+If a full first score page yields fewer than 20 eligible accounts,
+PostgreSQL checks up to 129 public opt-ins across the whole service.
+At most 128 means the list is complete. CockroachDB reads that UTC day's
+scores for those accounts in the usual order. PostgreSQL checks consent
+again before the service counts ranks or returns names. A withdrawal
+between the two identity reads therefore takes effect on the same request.
+
+At 129 the list might be incomplete. The service keeps the original page
+and follows the ordered cursor. A large population of inactive public
+accounts can still make a private-heavy day expensive. See the
+[checkout metrics](observability.md#where-learning-requests-wait).
+
 ## Rollout checklist
 
-1. Back up PostgreSQL. Run `/app/migrate up` once for the additive
-   `0010_outbox_lease.sql` migration. Confirm the CockroachDB course and
+1. Back up PostgreSQL. Run `/app/migrate up` once for the outbox lease and
+   `0011_public_league_members.sql`. This index builds concurrently. If interrupted,
+   check for an invalid index before retrying. Confirm the CockroachDB course and
    progress schema are current. Keep `AUTO_MIGRATE=false` and
    `LEARNING_AUTO_MIGRATE=false` on every API.
 2. Supply the same database URLs, JWT private key, key ID, issuer, audience,
@@ -93,3 +130,17 @@ SELECT on course_editions, chapters, levels and level_examples. Do not pass
 it the identity database, signing keys, SMTP or outbox credentials. Both
 roles keep the same CORS, rate limits, proxy trust, health and metrics
 contract. Change routing and roles together.
+
+## How a save uses one connection
+
+A completion attempt sends two batches over one CockroachDB connection.
+The first starts a serializable transaction and checks the edition,
+previous clear and completion ID. If validation fails the API rolls back
+before releasing the connection. The second batch updates the level, UTC
+rollup and activity day and commits. A replay reads the existing level
+and commits without any increments.
+
+The level row can arrive before the daily update fails. The API waits
+for the final batch result before reporting XP. A serialization conflict
+restarts both batches after releasing the connection. If the commit
+response is lost, the browser retries the original ID on any API.

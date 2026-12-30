@@ -131,7 +131,7 @@ Users can also revoke one session from `/v1/account/sessions`, and signing out r
 
 ## API reference
 
-Each IP budget covers a registered route across all dynamic handles and keys. Password login also checks normalized email. Each authenticated route additionally checks its own account bucket. The table lists IP limits. Account reads allow five requests per second with a burst of 20. Writes allow one per second with a burst of five, except progress writes which mirror their IP limits and Cognito linking which allows one per six seconds with a burst of five. A 429 carries the actual wait rounded up to seconds in `Retry-After`. Local storage retains the 10,000 most recently used buckets.
+Each IP budget covers a registered route across all dynamic handles and keys. Password login also checks normalized email. Each authenticated route additionally checks its own account bucket. The table lists IP limits. Account reads allow five requests per second with a burst of 20. Writes allow one per second with a burst of five, except completions (one per two seconds, burst 10), progress imports (one per two seconds, burst five) and Cognito linking (one per six seconds, burst five). A 429 carries the actual wait rounded up to seconds in `Retry-After`. Local storage retains the 10,000 most recently used buckets.
 
 | Method | Path | Access | Limit |
 | --- | --- | --- | --- |
@@ -153,12 +153,12 @@ Each IP budget covers a registered route across all dynamic handles and keys. Pa
 | `DELETE` | `/v1/account/sessions/{id}` | `sessions.revoke` | none |
 | `GET` | `/v1/account/events` | `account.read` | none |
 | `GET` | `/v1/progress` | `progress.read` | none |
-| `POST` | `/v1/progress/completions` | `progress.write` | 1 per 2s, burst 10 |
+| `POST` | `/v1/progress/completions` | `progress.write` | Before auth 1 per 250ms, burst 80. Authorized writes 1 per 500ms, burst 40. |
 | `PUT` | `/v1/progress` | `progress.write` | 1 per 2s, burst 5 |
 | `GET` | `/v1/profile` | `profile.read` | none |
 | `PATCH` | `/v1/profile` | `profile.write` | none |
 | `GET` | `/v1/profiles/{handle}` | none | 1 per 200ms, burst 20 |
-| `GET` | `/v1/leagues/daily` | `progress.read` | 1 per 200ms, burst 20 |
+| `GET` | `/v1/leagues/daily` | `progress.read` | 1 per 200ms, burst 40 |
 | `GET` | `/v1/admin/users` | `users.read` | none |
 | `PATCH` | `/v1/admin/users/{id}/status` | `users.manage` | none |
 | `POST` | `/v1/admin/users/{id}/roles` | `roles.manage` | none |
@@ -266,12 +266,23 @@ The table has a foreign key to `users` with `ON DELETE CASCADE`, unlike the prog
 
 ## Daily league
 
+The result screen requests `GET /v1/leagues/daily?view=standing` once the
+save is confirmed. It uses the same authorization and request budget as
+the full board. The response keeps `me`, `day`, `resets_at` and an empty
+`entries` array. Private, opted-out and scoreless learners need only their
+own profile and totals. Other learners use the ID-only ranking projection
+from the first page. Both views can use the
+[small opt-in lookup](horizontal-scaling.md#when-most-scores-are-private).
+If a checkout exceeds the admission budget, HTTP 429 carries
+`league_busy` and `Retry-After: 1`. A failed rank read leaves the saved
+lesson intact. The full Leagues page can fetch a fresh board later.
+
 `GET /v1/leagues/daily` returns the current UTC day's leaderboard for a signed-in learner. The board resets at midnight UTC with no scheduled job: every request asks for the current UTC date and returns `resets_at` as the next UTC midnight.
 
 - **Ranking.** `progress_daily` rows for the current UTC day are ordered by `lessons` desc, `best_wpm` desc, `xp` desc, then `user_id` asc. Lessons include replays; best WPM and XP break ties. Ranks are assigned after privacy filtering, so the visible top 20 has ranks 1..N with no gaps.
-- **Privacy.** The service reads 128 scores at a time until the top 20 are filled. Further pages use up to 768 scores and only request the set of visible IDs. The cursor carries all four ordering fields. Each replica groups requests with the same day, cursor and projection for 1 ms. The first page can wait 32 ms when another board read started in the previous 100 ms. The batch closes before either query starts. No completed page or personalized response is cached. Paging stops once the public top 20 and personal rank are resolved or scores run out. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; PostgreSQL applies the same filter to both projections. The profile service checks full profiles again. Email, seconds, privacy flags, and private profiles never appear in the response.
-- **Own status.** The personal score and the board use the same exact UTC date, including requests that cross midnight. The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets the existing default public/opted-in placeholder profile; Profile explains how to opt out.
-- **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and is rate limited like public profiles.
+- **Privacy.** The service reads 128 scores at a time until the top 20 are filled. Further pages use up to 768 scores and only request the set of visible IDs. The cursor carries all four ordering fields. Each replica groups requests with the same day, cursor and projection for 1 ms. The first page can wait 32 ms when another board read started in the previous 100 ms. Identical requests can also join during pool acquisition. The batch closes before either query starts. No completed page or personalized response is cached. Paging stops once the public top 20 and personal rank are resolved or scores run out. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; PostgreSQL applies the same filter to both projections. The profile service checks full profiles again. Email, seconds, privacy flags, and private profiles never appear in the response.
+- **Own status.** The personal score and the board use the same exact UTC date, including requests that cross midnight. The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets a private placeholder profile with participation off.
+- **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and shares its address budget between the two league views.
 - **Storage and docs.** CockroachDB migration `0003_leaderboard.sql` adds `progress_daily_day_board_idx` on `(day, lessons DESC, best_wpm DESC, xp DESC, user_id)`; the index is an additive read optimization and is harmless if a rollback leaves it in place.
 
 ## Learning progress
@@ -304,7 +315,7 @@ Progress lives in CockroachDB. Identity (users, sessions, roles, outbox, audit, 
 - `internal/progress` owns validation and scoring. It uses `progress.Store` for snapshots, exact UTC days, aggregate records, leaderboard pages and writes. Profile depends on the single method in `profile.ProgressReader`. League asks Profile for eligible identities and Progress for scores.
 - `internal/storage/cockroach` implements the interface on CockroachDB. It deduplicates with an `attempts` primary key and a serializable retry loop instead of the old advisory lock, validates levels against the published course tables, and stores imported activity dates for the streak without fabricating a daily rollup. Course reads come from `internal/course`, served only by the CockroachDB store.
 - Production startup refuses an empty `LEARNING_DATABASE_URL`. A development boot without it serves identity routes and answers `503` on progress routes. The PostgreSQL progress tables (`progress_levels`, `progress_totals`, `progress_daily`) stay as read-only history for rollback and for the importer; the PostgreSQL request-path progress methods are removed.
-- Reads are split by kind (Stage 5): course and lesson endpoints and public profile stats are bounded follower reads (five seconds as of five seconds ago, one read-only transaction per read, strong retry on timestamp error), with immutable examples cached for an hour at each replica (128 levels maximum). Course metadata supports 60-second HTTP caching and conditional ETag reads. Assembled lesson responses use `no-store` so their random prompts stay fresh. Own snapshot, own profile, and the completion write path stay strong. Learning reads are counted by kind in `rugo_user_learning_reads_total`.
+- Reads are split by kind (Stage 5): course and lesson endpoints and public profile stats are bounded follower reads (five seconds as of five seconds ago, one read-only transaction per read, strong retry on timestamp error). Course and lesson misses are checked once against the current publication before returning 404. The API keeps immutable examples cached for an hour at each replica (128 levels maximum). Course metadata supports 60-second HTTP caching and conditional ETag reads. Assembled lesson responses use `no-store` so their random prompts stay fresh. Own snapshot, own profile, and the completion write path stay strong. Learning reads are counted by kind in `rugo_user_learning_reads_total`.
 - Backups: the nightly `pg_dump` job dumps PostgreSQL only. It does not cover CockroachDB. Learning data needs its own CockroachDB backup (`BACKUP INTO` an external store, verified with `SHOW BACKUP`) before the split is called production-safe; see the CI/CD guide.
 
 Migration `0005_progress.sql` creates `progress_levels` and adds `progress.read` / `progress.write` to the `user` and `admin` roles; `0006_progress_totals.sql` adds the carried totals; `0007_progress_daily.sql` adds the per-day rollup. Migration `0008_profiles.sql` adds the public profile table and its permissions. These PostgreSQL migrations stay for history and rollback; the CockroachDB schema lives under `storage/cockroach/migrations/`, where `0003_leaderboard.sql` adds the daily board index.

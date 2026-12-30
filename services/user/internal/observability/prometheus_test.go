@@ -114,3 +114,34 @@ func TestScalingSeriesAreBounded(t *testing.T) {
 		t.Fatal("unbounded path label")
 	}
 }
+
+func TestLearningPhasesExposeActiveAndFinishedMeasurements(t *testing.T) {
+	m := NewPrometheus()
+	scrape := func() string {
+		w := httptest.NewRecorder()
+		m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		return w.Body.String()
+	}
+	first := m.StartLearningPhase("save", "acquire")
+	second := m.StartLearningPhase("save", "acquire")
+	const gauge = `rugo_user_learning_in_flight{operation="save",phase="acquire"} `
+	if !strings.Contains(scrape(), gauge+"2\n") {
+		t.Fatal("both checkouts should be waiting")
+	}
+	first("canceled")
+	second("acquired")
+	release := m.StartLearningPhase("save", "hold")
+	release("released")
+	body := scrape()
+	for _, want := range []string{
+		gauge + "0",
+		`rugo_user_learning_in_flight{operation="save",phase="hold"} 0`,
+		`rugo_user_learning_phase_seconds_count{operation="save",phase="acquire",result="canceled"} 1`,
+		`rugo_user_learning_phase_seconds_count{operation="save",phase="acquire",result="acquired"} 1`,
+		`rugo_user_learning_phase_seconds_count{operation="save",phase="hold",result="released"} 1`,
+	} {
+		if !strings.Contains(body, want+"\n") {
+			t.Errorf("missing %s", want)
+		}
+	}
+}

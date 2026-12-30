@@ -3,6 +3,8 @@
 **Proposed engineering work after PR #66.** The measurements below inform
 the order of work. The changes and release criteria on this page are proposals.
 The 5,000 and 10,000 learner milestones have not been demonstrated.
+[Chapter 7](07-protecting-saves.md) records the subsequent experiments
+on admission, cancellation, fresh standings and classroom limits.
 
 ## First protect the write that matters
 
@@ -122,4 +124,4 @@ measurements at the chosen latency, correctness, availability and cost.
 
 ---
 
-[Scaling Rugo](README.md) · [← Where it breaks](05-where-it-breaks.md) · [Measurement record →](evidence/README.md)
+[Scaling Rugo](README.md) · [← Where it breaks](05-where-it-breaks.md) · [Protecting lesson saves →](07-protecting-saves.md)

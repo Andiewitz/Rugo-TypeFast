@@ -86,6 +86,53 @@ Each case rendered at its computed minimum and failed after reducing only
 the learning allowance by one. These checks exercised local rendering.
 They issued no SQL and provisioned no machines.
 
+## Lesson save experiments
+
+[Chapter 7](../07-protecting-saves.md) follows the post-merge audit on
+the same single-node lab configuration. The host had a four-CPU quota and
+32 GiB memory limit. All seven windows used two APIs, each with two
+connections per store, and a fallback divisor of seven. The first six
+used 1,250 public learners. The last used 500. This series adds 210 probe
+pairs. Each window had 30 seconds of warmup and 90 measured seconds.
+
+| Stage | Build | Change under test |
+| --- | --- | --- |
+| base | `14454a0` | Rebuilt after PR #67 |
+| guard | `cdeb5d4` | Guard totals and pages, 200 ms checkout budget |
+| control | `03d9094` | Guard score pages only, two-second checkout budget |
+| piped | `20249aa` | Send transaction boundaries in the two save batches |
+| joined | `9fd8d98` | Keep identical pages joinable while waiting for a connection |
+| standing | `9c2fb53` | Personal standing request, revised classroom guards |
+| final500 | `9c2fb53` | Repeat the standing workload at lower concurrency |
+
+- [Requests](requests.csv) combines measured k6 results and API counters.
+  `board_429` counts league responses across the API lifetime, including
+  warmup. `normal_denied` is a rate limiter decision count. A busy SQL
+  checkout can return 429 even when no rate limiter denied a request.
+- [Leases](leases.csv) sums the count and elapsed seconds for each
+  operation, phase and result across processes. Mean milliseconds equal
+  1,000 times seconds divided by count, before rounding. The baseline
+  predates instrumentation. Canceled work at generator shutdown can
+  appear here even in a window with zero measured HTTP failures.
+- [Probe pairs](pairs.csv) uses the audit timing and classification above.
+  The [paired runner](../../../tests/scale/paired.py) automates the
+  loopback check for subsequent runs. The original wrapper also sampled
+  Linux CPU counters. Use the [runbook](../../tests-docs/horizontal-scaling.md#two-monolith-availability-check)
+  to compare both league views with the current code.
+- [Ranking repeat](ranking-repeat.csv) follows the same procedure as the
+  first 23 ranking samples, using `cdeb5d4`. Page groups can include both
+  a cursor query and a targeted query for a complete set of public IDs.
+- [Classroom repeat](classroom-repeat.csv) uses 30 distinct sessions per
+  burst. Compare `cdeb5d4` with `9c2fb53`. Each row measures first sends,
+  excluding the later reads and any retry time.
+
+There was a long pause between `piped` and `joined`. Test compilation and
+the replica handoff check overlapped setup for `standing`, on separate
+fixture databases sharing this host. Treat this series as diagnostic.
+The paired runner counts any simultaneous non-200 responses as a missed
+pair, including transport failures. The archived `both_503` column counts
+only simultaneous HTTP 503s.
+
 ---
 
-[Scaling Rugo](../README.md) · [← Next decisions](../06-next-decisions.md)
+[Scaling Rugo](../README.md) · [← Protecting lesson saves](../07-protecting-saves.md)

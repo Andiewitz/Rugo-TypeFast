@@ -33,11 +33,12 @@ export type DailyLoopSummary = {
 export type SyncState = 'throttled' | 'saving' | 'pending' | 'confirmed' | 'rejected' | 'unauthorized'
 
 /** The daily loop after a lesson: streak, quests, and league status. */
-export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | null = null, now: Date = new Date(), sync: SyncState = 'confirmed', before?: Progress | null): DailyLoopSummary {
+export function dailyLoopSummary(progress: Progress, standing: LeagueSnapshot | 'checking' | 'unavailable' | null = null, now: Date = new Date(), sync: SyncState = 'confirmed', before?: Progress | null): DailyLoopSummary {
   const streak = streakSummary(progress.dates, now)
   const quests = dailyQuests(progress)
   const summary = questSummary(quests)
   const next = nextQuest(quests)
+  let league = typeof standing === 'string' ? null : standing
   if (sync !== 'confirmed' || (league?.day && league.day !== progress.today)) league = null
   const optedIn = league?.optedIn ?? false
   const rank = league && Number.isFinite(league.rank) ? Math.max(0, Math.floor(league.rank)) : 0
@@ -48,6 +49,10 @@ export function dailyLoopSummary(progress: Progress, league: LeagueSnapshot | nu
     ? 'Waiting to sync. Keep this tab open and reconnect to update your rank.'
     : sync === 'saving'
     ? 'Saving your lesson…'
+    : standing === 'checking'
+    ? 'Lesson saved. Checking your standing…'
+    : standing === 'unavailable'
+    ? 'Lesson saved. Check the league later for your rank.'
     : !league
     ? 'Open the league to see where you stand today.'
     : !optedIn

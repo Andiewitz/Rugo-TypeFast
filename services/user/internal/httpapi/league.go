@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/http"
 	"time"
+
+	"typefast/services/user/internal/apperr"
 )
 
 type leagueEntryResponse struct {
@@ -39,8 +41,15 @@ func (s *Server) handleDailyLeague(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	board, err := s.league.Daily(r.Context(), userID)
+	read := s.league.Daily
+	if r.URL.Query().Get("view") == "standing" {
+		read = s.league.Standing
+	}
+	board, err := read(r.Context(), userID)
 	if err != nil {
+		if apperr.Code(err) == "league_busy" {
+			w.Header().Set("Retry-After", "1")
+		}
 		writeError(w, r, err, s.logger)
 		return
 	}

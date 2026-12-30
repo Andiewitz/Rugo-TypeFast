@@ -47,7 +47,10 @@ func (f *fakeStore) ProgressOnDay(_ context.Context, _ uuid.UUID, day time.Time)
 	return progress.DailyTotals{}, nil
 }
 
-func (f *fakeStore) DailyLeaderboard(_ context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
+func (f *fakeStore) DailyLeaderboard(_ context.Context, day time.Time, limit int, after *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error) {
+	if beforeRead != nil {
+		beforeRead()
+	}
 	f.boardDay, f.boardLimit = day, limit
 	return f.board, nil
 }
@@ -219,7 +222,7 @@ func TestDailyLeaderboardNormalizesDayAndDelegates(t *testing.T) {
 	zone := time.FixedZone("UTC+3", 3*60*60)
 	day := time.Date(2026, 12, 18, 1, 30, 0, 0, zone)
 
-	entries, err := service.DailyLeaderboard(context.Background(), day, 50, nil)
+	entries, err := service.DailyLeaderboard(context.Background(), day, 50, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +234,7 @@ func TestDailyLeaderboardNormalizesDayAndDelegates(t *testing.T) {
 		t.Fatalf("entries = %+v", entries)
 	}
 
-	empty, err := service.DailyLeaderboard(context.Background(), day, 0, nil)
+	empty, err := service.DailyLeaderboard(context.Background(), day, 0, nil, nil)
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("zero-limit entries = %#v, err = %v, want empty slice", empty, err)
 	}
@@ -248,7 +251,7 @@ func TestDailyLeaderboardUnavailableWithoutStore(t *testing.T) {
 	t.Parallel()
 
 	service := progress.NewService(nil)
-	if _, err := service.DailyLeaderboard(context.Background(), time.Now(), 20, nil); !apperr.IsKind(err, apperr.KindUnavailable) {
+	if _, err := service.DailyLeaderboard(context.Background(), time.Now(), 20, nil, nil); !apperr.IsKind(err, apperr.KindUnavailable) {
 		t.Fatalf("DailyLeaderboard error = %v, want unavailable", err)
 	}
 	if _, err := service.DailyTotalsForUser(context.Background(), uuid.New(), time.Now()); !apperr.IsKind(err, apperr.KindUnavailable) {
@@ -293,4 +296,8 @@ func TestSnapshotCarriesEditionAndActivity(t *testing.T) {
 	if snapshot.TodayDay.IsZero() {
 		t.Fatal("today day was not set")
 	}
+}
+
+func (f *fakeStore) DailyForMembers(context.Context, time.Time, []uuid.UUID) ([]progress.DailyBoardEntry, error) {
+	panic("unexpected member lookup")
 }

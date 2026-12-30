@@ -11,6 +11,7 @@ export function DailyLoopCard({ daily, onOpenQuests, onOpenLeagues }: {
 }) {
   if (daily.sync !== 'confirmed') return <section className="daily-loop-card" role="status">
     <div>{daily.sync === 'saving' ? 'Confirming your lesson and daily rewards…'
+      : daily.sync === 'throttled' ? daily.leagueMessage
       : daily.sync === 'pending' ? 'Keep this tab open and reconnect to confirm your lesson and daily rewards.'
       : daily.sync === 'unauthorized' ? 'Return to the path and sign in again to save this lesson.'
       : 'Lesson declined. Return to the path to review and retry.'}</div>

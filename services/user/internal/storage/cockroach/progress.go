@@ -116,7 +116,12 @@ func readCarried(row pgx.Row) (progress.Totals, error) {
 // ProgressOnDay reads the same UTC bucket used by the leaderboard cursor.
 // The primary key guarantees at most one rollup per account and day.
 func (s *Store) ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error) {
-	return readDaily(s.pool.QueryRow(ctx, dailySQL, userID, day.UTC().Format(time.DateOnly)))
+	conn, release, err := s.checkout(ctx, "league_totals")
+	if err != nil {
+		return progress.DailyTotals{}, err
+	}
+	defer release()
+	return readDaily(conn.QueryRow(ctx, dailySQL, userID, day.UTC().Format(time.DateOnly)))
 }
 
 func readDaily(row pgx.Row) (progress.DailyTotals, error) {
@@ -132,10 +137,9 @@ func readDaily(row pgx.Row) (progress.DailyTotals, error) {
 // leaderboard index covers day, lessons, best WPM, XP, and user id in this
 // exact order, so the query reads at most limit rows. It is a strong read:
 // the learner's own lesson must count as soon as it is recorded.
-func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
-	entries := make([]progress.DailyBoardEntry, 0, max(0, min(limit, 1024)))
+func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error) {
 	if limit <= 0 {
-		return entries, nil
+		return []progress.DailyBoardEntry{}, nil
 	}
 	query := `
         SELECT user_id, lessons, xp, best_wpm
@@ -151,8 +155,39 @@ func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, 
         )`
 		args = append(args, after.Lessons, after.BestWPM, after.XP, after.UserID)
 	}
-	query += ` ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC LIMIT $2`
-	rows, err := s.pool.Query(ctx, query, args...)
+	return s.readScores(ctx, query+scoreOrder+" LIMIT $2", limit, beforeRead, args...)
+}
+
+const scoreOrder = ` ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC`
+
+// DailyForMembers reads at most one rollup per candidate. There is no
+// identity data in the learning store.
+func (s *Store) DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]progress.DailyBoardEntry, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	keys := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		keys[i] = pgtype.UUID{Bytes: id, Valid: true}
+	}
+	return s.readScores(ctx, `
+		SELECT user_id, lessons, xp, best_wpm FROM progress_daily
+		WHERE day=$1::date AND user_id=ANY($2::uuid[])`+scoreOrder, len(ids), nil, day.UTC().Format(time.DateOnly), keys)
+}
+
+func (s *Store) readScores(ctx context.Context, query string, limit int, beforeRead func(), args ...any) ([]progress.DailyBoardEntry, error) {
+	entries := make([]progress.DailyBoardEntry, 0, min(limit, 1024))
+	conn, release, err := s.leaguePageCheckout(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	// No snapshot has been read while waiting for the lease. Seal the
+	// group before sending SQL so a later save always gets a new query.
+	if beforeRead != nil {
+		beforeRead()
+	}
+	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

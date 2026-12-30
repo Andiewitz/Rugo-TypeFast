@@ -88,10 +88,14 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, key string, p Pol
 }
 
 func (s *Server) rateLimit(every time.Duration, burst int, next http.Handler) http.Handler {
+	return s.addressLimit("ip:", Policy{every, burst}, next)
+}
+
+func (s *Server) addressLimit(prefix string, policy Policy, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Pattern contains the registered method and placeholders, never a handle
 		// or a level key. Different resources cannot create unlimited buckets.
-		if s.admit(w, r, "ip:"+r.Pattern+":"+clientIP(r, s.config), Policy{every, burst}) {
+		if s.admit(w, r, prefix+r.Pattern+":"+clientIP(r, s.config), policy) {
 			next.ServeHTTP(w, r)
 		}
 	})
@@ -112,4 +116,20 @@ func accountPolicy(r *http.Request) Policy {
 		return Policy{200 * time.Millisecond, 20}
 	}
 	return Policy{time.Second, 5}
+}
+
+// A classroom can finish together behind one public address. Bound token
+// verification first. Only authorized learners can consume the shared
+// write allowance. requirePermission also applies the unchanged per-account
+// limit before the write allowance, so one account cannot spend it all.
+func (s *Server) completionRoute(next http.Handler) http.Handler {
+	writes := s.addressLimit("verified-ip:", Policy{Every: 500 * time.Millisecond, Burst: 40}, next)
+	verified := s.requirePermission(permissionProgressWrite, writes)
+	return s.addressLimit("ingress-ip:", Policy{Every: 250 * time.Millisecond, Burst: 80}, verified)
+}
+
+// A successful classroom burst is followed by a standing read per learner.
+// Keep the existing per-account and sustained per-address read limits.
+func (s *Server) leagueRoute(next http.Handler) http.Handler {
+	return s.rateLimit(200*time.Millisecond, 40, s.requirePermission(permissionProgressRead, next))
 }

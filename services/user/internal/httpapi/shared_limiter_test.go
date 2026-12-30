@@ -11,18 +11,26 @@ import (
 	"github.com/alicebob/miniredis/v2"
 )
 
+// The emulator executes Lua in-process under the race detector. A burst
+// can exceed the production network deadline on a busy CI worker. Separate
+// budget accounting from the timeout and recovery tests below.
+func emulatedLimiter(t *testing.T, db *miniredis.Miniredis, replicas int) *SharedLimiter {
+	t.Helper()
+	l, err := newSharedLimiter("redis://"+db.Addr(), replicas, discardLogger(), 2*time.Second, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	return l
+}
+
 func TestSharedBudget(t *testing.T) {
 	db := miniredis.RunT(t)
 	now := time.Now()
 	db.SetTime(now)
 	replicas := make([]*SharedLimiter, 2)
 	for i := range replicas {
-		l, err := NewSharedLimiter("redis://"+db.Addr(), 2, discardLogger())
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { l.Close() })
-		replicas[i] = l
+		replicas[i] = emulatedLimiter(t, db, 2)
 	}
 	p := Policy{Every: time.Second, Burst: 10}
 	key := "email:learner@example.invalid"
@@ -79,5 +87,26 @@ func TestSharedFailureAndRecovery(t *testing.T) {
 	now = now.Add(100 * time.Millisecond)
 	if d = l.Take(t.Context(), "key", p); d.Degraded || d.RetryAfter != 0 {
 		t.Fatal(d)
+	}
+}
+
+// Keep the real time budgets on the public constructor. The local
+// fallback must remain available when a client cannot get a reply.
+func TestSharedProductionDeadlines(t *testing.T) {
+	db := miniredis.RunT(t)
+	l, err := NewSharedLimiter("redis://"+db.Addr(), 2, discardLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	opts := l.client.Options()
+	if opts.DialTimeout != 100*time.Millisecond || opts.ReadTimeout != 100*time.Millisecond ||
+		opts.WriteTimeout != 100*time.Millisecond || !opts.ContextTimeoutEnabled || l.timeout != 150*time.Millisecond {
+		t.Fatal("unexpected Redis time budget")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if d := l.Take(ctx, "canceled", Policy{Every: time.Second, Burst: 2}); !d.Degraded || l.retry.Load() != nil {
+		t.Fatalf("a disconnected caller must not open the outage circuit: %+v", d)
 	}
 }

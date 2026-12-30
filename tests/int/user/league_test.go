@@ -137,6 +137,21 @@ func TestDailyLeague(t *testing.T) {
 		t.Fatalf("alice me totals = %+v", board.Me)
 	}
 
+	checkStanding := func(token string, want dailyLeaguePayload) {
+		t.Helper()
+		result := h.request(t, http.MethodGet, "/v1/leagues/daily?view=standing", nil, token)
+		if result.status != http.StatusOK {
+			t.Fatalf("standing = %d: %s", result.status, result.body)
+		}
+		var standing dailyLeaguePayload
+		decode(t, result.body, &standing)
+		if standing.Me != want.Me || standing.Day != want.Day || !standing.ResetsAt.Equal(want.ResetsAt) ||
+			standing.Entries == nil || len(standing.Entries) != 0 {
+			t.Fatalf("standing disagrees with board: %+v, %+v", standing, want)
+		}
+	}
+	checkStanding(aliceToken.AccessToken, board)
+
 	// Opted-out and private accounts stay off the board and see their own
 	// totals with opted_in false.
 	for _, hidden := range []struct {
@@ -153,6 +168,7 @@ func TestDailyLeague(t *testing.T) {
 		}
 		var hiddenBoard dailyLeaguePayload
 		decode(t, result.body, &hiddenBoard)
+		checkStanding(hidden.token, hiddenBoard)
 		if len(hiddenBoard.Entries) != 1 || hiddenBoard.Entries[0].Handle != "league_alice" {
 			t.Fatalf("%s entries = %+v, want only Alice", hidden.name, hiddenBoard.Entries)
 		}

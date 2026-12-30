@@ -169,3 +169,24 @@ func (s *Store) LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([
 	}
 	return saved, nil
 }
+
+// PublicLeagueIDs probes the partial index. A full result can be a prefix.
+func (s *Store) PublicLeagueIDs(ctx context.Context, limit int) ([]uuid.UUID, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT user_id FROM profiles
+		WHERE visibility = 'public' AND show_on_leaderboard
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id.Bytes)
+	}
+	return ids, rows.Err()
+}

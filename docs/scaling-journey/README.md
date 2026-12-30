@@ -5,6 +5,8 @@ saves their progress and fetches their standing in the daily competition.
 Showing that one number became one of the most expensive operations in
 the application.
 
+[What happens after a lesson](what-happens-after-a-lesson.md) follows one clear through a lost response, a ranking decision and the database connection budget.
+
 In a local test, the median wait for the standings was **5.6 seconds in
 first place** and **1.8 seconds in 100,001st place**. Both measurements
 used the same scores and the same single active learner.
@@ -16,9 +18,15 @@ consent in PostgreSQL. When all the higher scores were private, the API
 kept looking for 20 people it could display. It checked 782 pages to
 return one name. [How we measured it](05-where-it-breaks.md)
 
+In the [follow-up experiment](07-protecting-saves.md), a complete lookup
+of public opt-ins brought the private case down to **51 ms**. The public
+case still took **1.82 seconds**. The same project exposed a second cost
+when we tried to protect lesson saves. Our first queue refused more than
+2,500 standings requests. We kept measuring until we understood why.
+
 ## What changed
 
-Across three scaling pull requests, we kept one Go application as the
+Across the first three scaling pull requests, we kept one Go application as the
 default deployment and made its processes interchangeable.
 The work covered shared rate limits, idempotent saves, database access,
 optional independent course delivery and recovery after a pod failure.
@@ -29,9 +37,10 @@ optional independent course delivery and recovery after a pod failure.
 | Could we reduce latency without raising the SQL budget? | At 1,500 simulated learners on two APIs, p95 fell from 304 to 71 ms in a matched three-minute comparison. |
 | Would another replica increase capacity? | The best 15-minute passes on a fixed host were 1,500 learners with one API and 1,250 with two. Four smaller pools increased contention. |
 | Could traffic survive a crash? | A two-worker Kubernetes drill returned 119 of 120 expected responses. One course request was interrupted. |
-| What still fails? | Both APIs failed readiness together under pressure. A shared classroom IP triggered 20 rate limits in 30 first attempts. Exact personal ranks still require deep reads. |
+| Can a whole class save at once? | On one shared address the first burst accepted 10 of 30 attempts. The revised policy accepted all 30 with Redis available. |
+| What still fails? | High pressure can remove both replicas from service. Exact personal ranks still require deep reads on large public boards. |
 
-**Scope.** The application changes reached Railway. Terraform, Helm,
+**Scope.** The earlier application changes reached Railway. Chapter 7 covers a development branch tested locally. Terraform, Helm,
 NGINX and an optional database index rewrite were prepared for an Oracle
 deployment. The load measurements come from a shared lab machine and the
 pod drills ran on disposable Kubernetes clusters. Production capacity and
@@ -47,7 +56,8 @@ Oracle failover remain unverified.
 | [4 · Deployment and recovery](04-deployment-and-recovery.md) | When to split the monolith, how the gateway handles failure and what the sharding rehearsal established |
 | [5 · Where it breaks](05-where-it-breaks.md) | Paired readiness failures, a classroom behind one address and the cost of ranking private scores |
 | [6 · Next decisions](06-next-decisions.md) | Proposed changes, failure budgets and the measurements needed before claiming higher capacity |
-| [Measurement record](evidence/README.md) | 71 gameplay windows, 150 paired probes, rank timings, classroom bursts and connection budget checks |
+| [7 · Protecting lesson saves](07-protecting-saves.md) | Two failed queue designs, how the database read boundary changed the result, and the limits of the fix |
+| [Measurement record](evidence/README.md) | Gameplay windows, paired probes, rank timings, classroom bursts and connection budget checks |
 
 ## Revision history
 
@@ -57,6 +67,7 @@ Oracle failover remain unverified.
 | [#64](https://github.com/Andiewitz/Rugo-TypeFast/pull/64) · `3e26a18` | Added shared limits, worker coordination, metrics and the first load lab |
 | [#65](https://github.com/Andiewitz/Rugo-TypeFast/pull/65) · `af20308` | Reduced database round trips and measured the tradeoffs |
 | [#66](https://github.com/Andiewitz/Rugo-TypeFast/pull/66) · `e0d7a3d` | Added the optional Oracle deployment path and automated pod recovery tests |
+| [#67](https://github.com/Andiewitz/Rugo-TypeFast/pull/67) · `14454a0` | Published the case history and the first 71 gameplay windows |
 
 This account covers work through 30 December 2026. Later targets appear
 only as proposals. The [operating documentation](../systems/horizontal-scaling.md)

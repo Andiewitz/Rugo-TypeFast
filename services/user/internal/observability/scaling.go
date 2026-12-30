@@ -12,6 +12,8 @@ import (
 // Replica identity comes from the scrape target. Never attach account,
 // cursor, resource path or bucket keys to these metrics.
 type scalingMetrics struct {
+	active  *prometheus.GaugeVec
+	elapsed *prometheus.HistogramVec
 	limits  *prometheus.CounterVec
 	cache   *prometheus.CounterVec
 	loads   prometheus.Histogram
@@ -22,6 +24,15 @@ type scalingMetrics struct {
 
 func registerScaling(r *prometheus.Registry) scalingMetrics {
 	m := scalingMetrics{
+		active: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "rugo_user_learning_in_flight",
+			Help: "Concurrent learning operations in each checkout phase.",
+		}, []string{"operation", "phase"}),
+		elapsed: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "rugo_user_learning_phase_seconds",
+			Help:    "Duration of one learning checkout phase, including cancellations.",
+			Buckets: []float64{.0001, .0005, .001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2, 5},
+		}, []string{"operation", "phase", "result"}),
 		limits:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "rugo_user_limit_decisions_total", Help: "Individual bucket decisions and fallback activity."}, []string{"mode", "result"}),
 		cache:   prometheus.NewCounterVec(prometheus.CounterOpts{Name: "rugo_user_course_cache_total", Help: "Lookups of immutable lesson inputs or course metadata."}, []string{"result"}),
 		loads:   prometheus.NewHistogram(prometheus.HistogramOpts{Name: "rugo_user_course_load_seconds", Help: "Time to load uncached course inputs."}),
@@ -29,13 +40,25 @@ func registerScaling(r *prometheus.Registry) scalingMetrics {
 		retries: prometheus.NewCounter(prometheus.CounterOpts{Name: "rugo_user_serialization_retries_total", Help: "Learning transactions retried after a conflict."}),
 		mail:    prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "rugo_user_mail_rows", Help: "Shared outbox state. Aggregate replicas using max."}, []string{"state"}),
 	}
-	r.MustRegister(m.limits, m.cache, m.loads, m.pages, m.retries, m.mail, collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}), collectors.NewGoCollector())
+	r.MustRegister(m.active, m.elapsed, m.limits, m.cache, m.loads, m.pages, m.retries, m.mail, collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}), collectors.NewGoCollector())
 	for _, mode := range []string{"normal", "fallback"} {
 		for _, result := range []string{"allowed", "denied"} {
 			m.limits.WithLabelValues(mode, result)
 		}
 	}
 	return m
+}
+
+// StartLearningPhase returns the matching completion hook for one measurement.
+func (m scalingMetrics) StartLearningPhase(operation, phase string) func(string) {
+	gauge := m.active.WithLabelValues(operation, phase)
+	gauge.Inc()
+	start := time.Now()
+	return func(result string) {
+		seconds := time.Since(start).Seconds()
+		gauge.Dec()
+		m.elapsed.WithLabelValues(operation, phase, result).Observe(seconds)
+	}
 }
 
 func (m scalingMetrics) ObserveLimit(fallback, denied bool) {

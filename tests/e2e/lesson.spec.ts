@@ -281,6 +281,25 @@ test('publishing, previewing and withdrawing a profile keep audience boundaries'
   await expect(check).not.toBeChecked()
   await button('Save profile').click()
   await expect(button('Share link')).toHaveCount(0)
+  await expect(button('Edit profile')).toBeFocused()
+})
+
+test('discarding profile edits restores keyboard focus after the dialog closes', async ({ page }) => {
+  await setupLesson(page)
+  await page.route('**/v1/profile', route => route.fulfill({ json: {
+    handle: 'learner', display_name: 'Learner', avatar_url: '', visibility: 'private',
+    show_on_leaderboard: false, stats: { levels_cleared: 0, lessons: 0, xp: 0, best_wpm: 0 },
+  } }))
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Profile').click()
+  await button('Edit profile').click()
+  await page.getByLabel('Display name').fill('Discard me')
+  await page.keyboard.press('Escape')
+  await button('Discard changes').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button('Edit profile')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Display name')).toHaveValue('Learner')
 })
 
 test('watching a public result is reversible and manual handles disclose their limits', async ({ page }) => {
@@ -448,4 +467,34 @@ test('a throttled save waits, ignores reconnect noise and reuses the same ID', a
   expect(attempts.map(attempt => attempt.id)).toEqual(['one', 'one'])
   expect(attempts[1].at - attempts[0].at).toBeGreaterThanOrEqual(2900)
   await expect.poll(() => page.evaluate(() => localStorage.getItem('rugo-pending-learner'))).toBe('[]')
+})
+
+test('a busy standing after a confirmed lesson never resubmits the clear', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { prompts } = await setupLesson(page)
+  const saves: string[] = []
+  await page.route('**/v1/progress/completions', route => {
+    saves.push(route.request().postDataJSON().completion_id)
+    return route.fulfill({ json: { first_clear: true, xp_awarded: 20 } })
+  })
+  let release!: () => void
+  const pause = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/v1/leagues/daily?view=standing', async route => {
+    await pause
+    await route.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { code: 'league_busy' } })
+  })
+  await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
+  await page.getByRole('button', { name: 'Let’s practice' }).click()
+  for (let round = 0; round < 10; round++) {
+    if (round) await page.getByRole('button', { name: new RegExp(`Start round ${round + 1}\\b`) }).click()
+    await expect(page.getByRole('textbox')).toBeFocused()
+    await page.keyboard.type(prompts[round % 2], { delay: 35 })
+  }
+  await expect(page.getByText('Lesson saved. Checking your standing…')).toBeVisible()
+  release()
+  await expect(page.getByText('Lesson saved. Check the league later for your rank.')).toBeVisible()
+  await expect(page.getByText('XP earned', { exact: true })).toBeVisible()
+  expect(saves).toHaveLength(1)
+  expect(saves[0]).toBeTruthy()
 })

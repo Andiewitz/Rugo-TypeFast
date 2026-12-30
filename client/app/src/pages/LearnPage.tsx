@@ -72,7 +72,7 @@ export function LearnPage() {
   const [serverLesson, setServerLesson] = useState<ServerLesson | null>(null)
   const [beforeLesson, setBeforeLesson] = useState<Progress | null>(null)
   const [resultProgress, setResultProgress] = useState<Progress | null>(null)
-  const [resultLeague, setResultLeague] = useState<LeagueSnapshot | null>(null)
+  const [resultLeague, setResultLeague] = useState<LeagueSnapshot | 'unavailable' | null>(null)
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayoutId>(() => readKeyboardLayout())
   const [edition, setEdition] = useState('typing-v4')
   const [lessonEdition, setLessonEdition] = useState("typing-v4")
@@ -280,8 +280,12 @@ export function LearnPage() {
     if (!resultDay || !accessToken || syncState !== 'confirmed') return
     const request = ++resultRequestRef.current
     const controller = new AbortController()
-    void fetchDailyLeague(accessToken, controller.signal).then(result => {
-      if (controller.signal.aborted || resultRequestRef.current !== request || !('league' in result)) return
+    void fetchDailyLeague(accessToken, controller.signal, 'standing').then(result => {
+      if (controller.signal.aborted || resultRequestRef.current !== request) return
+      if (!('league' in result)) {
+        setResultLeague('unavailable')
+        return
+      }
       const { me } = result.league
       if (me.opted_in && me.handle) writeCachedHandle(me.handle, accountStorage(userId))
       setResultLeague({ day: result.league.day, movement: observeStanding(userId, result.league).label, rank: me.rank, optedIn: me.opted_in, lessons: me.lessons })
@@ -308,7 +312,8 @@ export function LearnPage() {
     }
     return { rounds, recent }
   }, [userId, edition, lesson, progress.completed, nextLessonIndex])
-  const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, resultLeague, undefined, syncState, beforeLesson) : null
+  const standing = accessToken ? resultLeague ?? 'checking' : null
+  const resultDaily = resultProgress ? dailyLoopSummary(resultProgress, standing, undefined, syncState, beforeLesson) : null
   const currentDaily = dailyLoopSummary(progress, resultLeague)
   const openResultPage = (next: Page) => { setLesson(null); setLoadingLesson(null); navigate(next) }
 

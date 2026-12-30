@@ -59,3 +59,36 @@ services/observability/
   promtail/       log collection from container logs
   grafana/        provisioning and dashboards
 ```
+
+## Where learning requests wait
+
+Each process tracks `rugo_user_learning_in_flight` by operation and phase.
+The `rugo_user_learning_phase_seconds` histogram also labels the outcome.
+Compare `save`, `snapshot`, `league_totals`, `league_page` and `probe`.
+Acquisition includes opening a connection when the pool is cold.
+Hold time runs until release, including rollback or commit. A retry has
+a separate lease. The hold outcome describes releasing the connection,
+not whether the application returned a successful response. Check HTTP
+statuses separately. Course material, imports and profile aggregates can
+also use this pool and are outside these five operation measurements.
+
+For example, the following estimates the number of connections occupied
+on average per operation over five minutes, summed across scraped replicas.
+
+```promql
+sum by (operation) (rate(rugo_user_learning_phase_seconds_sum{phase="hold"}[5m]))
+```
+
+League score pages also report an `admission` phase. Each process
+allows at most `max(1, LEARNING_MAX_CONNS - 1)` simultaneous page leases
+or acquisition attempts, with 16 waiting places per slot. The process
+spends up to two seconds across admission and pool acquisition per checkout.
+The query still uses its own deadline. The shared pool remains available
+to saves, personal totals and probes, though they can still queue behind
+other work. A single indexed totals lookup bypasses the page queue.
+One-connection deployments have no spare slot.
+
+Check for `full` or `timeout` in admission and `timeout` in acquisition.
+These return HTTP 429 with `league_busy` and `Retry-After: 1`. Track them
+separately from account or network limits. Only retry the standings read.
+Once every caller leaves a shared read, the API cancels the batch.

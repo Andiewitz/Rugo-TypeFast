@@ -59,21 +59,96 @@ func TestBatchClosesBeforeReadAndChecksVisibilityAgain(t *testing.T) {
 func TestCancelOneReaderKeepsOthers(t *testing.T) {
 	s := NewService(&fakeProfiles{}, &fakeProgress{})
 	day := time.Now().UTC()
-	var run func()
-	s.pages.schedule = func(_ time.Duration, read func()) { run = read }
+	scheduled := make(chan func(), 1)
+	s.pages.schedule = func(_ time.Duration, read func()) { scheduled <- read }
+	joined := make(chan bool, 2)
+	s.SetPageRecorder(func(shared bool) { joined <- shared })
 	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 2)
+	read := func(ctx context.Context) { _, err := s.readPage(ctx, day, nil, false); done <- err }
+	go read(ctx)
+	run := <-scheduled
+	go read(t.Context())
+	if <-joined || !<-joined {
+		t.Fatal("expected a shared page")
+	}
 	cancel()
-	if _, err := s.readPage(ctx, day, nil, false); err != context.Canceled {
+	if err := <-done; err != context.Canceled {
 		t.Fatal(err)
 	}
-	s.SetPageRecorder(func(joined bool) {
-		if !joined {
-			t.Fatal("lost scheduled read")
-		}
-		run()
-	})
-	if _, err := s.readPage(t.Context(), day, nil, false); err != nil {
+	run()
+	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCanceledTimerCannotRemoveReplacementBatch(t *testing.T) {
+	scores := &fakeProgress{}
+	s := NewService(&fakeProfiles{}, scores)
+	scheduled := make(chan func(), 2)
+	s.pages.schedule = func(_ time.Duration, read func()) { scheduled <- read }
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	day := time.Now().UTC()
+	done := make(chan error, 2)
+	read := func(ctx context.Context) { _, err := s.readPage(ctx, day, nil, false); done <- err }
+	go read(ctx)
+	old := <-scheduled
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Fatal(err)
+	}
+	go read(t.Context())
+	next := <-scheduled
+	old()
+	if scores.gotLimit != 0 {
+		t.Fatal("abandoned batch ran SQL")
+	}
+	next()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("replacement lost")
+	}
+}
+
+type blockingScores struct {
+	*fakeProgress
+	started chan context.Context
+}
+
+func (b blockingScores) DailyLeaderboard(ctx context.Context, _ time.Time, _ int, _ *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error) {
+	if beforeRead != nil {
+		beforeRead()
+	}
+	b.started <- ctx
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestLastReaderCancelsRunningPage(t *testing.T) {
+	scores := blockingScores{&fakeProgress{}, make(chan context.Context, 1)}
+	s := NewService(&fakeProfiles{}, scores)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := s.readPage(ctx, time.Now().UTC(), nil, false); done <- err }()
+	query := <-scores.started
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Fatal(err)
+	}
+	select {
+	case <-query.Done():
+		if query.Err() != context.Canceled {
+			t.Fatal(query.Err())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("query survived disconnect")
 	}
 }
 
@@ -144,5 +219,53 @@ func TestRankOnlyDoesNotJoinProfileRead(t *testing.T) {
 	}
 	if (<-results).limit == (<-results).limit {
 		t.Fatal("expected distinct projections")
+	}
+}
+
+func TestSparseBoardRequiresCompleteCandidateSet(t *testing.T) {
+	for _, n := range []int{1, pageSize, pageSize + 1} {
+		ids := &fakeProfiles{}
+		scores := &fakeProgress{totals: progress.DailyTotals{Lessons: 1}}
+		for range pageSize * 4 {
+			scores.rows = append(scores.rows, progress.DailyBoardEntry{UserID: uuid.New(), Lessons: 2})
+		}
+		for range n {
+			id := uuid.New()
+			ids.own = publicProfile(id, id.String())
+			ids.profiles = append(ids.profiles, ids.own)
+			scores.rows = append(scores.rows, progress.DailyBoardEntry{UserID: id, Lessons: 1})
+		}
+		board, err := NewService(ids, scores).Daily(t.Context(), ids.own.UserID)
+		if err != nil || board.Me.Rank != n || len(board.Entries) != min(n, Top) {
+			t.Fatalf("population %d: %+v, %v", n, board, err)
+		}
+		if n <= pageSize && (scores.pageReads != 1 || scores.memberReads != 1) {
+			t.Fatalf("expected one page and one member read, got %d and %d", scores.pageReads, scores.memberReads)
+		}
+		if n > pageSize && scores.memberReads != 0 {
+			t.Fatal("used incomplete candidate set")
+		}
+	}
+}
+
+type withdrawingProfiles struct{ *fakeProfiles }
+
+func (p withdrawingProfiles) PublicLeagueIDs(ctx context.Context, limit int) ([]uuid.UUID, error) {
+	candidates, err := p.fakeProfiles.PublicLeagueIDs(ctx, limit)
+	p.profiles[0].ShowOnLeaderboard = false
+	return candidates, err
+}
+
+func TestSparseBoardRechecksConsentAfterReadingScores(t *testing.T) {
+	id := uuid.New()
+	withdrawn := publicProfile(id, "withdrawn")
+	ids := withdrawingProfiles{&fakeProfiles{profiles: []profile.Profile{withdrawn}}}
+	scores := &fakeProgress{rows: []progress.DailyBoardEntry{{UserID: id, Lessons: 9}}}
+	for range pageSize {
+		scores.rows = append(scores.rows, progress.DailyBoardEntry{UserID: uuid.New(), Lessons: 1})
+	}
+	board, err := NewService(ids, scores).Daily(t.Context(), uuid.New())
+	if err != nil || len(board.Entries) != 0 || scores.memberReads != 1 {
+		t.Fatalf("stale membership: %+v, %v", board, err)
 	}
 }

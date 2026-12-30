@@ -284,3 +284,16 @@ func (f *fakeStore) LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (
 	}
 	return members, nil
 }
+
+func (f *fakeStore) PublicLeagueIDs(_ context.Context, limit int) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	for _, p := range f.directory {
+		if p.Visibility == profile.VisibilityPublic && p.ShowOnLeaderboard {
+			ids = append(ids, p.UserID)
+			if len(ids) == limit {
+				break
+			}
+		}
+	}
+	return ids, nil
+}

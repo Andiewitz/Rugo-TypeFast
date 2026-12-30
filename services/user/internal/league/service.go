@@ -67,12 +67,14 @@ type Board struct {
 type Profiles interface {
 	Own(ctx context.Context, userID uuid.UUID) (profile.Profile, error)
 	LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]profile.Profile, error)
+	PublicLeagueIDs(ctx context.Context, limit int) ([]uuid.UUID, error)
 	LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]struct{}, error)
 }
 
 // Progress is the learning seam the league reads.
 type Progress interface {
-	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error)
+	DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]progress.DailyBoardEntry, error)
+	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error)
 	DailyTotalsForUser(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error)
 }
 
@@ -90,6 +92,16 @@ func NewService(profiles Profiles, progressReader Progress) *Service {
 // Daily returns the current UTC day's public board and the signed-in
 // learner's own score.
 func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
+	return s.daily(ctx, userID, Top)
+}
+
+// Standing skips public profiles entirely. A private learner or one
+// without a score needs no ranking query at all.
+func (s *Service) Standing(ctx context.Context, userID uuid.UUID) (Board, error) {
+	return s.daily(ctx, userID, 0)
+}
+
+func (s *Service) daily(ctx context.Context, userID uuid.UUID, displayLimit int) (Board, error) {
 	now := s.now().UTC()
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	dayEnd := day.AddDate(0, 0, 1)
@@ -115,11 +127,11 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 		XP:          totals.XP,
 		BestWPM:     totals.BestWPM,
 	}
-	entries := make([]Entry, 0, Top)
+	entries := make([]Entry, 0, displayLimit)
 	var after *progress.DailyBoardEntry
 	rank := 0
-	for {
-		rankOnly := len(entries) == Top
+	for len(entries) < displayLimit || (optedIn && me.Lessons > 0 && me.Rank == 0) {
+		rankOnly := len(entries) == displayLimit
 		batch, err := s.readPage(ctx, day, after, rankOnly)
 		if err != nil {
 			return Board{}, err
@@ -141,16 +153,14 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 				me.Rank = rank
 				me.Lessons, me.BestWPM, me.XP = row.Lessons, row.BestWPM, row.XP
 			}
-			if len(entries) < Top {
+			if len(entries) < displayLimit {
 				entries = append(entries, Entry{
 					Rank: rank, Handle: saved.Handle, DisplayName: saved.DisplayName,
 					AvatarURL: saved.AvatarURL, Lessons: row.Lessons, XP: row.XP, BestWPM: row.BestWPM,
 				})
 			}
 		}
-		// Guests to the competition need only the public top slice.
-		resolved := !optedIn || me.Lessons == 0 || me.Rank > 0
-		if len(rows) < batch.limit || (len(entries) == Top && resolved) {
+		if batch.complete || len(rows) < batch.limit {
 			break
 		}
 		after = &rows[len(rows)-1]
