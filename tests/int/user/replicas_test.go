@@ -1,7 +1,9 @@
 package userint
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -101,11 +103,19 @@ func TestReplicaHandoff(t *testing.T) {
 		t.Fatalf("initial board: %+v", got)
 	}
 	completion := map[string]any{"level_key": "c1l1", "stars": 2, "seconds": 26, "wpm": 35, "completion_id": uuid.New().String()}
-	ok(a, "POST", "/v1/progress/completions", completion)
+	loseCompletionResponse(t, a, token, completion)
 	if got := board(b); got.Me.Lessons != 1 || got.Me.Rank != 1 || got.Me.XP != 20 || len(got.Entries) != 1 {
 		t.Fatalf("board after save: %+v", got)
 	}
-	ok(b, "POST", "/v1/progress/completions", completion)
+	var replay struct {
+		FirstClear bool `json:"first_clear"`
+		XP         int  `json:"xp_awarded"`
+	}
+	decode(t, ok(b, "POST", "/v1/progress/completions", completion), &replay)
+	if replay.FirstClear || replay.XP != 0 {
+		t.Fatalf("replay awarded credit: %+v", replay)
+	}
+	verifySingleAward(t, h, uuid.MustParse(user.ID), uuid.MustParse(completion["completion_id"].(string)))
 	if got := board(a); got.Me.Lessons != 1 || got.Me.XP != 20 {
 		t.Fatalf("board after replay: %+v", got)
 	}
@@ -205,5 +215,59 @@ func TestReplicaRedisUnavailable(t *testing.T) {
 	got := r.request(t, "POST", "/v1/progress/completions", map[string]any{"level_key": "c1l1", "stars": 2, "seconds": 26, "wpm": 35, "completion_id": uuid.New().String()}, token)
 	if got.status != 200 {
 		t.Fatalf("save during Redis outage: %d %s", got.status, got.body)
+	}
+}
+
+// The API writes into a private recorder. Terminate the client socket
+// only after the real handler has completed, dropping the entire response.
+func loseCompletionResponse(t *testing.T, api *harness, token string, completion any) {
+	t.Helper()
+	status := make(chan int, 1)
+	drop := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		buffer := httptest.NewRecorder()
+		api.server.Config.Handler.ServeHTTP(buffer, r)
+		status <- buffer.Code
+		panic(http.ErrAbortHandler)
+	}))
+	defer drop.Close()
+	payload, err := json.Marshal(completion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, drop.URL+"/v1/progress/completions", bytes.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", api.config.AppOrigin)
+	req.Header.Set("Authorization", bearer(token))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := drop.Client().Do(req)
+	if err == nil {
+		res.Body.Close()
+		t.Fatal("client received the discarded response")
+	}
+	select {
+	case code := <-status:
+		if code != http.StatusOK {
+			t.Fatalf("first completion returned %d", code)
+		}
+	default:
+		t.Fatal("connection failed before the handler completed")
+	}
+}
+
+func verifySingleAward(t *testing.T, h *harness, id, attempt uuid.UUID) {
+	t.Helper()
+	var attempts, clears, lessons, xp, seconds int
+	err := h.lpool.QueryRow(t.Context(), `
+		SELECT (SELECT count(*) FROM attempts WHERE user_id=$1 AND completion_id=$2),
+			(SELECT sum(clears) FROM level_progress WHERE user_id=$1),
+			sum(lessons),sum(xp),sum(seconds) FROM progress_daily WHERE user_id=$1
+	`, id, attempt).Scan(&attempts, &clears, &lessons, &xp, &seconds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attempts != 1 || clears != 1 || lessons != 1 || xp != 20 || seconds != 26 {
+		t.Fatalf("after failover: attempts=%d clears=%d lessons=%d xp=%d seconds=%d", attempts, clears, lessons, xp, seconds)
 	}
 }

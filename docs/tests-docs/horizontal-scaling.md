@@ -90,3 +90,28 @@ rendering and a warm course. In-memory single-node databases do not model
 managed storage, cross-region writes or failover. Shared classroom networks,
 anonymous traffic, sign-up bursts and outgoing email are separate workloads.
 Rerun on isolated staging hardware before buying capacity.
+
+## Two-monolith availability check
+
+After preparation and before cleanup, use two fresh folders to compare
+the full board with the lesson result. The paired runner targets only
+the two local API listeners. It reuses the same store markers, fixture
+setup, synthetic sessions and lock as the regular lab.
+
+```bash
+python3 -B tests/scale/paired.py "$LAB/board" --learners 1250
+python3 -B tests/scale/paired.py "$LAB/standing" --learners 1250 --view standing
+```
+
+Each API uses two connections per database. A fallback divisor of seven
+accounts for deployment overlap. There are still only two API processes.
+After 30 seconds of warmup, k6 measures 90 seconds. The runner samples
+both readiness endpoints together every three seconds and saves
+`pairs.csv`. A status of zero means no HTTP response. A 503 means the
+handler answered unavailable. Exit 99 means a missed gameplay threshold
+or a pair with neither API available. Inspect individual misses as well.
+
+The separate Go integration test `TestReplicaHandoff` discards the response
+after API A completes a lesson. It retries the same ID on B and verifies
+attempt count, clears, XP, lesson count and seconds in CockroachDB. It
+requires the integration databases and Redis described in the test harness.

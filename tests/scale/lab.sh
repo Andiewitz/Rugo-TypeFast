@@ -29,6 +29,10 @@ JWT_PRIVATE_KEY=$(openssl rand -base64 32)
 OUTBOX_ENCRYPTION_KEY=$(openssl rand -base64 32)
 export JWT_PRIVATE_KEY OUTBOX_ENCRYPTION_KEY
 export REPLICA_COUNT=$n POSTGRES_MAX_CONNS=$((12/n)) LEARNING_MAX_CONNS=$((12/n))
+if [[ ${LAB_LAYOUT:-default} == monolith ]]; then
+  [[ $n == 2 ]] || { echo "The monolith comparison requires two processes" >&2; exit 2; }
+  export REPLICA_COUNT=7 POSTGRES_MAX_CONNS=2 LEARNING_MAX_CONNS=2
+fi
 export RATE_LIMIT_ENABLED=true RATE_LIMIT_BACKEND=redis REVOCATION_BUS=redis
 export COOKIE_SECURE=false ACCESS_TOKEN_TTL=1h
 ready(){
