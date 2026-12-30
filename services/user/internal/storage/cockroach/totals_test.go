@@ -175,3 +175,22 @@ func TestTotalsShareOnlyWhileWaitingForThePool(t *testing.T) {
 		t.Fatalf("stale read %+v %v", next, err)
 	}
 }
+
+func TestCanceledTotalsReadersCannotGrowTheIDList(t *testing.T) {
+	var q totalsQueue
+	b, _ := q.join(t.Context(), uuid.New(), "2026-12-30")
+	defer b.cancel()
+	// Keep the first reader active while every other caller leaves.
+	for i := 1; i < maxTotalsReaders; i++ {
+		reader, _ := q.join(t.Context(), uuid.New(), b.day)
+		if reader != b {
+			t.Fatal("detached early")
+		}
+		q.leave(reader)
+	}
+	next, read := q.join(t.Context(), uuid.New(), b.day)
+	defer next.cancel()
+	if read == nil || next == b || len(b.ids) != maxTotalsReaders || b.readers != 1 {
+		t.Fatal("abandoned readers exceeded the per-query ID bound")
+	}
+}

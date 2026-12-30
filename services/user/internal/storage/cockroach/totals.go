@@ -80,7 +80,8 @@ func (q *totalsQueue) join(ctx context.Context, id uuid.UUID, day string) (*tota
 	}
 	b.ids[id] = struct{}{}
 	b.readers++
-	if b.readers == maxTotalsReaders {
+	// A canceled reader frees a waiting slot, but its ID stays in this query.
+	if b.readers == maxTotalsReaders || len(b.ids) == maxTotalsReaders {
 		delete(q.waiting, day)
 	}
 	return b, read
