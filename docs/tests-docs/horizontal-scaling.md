@@ -157,3 +157,44 @@ If all requested steps passed, the fastest one is a lower bound. A run
 with no confirmed candidate exits 99. Interrupted or invalid stages abort
 the campaign. The search assumes an approximate boundary and cannot
 establish a theoretical maximum on a shared host.
+
+### Estimate resource limits
+
+Run `python3 -B tests/scale/budget.py "$LAB/search"` after a fixed-rate
+campaign. It requires the six instrumented operations on each process.
+It sums measured learning connection time including retries, probes and
+cancellations, excludes time spent waiting for a connection and divides
+by finished cycles including warmup. For passing windows the two estimates
+in cycles/s assume constant per-cycle costs and the same traffic mix.
+
+- `pooled_bound` divides the four available slots by seconds held per cycle.
+- `busier_bound` divides two slots by the larger process contribution per
+  cycle. Routing, locks, unmeasured work and latency limits can lower it.
+- With a finite Linux cgroup v2 quota, `cpu_pct` measures total use of that
+  allocation across the approximate k6 window. It includes other processes
+  in that cgroup. `throttled_period_pct` is the share of accounting periods
+  where throttling occurred. Neither measures time lost to CPU contention
+  outside the guest. Missing CPU values indicate unavailable counters.
+- `cpu_projection` divides the passing arrival rate by the fraction of CPU
+  consumed. This assumes proportional CPU demand, includes the generator
+  when it shares the quota, and ignores any increase in work under load.
+  It indicates where to retest with a dedicated generator.
+
+### Check whether the generator ran out of workers
+
+By default k6 allocates three workers per cycle/s, with a minimum of 32
+and maximum of 384. To repeat an overloaded step with more headroom,
+hold the rate, accounts, API binary and stores constant. Run the two
+commands sequentially and keep the runner files unchanged during a stage.
+
+```bash
+for workers in 126 384; do
+  LAB_LAYOUT=monolith WARMUP=30 SECONDS_RUN=90 CYCLES_PER_SECOND=42 \
+    FIXED_WORKERS="$workers" tests/scale/lab.sh "$LAB/workers-$workers" 2 1260
+done
+```
+
+These single stages check responses and the ledger. To include paired
+readiness measurements, set `FIXED_WORKERS` on a fresh search instead.
+Extra workers also consume CPU and memory. Compare missed starts, p95,
+p99 and database holds together before changing the server budget.

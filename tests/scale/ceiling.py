@@ -44,7 +44,8 @@ def summarize(folder, rate, warmup, duration, code):
         failures.append("readiness")
     if data["errors"] >= .01 or data["valid"] <= .99:
         failures.append("responses")
-    row = dict(rate=rate, warmup=warmup, seconds=duration, offered=expected,
+    workers = data.get("workers", min(384, max(32, 3 * rate)))
+    row = dict(rate=rate, workers=workers, warmup=warmup, seconds=duration, offered=expected,
                started=data["started"], finished=data["finished"], dropped=data["dropped"],
                matched=ledger["Matched"], missing=ledger["Missing"], unexpected=ledger["Unexpected"],
                inconsistent=ledger["Inconsistent"], pairs=len(pairs), unhealthy_pairs=unavailable,

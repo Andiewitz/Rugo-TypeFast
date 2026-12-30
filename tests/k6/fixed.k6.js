@@ -7,9 +7,11 @@ import { Counter, Rate, Trend } from 'k6/metrics'
 
 const people = new SharedArray('lab sessions', () => JSON.parse(open(__ENV.FIXTURES)))
 const rate = Number(__ENV.CYCLES_PER_SECOND)
+const workers = Number(__ENV.FIXED_WORKERS || Math.min(384, Math.max(32, 3 * rate)))
 const warmup = Number(__ENV.WARMUP)
 const duration = Number(__ENV.SECONDS_RUN)
 if (!Number.isInteger(rate) || rate < 1 || rate > 1000 || people.length !== 30 * rate ||
+    !Number.isInteger(workers) || workers < 32 || workers > 384 ||
     !Number.isInteger(warmup) || warmup < 0 || !Number.isInteger(duration) ||
     duration < 3 || duration + warmup > 1800) {
   throw Error('Use the fixed-arrival lab with 30 accounts per cycle/second')
@@ -38,7 +40,7 @@ export const options = {
   scenarios: { gameplay: {
     executor: 'constant-arrival-rate', rate, timeUnit: '1s',
     duration: (warmup + duration) + 's', gracefulStop: '30s',
-    preAllocatedVUs: Math.min(384, Math.max(32, 3 * rate)),
+    preAllocatedVUs: workers,
   } },
   summaryTrendStats: ['avg', 'p(95)', 'p(99)', 'max'],
   thresholds,
@@ -94,7 +96,7 @@ export function handleSummary({ metrics: m }) {
     ...values(name + '_ms'), invalid: values(name + '_bad').rate,
   }]))
   return {stdout: JSON.stringify({
-    rate, duration, warmup, offered, accounts: people.length,
+    rate, workers, duration, warmup, offered, accounts: people.length,
     started: values('cycle_starts').count || 0, finished: values('cycle_finishes').count || 0,
     dropped: values('dropped_iterations').count || 0,
     errors: values('request_errors').rate, valid: values('checks_valid').rate,

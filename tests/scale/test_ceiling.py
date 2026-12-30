@@ -38,6 +38,12 @@ class CeilingTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.result(99)
 
+    def test_preserves_worker_budget(self):
+        self.data.update(workers=384)
+        self.assertEqual(self.result(), "pass")
+        report = ceiling.summarize(self.folder, 10, 10, 30, 0)
+        self.assertEqual(report["workers"], 384)
+
     def test_invalid_data(self):
         self.data["offered"] = 399
         with self.assertRaises(ValueError):

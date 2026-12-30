@@ -13,6 +13,9 @@ warmup=${WARMUP:-30}
 if [[ -n ${CYCLES_PER_SECOND:-} ]]; then
   [[ $CYCLES_PER_SECOND =~ ^[1-9][0-9]{0,3}$ && $duration =~ ^[1-9][0-9]{0,3}$ && $warmup =~ ^(0|[1-9][0-9]{0,3})$ ]] || exit 2
   (( CYCLES_PER_SECOND <= 1000 && learners == 30*CYCLES_PER_SECOND && duration >= 3 && warmup+duration <= 1800 )) || exit 2
+  if [[ -n ${FIXED_WORKERS:-} ]]; then
+    [[ $FIXED_WORKERS =~ ^[1-9][0-9]{1,2}$ ]] && (( FIXED_WORKERS >= 32 && FIXED_WORKERS <= 384 )) || exit 2
+  fi
   expected=$(( CYCLES_PER_SECOND*(warmup+duration) ))
   scenario=tests/k6/fixed.k6.js
 fi
@@ -63,7 +66,7 @@ for ((j=1; j<=n; j++)); do
 done
 status=0
 k6 run -q --no-usage-report -e LEAGUE_VIEW="${LEAGUE_VIEW:-board}" -e FIXTURES="$fixtures" -e SECONDS_RUN="$duration" -e WARMUP="$warmup" \
-  -e CYCLES_PER_SECOND="${CYCLES_PER_SECOND:-}" "$scenario" >"$out/result.tmp" 2>"$out/k6.log" &
+  -e FIXED_WORKERS="${FIXED_WORKERS:-}" -e CYCLES_PER_SECOND="${CYCLES_PER_SECOND:-}" "$scenario" >"$out/result.tmp" 2>"$out/k6.log" &
 generator=$!
 pids+=($generator)
 while kill -0 "$generator" 2>/dev/null; do
