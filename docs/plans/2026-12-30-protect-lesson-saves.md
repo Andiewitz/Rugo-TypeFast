@@ -1,6 +1,6 @@
 # Protecting confirmed lesson saves
 
-- Status — in progress
+- Status — implemented for review in [PR #68](https://github.com/Andiewitz/Rugo-TypeFast/pull/68)
 - Created — 2026-12-30
 - Baseline — `14454a0` after PR #67
 
@@ -40,6 +40,15 @@ No worker provisioning, database sharding or provider changes are planned.
 Run the Go race suite, live database tests, client tests and paired probes
 on disposable data. Compare saves and readiness alongside league success.
 A refused board is a failed request in the load test. Report it explicitly.
+
+## Findings and adjustments
+
+The [experiment record](../scaling-journey/07-protecting-saves.md) includes
+the failed queue settings and final measurements. Point reads bypass the
+page guard. Identical requests can join a pending page through connection
+acquisition. We also batched transaction boundaries after measuring save
+hold times, reproduced an immediate publication miss, and revised the
+classroom guards after 20 of 30 learners were refused at one address.
 
 ## Rollout and rollback
 
