@@ -23,14 +23,15 @@ type pageKey struct {
 
 type page struct {
 	// The queue mutex protects readers, including after dispatch.
-	readers int
-	cancel  context.CancelFunc
-	ready   chan struct{}
-	limit   int
-	members map[uuid.UUID]struct{}
-	scores  []progress.DailyBoardEntry
-	visible map[uuid.UUID]profile.Profile
-	err     error
+	readers  int
+	cancel   context.CancelFunc
+	ready    chan struct{}
+	limit    int
+	complete bool
+	members  map[uuid.UUID]struct{}
+	scores   []progress.DailyBoardEntry
+	visible  map[uuid.UUID]profile.Profile
+	err      error
 }
 
 type pageQueue struct {
@@ -131,20 +132,42 @@ func (s *Service) fillPage(ctx context.Context, key pageKey, batch *page) error 
 	if err != nil || len(rows) == 0 {
 		return err
 	}
+	if err := s.identify(ctx, batch, rows, key.rankOnly); err != nil {
+		return err
+	}
+	if key.hasCursor || len(rows) < batch.limit || len(batch.visible)+len(batch.members) >= Top {
+		return nil
+	}
+
+	// Scores can be overwhelmingly private. Only invert the lookup when
+	// the entire public population fits. Never rank against a prefix.
+	candidates, err := s.profiles.PublicLeagueIDs(ctx, pageSize+1)
+	if err != nil || len(candidates) > pageSize {
+		return err
+	}
+	selected, err := s.progress.DailyForMembers(ctx, key.day, candidates)
+	if err != nil {
+		return err
+	}
+	batch.complete = true
+	return s.identify(ctx, batch, selected, key.rankOnly)
+}
+
+func (s *Service) identify(ctx context.Context, batch *page, rows []progress.DailyBoardEntry, rankOnly bool) error {
 	ids := make([]uuid.UUID, len(rows))
 	for i, row := range rows {
 		ids[i] = row.UserID
 	}
-	if key.rankOnly {
-		batch.scores = rows
-		batch.members, err = s.profiles.LeaderboardMemberIDs(ctx, ids)
+	batch.scores = rows
+	if rankOnly {
+		members, err := s.profiles.LeaderboardMemberIDs(ctx, ids)
+		batch.members = members
 		return err
 	}
 	visible, err := s.profiles.LeaderboardProfiles(ctx, ids)
 	if err != nil {
 		return err
 	}
-	batch.scores = rows
 	batch.visible = make(map[uuid.UUID]profile.Profile, len(visible))
 	for _, saved := range visible {
 		if saved.Visibility == profile.VisibilityPublic && saved.ShowOnLeaderboard {

@@ -294,3 +294,7 @@ func TestSnapshotCarriesEditionAndActivity(t *testing.T) {
 		t.Fatal("today day was not set")
 	}
 }
+
+func (f *fakeStore) DailyForMembers(context.Context, time.Time, []uuid.UUID) ([]progress.DailyBoardEntry, error) {
+	panic("unexpected member lookup")
+}

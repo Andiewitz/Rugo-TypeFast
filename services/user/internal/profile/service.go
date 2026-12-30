@@ -64,6 +64,7 @@ type Store interface {
 	UpdateProfile(ctx context.Context, userID uuid.UUID, changes Changes, at time.Time) (Profile, error)
 	ProfileByHandle(ctx context.Context, handle string) (Profile, error)
 	LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]Profile, error)
+	PublicLeagueIDs(ctx context.Context, limit int) ([]uuid.UUID, error)
 	LeaderboardMemberIDs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]struct{}, error)
 }
 
@@ -282,4 +283,13 @@ func normalizeVisibility(raw string) (string, error) {
 		return "", apperr.Invalid("Visibility must be public or private.")
 	}
 	return visibility, nil
+}
+
+// PublicLeagueIDs returns candidates only. The caller must check current
+// consent on the matching scores before disclosing a name or rank.
+func (s *Service) PublicLeagueIDs(ctx context.Context, limit int) ([]uuid.UUID, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	return s.profiles.PublicLeagueIDs(ctx, limit)
 }

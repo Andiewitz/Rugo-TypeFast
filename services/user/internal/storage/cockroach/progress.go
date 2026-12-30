@@ -138,9 +138,8 @@ func readDaily(row pgx.Row) (progress.DailyTotals, error) {
 // exact order, so the query reads at most limit rows. It is a strong read:
 // the learner's own lesson must count as soon as it is recorded.
 func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
-	entries := make([]progress.DailyBoardEntry, 0, max(0, min(limit, 1024)))
 	if limit <= 0 {
-		return entries, nil
+		return []progress.DailyBoardEntry{}, nil
 	}
 	query := `
         SELECT user_id, lessons, xp, best_wpm
@@ -156,7 +155,28 @@ func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, 
         )`
 		args = append(args, after.Lessons, after.BestWPM, after.XP, after.UserID)
 	}
-	query += ` ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC LIMIT $2`
+	return s.readScores(ctx, query+scoreOrder+" LIMIT $2", limit, args...)
+}
+
+const scoreOrder = ` ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC`
+
+// DailyForMembers reads at most one rollup per candidate. There is no
+// identity data in the learning store.
+func (s *Store) DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]progress.DailyBoardEntry, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	keys := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		keys[i] = pgtype.UUID{Bytes: id, Valid: true}
+	}
+	return s.readScores(ctx, `
+		SELECT user_id, lessons, xp, best_wpm FROM progress_daily
+		WHERE day=$1::date AND user_id=ANY($2::uuid[])`+scoreOrder, len(ids), day.UTC().Format(time.DateOnly), keys)
+}
+
+func (s *Store) readScores(ctx context.Context, query string, limit int, args ...any) ([]progress.DailyBoardEntry, error) {
+	entries := make([]progress.DailyBoardEntry, 0, min(limit, 1024))
 	conn, release, err := s.leagueCheckout(ctx, "league_page")
 	if err != nil {
 		return nil, err

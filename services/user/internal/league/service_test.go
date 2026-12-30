@@ -49,6 +49,8 @@ func (f *fakeProfiles) LeaderboardProfiles(_ context.Context, userIDs []uuid.UUI
 }
 
 type fakeProgress struct {
+	memberReads int
+	pageReads   int
 	rows        []progress.DailyBoardEntry
 	rowsErr     error
 	totals      progress.DailyTotals
@@ -61,6 +63,7 @@ type fakeProgress struct {
 
 func (f *fakeProgress) DailyLeaderboard(_ context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
 	f.gotDay, f.gotLimit = day, limit
+	f.pageReads++
 	if f.rowsErr != nil {
 		return nil, f.rowsErr
 	}
@@ -399,4 +402,32 @@ func (f *fakeProfiles) LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID
 		}
 	}
 	return members, nil
+}
+
+func (f *fakeProfiles) PublicLeagueIDs(_ context.Context, limit int) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	for _, p := range f.profiles {
+		if p.Visibility == profile.VisibilityPublic && p.ShowOnLeaderboard {
+			ids = append(ids, p.UserID)
+			if len(ids) == limit {
+				break
+			}
+		}
+	}
+	return ids, nil
+}
+
+func (f *fakeProgress) DailyForMembers(_ context.Context, _ time.Time, ids []uuid.UUID) ([]progress.DailyBoardEntry, error) {
+	f.memberReads++
+	wanted := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		wanted[id] = true
+	}
+	var rows []progress.DailyBoardEntry
+	for _, row := range f.rows {
+		if wanted[row.UserID] {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
 }

@@ -218,3 +218,51 @@ func TestRankOnlyDoesNotJoinProfileRead(t *testing.T) {
 		t.Fatal("expected distinct projections")
 	}
 }
+
+func TestSparseBoardRequiresCompleteCandidateSet(t *testing.T) {
+	for _, n := range []int{1, pageSize, pageSize + 1} {
+		ids := &fakeProfiles{}
+		scores := &fakeProgress{totals: progress.DailyTotals{Lessons: 1}}
+		for range pageSize * 4 {
+			scores.rows = append(scores.rows, progress.DailyBoardEntry{UserID: uuid.New(), Lessons: 2})
+		}
+		for range n {
+			id := uuid.New()
+			ids.own = publicProfile(id, id.String())
+			ids.profiles = append(ids.profiles, ids.own)
+			scores.rows = append(scores.rows, progress.DailyBoardEntry{UserID: id, Lessons: 1})
+		}
+		board, err := NewService(ids, scores).Daily(t.Context(), ids.own.UserID)
+		if err != nil || board.Me.Rank != n || len(board.Entries) != min(n, Top) {
+			t.Fatalf("population %d: %+v, %v", n, board, err)
+		}
+		if n <= pageSize && (scores.pageReads != 1 || scores.memberReads != 1) {
+			t.Fatalf("expected one page and one member read, got %d and %d", scores.pageReads, scores.memberReads)
+		}
+		if n > pageSize && scores.memberReads != 0 {
+			t.Fatal("used incomplete candidate set")
+		}
+	}
+}
+
+type withdrawingProfiles struct{ *fakeProfiles }
+
+func (p withdrawingProfiles) PublicLeagueIDs(ctx context.Context, limit int) ([]uuid.UUID, error) {
+	candidates, err := p.fakeProfiles.PublicLeagueIDs(ctx, limit)
+	p.profiles[0].ShowOnLeaderboard = false
+	return candidates, err
+}
+
+func TestSparseBoardRechecksConsentAfterReadingScores(t *testing.T) {
+	id := uuid.New()
+	withdrawn := publicProfile(id, "withdrawn")
+	ids := withdrawingProfiles{&fakeProfiles{profiles: []profile.Profile{withdrawn}}}
+	scores := &fakeProgress{rows: []progress.DailyBoardEntry{{UserID: id, Lessons: 9}}}
+	for range pageSize {
+		scores.rows = append(scores.rows, progress.DailyBoardEntry{UserID: uuid.New(), Lessons: 1})
+	}
+	board, err := NewService(ids, scores).Daily(t.Context(), uuid.New())
+	if err != nil || len(board.Entries) != 0 || scores.memberReads != 1 {
+		t.Fatalf("stale membership: %+v, %v", board, err)
+	}
+}

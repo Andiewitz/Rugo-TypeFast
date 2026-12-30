@@ -26,10 +26,25 @@ balancer or change Railway settings.
    current edition for a minute. Publish changed prompts under a new edition
    ID. Generated rounds use `no-store`. Edition metadata supports ETags.
 
+## When most scores are private
+
+If a full first score page yields fewer than 20 eligible accounts,
+PostgreSQL checks up to 129 public opt-ins across the whole service.
+At most 128 means the list is complete. CockroachDB reads that UTC day's
+scores for those accounts in the usual order. PostgreSQL checks consent
+again before the service counts ranks or returns names. A withdrawal
+between the two identity reads therefore takes effect on the same request.
+
+At 129 the list might be incomplete. The service keeps the original page
+and follows the ordered cursor. A large population of inactive public
+accounts can still make a private-heavy day expensive. See the
+[checkout metrics](observability.md#where-learning-requests-wait).
+
 ## Rollout checklist
 
-1. Back up PostgreSQL. Run `/app/migrate up` once for the additive
-   `0010_outbox_lease.sql` migration. Confirm the CockroachDB course and
+1. Back up PostgreSQL. Run `/app/migrate up` once for the outbox lease and
+   `0011_public_league_members.sql`. This index builds concurrently. If interrupted,
+   check for an invalid index before retrying. Confirm the CockroachDB course and
    progress schema are current. Keep `AUTO_MIGRATE=false` and
    `LEARNING_AUTO_MIGRATE=false` on every API.
 2. Supply the same database URLs, JWT private key, key ID, issuer, audience,

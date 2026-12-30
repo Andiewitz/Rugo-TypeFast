@@ -67,11 +67,13 @@ type Board struct {
 type Profiles interface {
 	Own(ctx context.Context, userID uuid.UUID) (profile.Profile, error)
 	LeaderboardProfiles(ctx context.Context, userIDs []uuid.UUID) ([]profile.Profile, error)
+	PublicLeagueIDs(ctx context.Context, limit int) ([]uuid.UUID, error)
 	LeaderboardMemberIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]struct{}, error)
 }
 
 // Progress is the learning seam the league reads.
 type Progress interface {
+	DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]progress.DailyBoardEntry, error)
 	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error)
 	DailyTotalsForUser(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error)
 }
@@ -150,7 +152,7 @@ func (s *Service) Daily(ctx context.Context, userID uuid.UUID) (Board, error) {
 		}
 		// Guests to the competition need only the public top slice.
 		resolved := !optedIn || me.Lessons == 0 || me.Rank > 0
-		if len(rows) < batch.limit || (len(entries) == Top && resolved) {
+		if batch.complete || len(rows) < batch.limit || (len(entries) == Top && resolved) {
 			break
 		}
 		after = &rows[len(rows)-1]

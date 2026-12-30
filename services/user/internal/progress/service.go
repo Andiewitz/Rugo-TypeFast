@@ -151,6 +151,7 @@ type Store interface {
 	ReadCourseRecord(context.Context, uuid.UUID, time.Time, RecordView) (CourseRecord, error)
 	ReadSnapshot(ctx context.Context, userID uuid.UUID, day time.Time) (SnapshotData, error)
 	ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (DailyTotals, error)
+	DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]DailyBoardEntry, error)
 	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
 	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals, at time.Time) error
@@ -347,4 +348,15 @@ func validate(completion Completion) error {
 		return apperr.Invalid("completion_id is required.")
 	}
 	return nil
+}
+
+// DailyForMembers returns only matching scores, in the same order as the board.
+func (s *Service) DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]DailyBoardEntry, error) {
+	if s.store == nil {
+		return nil, errUnavailable
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.store.DailyForMembers(ctx, utcDay(day), ids)
 }
