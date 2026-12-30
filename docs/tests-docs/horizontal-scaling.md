@@ -140,3 +140,20 @@ attempts with clears, time, daily awards and activity. Missing includes
 unsent arrivals. The summary in `ledger.json` contains only counts.
 Exit 99 means a threshold or reconciliation failed. Other failures invalidate
 the experiment. Never publish the session file or raw logs.
+
+### Search the fixed-rate boundary
+
+```bash
+python3 -B tests/scale/ceiling.py "$LAB/search" --rates 20 30 40 50 60 --resolution 2 --confirm 180
+```
+
+A short step has 10 s warmup and 30 s measured by default. The search
+stops at the first failure, halves the interval to within two cycles/s
+and tries passing candidates in descending order with a longer window
+and 30 s warmup. Both replicas must answer every readiness sample with
+200. Each step gets new processes and fixtures. See `stages.csv` for the
+observed range. Repeat with a fresh directory to measure variability.
+If all requested steps passed, the fastest one is a lower bound. A run
+with no confirmed candidate exits 99. Interrupted or invalid stages abort
+the campaign. The search assumes an approximate boundary and cannot
+establish a theoretical maximum on a shared host.
