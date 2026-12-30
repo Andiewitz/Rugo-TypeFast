@@ -1,0 +1,91 @@
+# Measurement record
+
+The first two campaigns and the post-merge audit cover 71 gameplay windows.
+Separate experiments vary one learner’s rank, the number of client addresses
+or Helm configuration. All load came from synthetic accounts in disposable
+stores. These files contain aggregate measurements and probe timings.
+They exclude sessions, tokens, account identifiers and request bodies.
+
+## Benchmark history
+
+| Source | Coverage | Reference |
+| --- | --- | --- |
+| [first-campaign.csv](first-campaign.csv) | 41 windows, 1,208,612 completed HTTP requests | [PR #64 results](../../tests-docs/horizontal-scaling-results.md) |
+| [throughput.csv](throughput.csv) | 25 windows, 2,587,358 completed HTTP requests | [PR #65 results](../../tests-docs/scaling-throughput-results.md) |
+| [pool-comparison.csv](pool-comparison.csv) | Four 1,250-learner windows and one 500-learner control | [Post-merge audit](../05-where-it-breaks.md) |
+| [readiness.csv](readiness.csv) | 150 paired observations across those five windows | [Readiness handler](../../../services/user/internal/httpapi/server.go) |
+| [ranking.csv](ranking.csv) | 23 individual board requests | [League implementation](../../../services/user/internal/league/service.go) |
+| [classroom.csv](classroom.csv) | Two synchronized bursts of 30 first attempts | [Completion and account policies](../../../services/user/internal/httpapi/ratelimit.go) |
+| [helm-budgets.csv](helm-budgets.csv) | Eight valid renders and eight expected rejections | [Budget calculation](../../../deploy/rugo/templates/services.yaml) |
+
+The data retains the column names of each campaign. Empty fields indicate
+missing instrumentation. A zero is an observed value. Time suffixes use
+milliseconds or seconds. Percentage fields use 0–100. The first two exports
+are ordered by phase, replica count and learner count, independent of run order.
+
+### First and optimized campaigns
+
+The [lab runbook](../../tests-docs/horizontal-scaling.md) describes the
+dedicated Docker engine, disposable store markers, synthetic fixtures and
+cleanup. The [capacity runner](../../../tests/scale/capacity.py) evaluates
+unrounded k6 metrics. Its companion [exporter](../../../tests/scale/report.py)
+combines client samples with per-process counters. The archived exports
+include additional derived fields from the original analyses.
+
+- `run` covers 180 measured seconds and `soak` covers 900. Both follow
+  30 seconds of warmup. `rps` divides measured responses by window length.
+  Gameplay checks validate response contents as well as status.
+- The first campaign used a baseline at `512f672`. Early stages predate
+  the full counters. Later stages used the instrumented code from `589b444`.
+  PR #65 compared a fresh run at `3e26a18` with the optimized build at
+  `1167523`. That extra baseline is in the matched comparison in the
+  results document, outside the 25 optimized windows.
+- `board_ms`, `save_ms`, `progress_ms` and `course_ms` are mean handler
+  durations. Server counters include warmup and shutdown work. A joined
+  page counts a caller sharing an existing batch. A page read counts
+  a started batch, independent of rows returned.
+- Wait sums concurrent callers. `fallback` counts limiter decisions, which
+  can exceed requests. `api_peak_mib` sums the sampled peak resident memory
+  of each API. Those peaks need not have occurred at the same instant.
+- `cpu_cores` and `cr_cores` estimate average CPU usage of the group and
+  CockroachDB. `throttled_pct` measures scheduling periods subject to the
+  CPU quota. This differs from guest CPU steal in the later audit.
+
+### Audit at e0d7a3d
+
+The audit used additional one-off probes around the same gameplay script.
+The stock lab command alone will not recreate these extra measurements.
+
+| Setting | Audit procedure |
+| --- | --- |
+| Processes | Build from the merged revision. Run two monoliths behind the Go proxy. No pod limits, TLS, HPA or gateway retries. |
+| Pools | Use the same cap on both databases on each process. Test 2, 6, 6 and 2 in order, then 2 for the control. Set `REPLICA_COUNT=7` throughout for the peak fallback divisor. |
+| Probe sampling | Start both requests concurrently every three seconds with a three-second client deadline. Keep samples with elapsed time at least 30 and below 120 seconds relative to generator launch. The probe clock can differ slightly from k6 setup. |
+| Classification | Join on `stage`. Count a double failure only when both codes equal 503 in the same row. A zero code would mean transport failure. Count consecutive pairs within each stage separately. |
+| Host | Estimate `steal_pct` from the change in Linux guest CPU steal ticks divided by the total change across the first eight CPU counters between included endpoints. Per-API millicores approximate process lifetime CPU over 120 seconds. |
+
+For ranking, the viewer cleared one level. Populate the other profiles in
+PostgreSQL and put the same account IDs in the current UTC day’s learning
+scores with two lessons each. Increase that set from 1,000 to 10,000,
+50,000 and 100,000. Refresh PostgreSQL statistics at each size. Issue five
+sequential requests per size at least 250 ms apart. Then make all higher
+profiles private, disable their opt-in, refresh statistics and issue three
+more requests. The page count is the change in the summed read counter
+across the two APIs. The probe used a 30-second timeout and verified rank
+and entry count. Medians use the middle sample after sorting each group.
+
+For the classroom, launch 30 concurrent saves on separate authenticated
+accounts, using one client address at the proxy. Repeat on a fresh group
+with 30 addresses. Each save used level `c1l1`, two stars, 26 seconds,
+35 WPM and a fresh completion ID. Measure the elapsed time of the whole
+burst. No browser retries are included.
+
+For Helm, use equal maximum replica settings across roles. In split mode,
+add the course pool only to learning. The `api_pods` column is the ceiling.
+Each case rendered at its computed minimum and failed after reducing only
+the learning allowance by one. These checks exercised local rendering.
+They issued no SQL and provisioned no machines.
+
+---
+
+[Scaling Rugo](../README.md) · [← Next decisions](../06-next-decisions.md)

@@ -1,0 +1,9 @@
+mode,api_pods,core_per_pg,core_per_cr,course_per_cr,pg_required,cr_required,at_budget,one_under_rejected
+monolith,3,2,2,0,14,14,True,True
+monolith,2,2,2,0,10,10,True,True
+monolith,3,6,6,0,42,42,True,True
+monolith,4,2,2,0,18,18,True,True
+split,3,2,1,1,14,14,True,True
+split,2,2,1,1,10,10,True,True
+split,3,6,1,1,42,14,True,True
+split,4,2,1,1,18,18,True,True
