@@ -96,10 +96,20 @@ if retries persist. Another pod cannot repair an unavailable shared store.
 ## Failure rehearsal
 
 The [deployment workflow](../../.github/workflows/deployment-checks.yml)
-runs `tests/deploy/kind.sh` on a disposable runner. It exercises scaling
-from one course pod to two and back before installing the availability
-profile. An in-cluster client then opens fresh TLS connections through the
-gateway Service. A port-forward would stay pinned to one gateway.
+runs two independent exercises on disposable runners. Run them separately
+on a host with Docker, kind, kubectl, Helm, Go and Python installed.
+
+- `tests/deploy/kind.sh scaling` verifies a single course pod scales to two
+  under load and returns to one after the test cooldown.
+- `tests/deploy/kind.sh failover` starts two worker nodes with the
+  availability profile. An in-cluster client opens fresh TLS connections
+  through the gateway Service. A port-forward would stay pinned to one
+  gateway.
+
+Both runs create their own cluster and disposable databases. They share
+the same loopback ports, so run them in sequence on a single host.
+Failures report the stage, ready counts and endpoint state in CI
+annotations. Check those before investigating the affected pod logs.
 
 The drill forces the removal of a serving core, course and gateway pod,
 one at a time. It checks the authenticated progress endpoint returns 401

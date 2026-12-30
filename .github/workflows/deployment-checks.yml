@@ -40,9 +40,13 @@ jobs:
           tests/deploy/sharding.sh
 
   scaling:
-    name: Kubernetes scaling and pod failover
+    name: Kubernetes ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [scaling, failover]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -50,4 +54,4 @@ jobs:
           go-version-file: go.work
           cache-dependency-path: services/user/go.sum
       - name: Run Rugo on a disposable kind cluster
-        run: tests/deploy/kind.sh
+        run: tests/deploy/kind.sh "${{ matrix.scenario }}"

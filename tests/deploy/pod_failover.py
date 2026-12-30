@@ -9,6 +9,8 @@ import subprocess
 import sys
 import time
 
+from diagnostics import annotate
+
 
 def kubectl(*args):
     return subprocess.check_output(["kubectl", "--request-timeout=15s", *args], text=True)
@@ -80,8 +82,14 @@ def drill(role, cert):
                 statuses.append(int(line))
                 if len(statuses) != 12:
                     continue
+                if statuses != [expected] * 12:
+                    raise RuntimeError(f"{role}: initial traffic failed {statuses}")
+                # Either peer may be selected by the Service. Remove a peer
+                # that actually served traffic, irrespective of list order.
                 if not routed_to(role, victim, route, expected, started):
-                    raise RuntimeError(f"{role}: victim did not receive test traffic")
+                    victim, survivor = survivor, victim
+                    if not routed_to(role, victim, route, expected, started):
+                        raise RuntimeError(f"{role}: no baseline upstream log for {route}")
                 # Force deletion bypasses preStop and the voluntary eviction path.
                 kubectl("delete", "pod", victim["metadata"]["name"],
                         "--grace-period=0", "--force", "--wait=false")
@@ -116,7 +124,7 @@ def main(cluster, cert_file):
               "| --- | ---: | ---: | --- | --- |"]
     for role in ("api", "courses", "edge"):
         result = drill(role, cert)
-        print(result, flush=True)
+        annotate("notice", f"Role, requests, misses, survivor served, pair restored {result}")
         report.append(result)
     if target := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(target, "a") as summary:
@@ -124,4 +132,14 @@ def main(cluster, cert_file):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]))
+    try:
+        main(sys.argv[1], Path(sys.argv[2]))
+    except RuntimeError as exc:
+        annotate("error", exc)
+        raise
+    except subprocess.CalledProcessError as exc:
+        annotate("error", f"{exc.cmd[0]} {exc.cmd[1]} exited with status {exc.returncode}")
+        raise
+    except Exception as exc:
+        annotate("error", f"{type(exc).__name__} in the pod failover drill")
+        raise
