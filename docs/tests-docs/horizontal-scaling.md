@@ -6,6 +6,10 @@ before comparing deployments.
 
 [First campaign](horizontal-scaling-results.md) · [Optimized build and rollout recommendation](scaling-throughput-results.md)
 
+The Go job in CI runs the shell syntax check, Go ledger unit tests and
+Python search and reporting tests. Load campaigns remain opt-in on
+disposable hosts.
+
 ## Run
 
 From the repository root on Linux, use Go as pinned in `go.work`, Python 3,
