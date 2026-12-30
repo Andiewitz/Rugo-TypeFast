@@ -8,6 +8,7 @@ One page per system: what it does, where it lives, and what happens when it fail
 | Website | `client/web` | Static, Vite | [`../../client/web/README.md`](../../client/web/README.md) |
 | User service | `services/user` | Go 1.27.4, PostgreSQL 18, CockroachDB | [`user-service.md`](user-service.md) |
 | Horizontal scaling | `services/user` | Load balancer, API replicas, Redis and SQL stores | [Diagram and rollout](horizontal-scaling.md) |
+| Oracle deployment | `infra/oci`, `deploy/rugo` | OKE, NGINX and CPU autoscaling | [Topology and runbook](oci-deployment.md) |
 | Typing course rules | `client/app/src` | Runs in the browser | [`learning-path.md`](learning-path.md) |
 | Observability | `services/observability` | Docker Compose | [`observability.md`](observability.md) |
 | AWS services | `client/app/src/auth`, `services/user/internal/cognito` | Cognito user pools | [`aws-services.md`](aws-services.md) |

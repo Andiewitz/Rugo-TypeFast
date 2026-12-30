@@ -10,6 +10,7 @@ How the suites in [`/tests`](../../tests/) are organised, and what each one is f
 | Crosses HTTP and the database | `tests/int` |
 | Is a full user journey through the running app | `tests/e2e` |
 | Concerns throughput or memory under load | `tests/k6` |
+| Changes Kubernetes, Terraform or optional sharding | `tests/deploy` |
 | Concerns a dependency dying | `tests/failure` |
 | Concerns who can reach what | `tests/security` |
 
