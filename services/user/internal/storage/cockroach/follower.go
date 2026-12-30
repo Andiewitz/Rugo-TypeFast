@@ -14,8 +14,8 @@ import (
 // Follower staleness bound for course and public-profile reads (Stage 5).
 // A read runs as of five seconds ago, so a write made just now may still be
 // missing from the answer, and a write made more than five seconds ago is
-// always in it. Course content never changes after publish, so the bound
-// only ever matters for public profile stats.
+// always in it. Course content never changes after publication. A follower
+// miss on a new edition or lesson is confirmed with a strong read.
 const followerStaleness = 5 * time.Second
 
 // isFollowerTimestampError reports a stale-read rejection. CockroachDB

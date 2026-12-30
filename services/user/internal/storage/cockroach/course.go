@@ -14,15 +14,15 @@ import (
 // CurrentEdition reads the store's published edition with its chapters and
 // levels, in course order. One edition is 65 levels, so one range scan per
 // table serves it. This is a follower read (Stage 5): a published edition
-// never changes, so staleness is impossible to observe. If the follower
-// read is rejected, the read runs again strong.
+// never changes, but it may have been published after the follower
+// timestamp. Confirm misses and rejected timestamps with a strong read.
 func (s *Store) CurrentEdition(ctx context.Context) (course.Edition, error) {
 	edition, err := s.currentEditionAsOf(ctx, true)
 	if err == nil {
 		s.recordRead("follower")
 		return edition, nil
 	}
-	if !isFollowerTimestampError(err) {
+	if !isFollowerTimestampError(err) && !apperr.IsKind(err, apperr.KindNotFound) {
 		return course.Edition{}, err
 	}
 	edition, err = s.currentEditionAsOf(ctx, false)
@@ -137,7 +137,7 @@ func (s *Store) Lesson(ctx context.Context, editionID, levelKey string) (course.
 		s.recordRead("follower")
 		return detail, nil
 	}
-	if !isFollowerTimestampError(err) {
+	if !isFollowerTimestampError(err) && !apperr.IsKind(err, apperr.KindNotFound) {
 		return course.LessonDetail{}, err
 	}
 	detail, err = s.lessonAsOf(ctx, editionID, levelKey, false)
