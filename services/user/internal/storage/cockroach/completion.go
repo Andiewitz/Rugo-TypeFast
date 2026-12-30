@@ -56,7 +56,12 @@ func (s *Store) RecordProgress(ctx context.Context, userID uuid.UUID, c progress
 	edition := s.editionFor(c)
 	day := at.UTC().Format(time.DateOnly)
 	err := s.withRetry(ctx, 12, func() error {
-		tx, err := s.pool.Begin(ctx)
+		conn, release, err := s.checkout(ctx, "save")
+		if err != nil {
+			return err
+		}
+		defer release()
+		tx, err := conn.Begin(ctx)
 		if err != nil {
 			return err
 		}

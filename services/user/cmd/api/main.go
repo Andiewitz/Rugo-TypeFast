@@ -146,6 +146,7 @@ func run() error {
 	}
 	if learningStore != nil {
 		learningStore.SetReadRecorder(metrics.AddLearningRead)
+		learningStore.SetCheckoutRecorder(metrics.StartLearningPhase)
 		learningStore.SetRetryRecorder(metrics.SerializationRetry)
 		metrics.ObservePool("learning", learningStore.PoolStats)
 		cache := course.NewCachedReader(learningStore, metrics.CourseCache)
@@ -288,6 +289,7 @@ func runCourses(ctx context.Context, cfg config.Config, addr string, logger *slo
 	metrics.SetBuildInfo(observability.Version)
 	metrics.ObservePool("learning", db.PoolStats)
 	db.SetReadRecorder(metrics.AddLearningRead)
+	db.SetCheckoutRecorder(metrics.StartLearningPhase)
 	reader := course.NewCachedReader(db, metrics.CourseCache)
 	reader.SetLoadRecorder(metrics.CourseLoad)
 	// Ensure the read-only role can see this edition before accepting traffic.

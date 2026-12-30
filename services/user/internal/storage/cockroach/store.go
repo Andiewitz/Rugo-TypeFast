@@ -19,8 +19,9 @@ type Store struct {
 	edition string
 	// onRead, when set, fires once per read with "strong" or "follower"
 	// (Stage 5). The API wiring attaches the Prometheus counter.
-	onRead  func(kind string)
-	onRetry func()
+	onRead     func(kind string)
+	onRetry    func()
+	startPhase func(operation, phase string) func(string)
 }
 
 // SetReadRecorder attaches the read-kind recorder. A nil value or no call
@@ -66,7 +67,14 @@ func NewWithPool(ctx context.Context, databaseURL, edition string, maxConns int3
 // Edition is the store's current published edition.
 func (s *Store) Edition() string { return s.edition }
 
-func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+func (s *Store) Ping(ctx context.Context) error {
+	conn, release, err := s.checkout(ctx, "probe")
+	if err != nil {
+		return err
+	}
+	defer release()
+	return conn.Ping(ctx)
+}
 
 func (s *Store) Close() { s.pool.Close() }
 

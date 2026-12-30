@@ -39,7 +39,12 @@ func (s *Store) ReadSnapshot(ctx context.Context, id uuid.UUID, day time.Time) (
 		return err
 	})
 	batch.Queue("COMMIT")
-	if err := s.pool.SendBatch(ctx, batch).Close(); err != nil {
+	conn, release, err := s.checkout(ctx, "snapshot")
+	if err != nil {
+		return progress.SnapshotData{}, err
+	}
+	defer release()
+	if err := conn.SendBatch(ctx, batch).Close(); err != nil {
 		return progress.SnapshotData{}, err
 	}
 	s.recordRead("strong")

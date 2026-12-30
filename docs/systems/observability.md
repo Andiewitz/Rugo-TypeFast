@@ -59,3 +59,22 @@ services/observability/
   promtail/       log collection from container logs
   grafana/        provisioning and dashboards
 ```
+
+## Where learning requests wait
+
+Each process tracks `rugo_user_learning_in_flight` by operation and phase.
+The `rugo_user_learning_phase_seconds` histogram also labels the outcome.
+Compare `save`, `snapshot`, `league_totals`, `league_page` and `probe`.
+Acquisition includes opening a connection when the pool is cold.
+Hold time runs until release, including rollback or commit. A retry has
+a separate lease. The hold outcome describes releasing the connection,
+not whether the application returned a successful response. Check HTTP
+statuses separately. Course material, imports and profile aggregates can
+also use this pool and are outside these five operation measurements.
+
+For example, the following estimates the number of connections occupied
+on average per operation over five minutes, summed across scraped replicas.
+
+```promql
+sum by (operation) (rate(rugo_user_learning_phase_seconds_sum{phase="hold"}[5m]))
+```
