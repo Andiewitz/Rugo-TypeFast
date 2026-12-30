@@ -9,7 +9,7 @@ import { Mascot } from '../components/Mascot'
 import { Icon } from '../components/Icon'
 import { useSound } from '../sound/SoundProvider'
 import { RugoLoader } from '../components/RugoLoader'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ProfileStats } from '../components/ProfileStats'
 import { Achievements } from '../components/Achievements'
@@ -75,9 +75,17 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
   const [refreshing, setRefreshing] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const editButton = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(editing)
   const request = useRef(0)
   const [saving, setSaving] = useState(false)
   const shareLink = profile && profile.visibility === 'public' ? publicProfileURL(profile.handle, window.location.origin) : null
+
+  // The header is inert during editing. A frame callback can run before
+  // React removes that attribute, especially after an asynchronous save.
+  useLayoutEffect(() => {
+    if (wasEditing.current && !editing) editButton.current?.focus()
+    wasEditing.current = editing
+  }, [editing])
 
   useEffect(() => {
     if (!signedIn || !accessToken) {
@@ -169,7 +177,6 @@ export function ProfilePage({ start, userId, showSettings, accessToken, signedIn
     setEditing(false)
     setConfirm(false)
     setFormError(null)
-    requestAnimationFrame(() => editButton.current?.focus())
   }
   function cancel() {
     if (saving) return

@@ -117,6 +117,10 @@ A signed-out visitor sees this device's totals and a sign-in prompt instead of t
 
 A public profile has its own deep link at `/u/{handle}`. `PublicProfilePage` fetches `GET /v1/profiles/{handle}` without a token and shows only the public handle, display name, avatar, stats, and weekly totals; it does not mount the auth or sound providers. Private and missing profiles both return `404 profile_not_found`, and the page uses one generic "Profile not available" state so it does not reveal which one it is.
 
+While the profile editor is open, the header is inert. Closing the editor
+after a save, cancellation or discard returns keyboard focus to **Edit
+profile** once the header is interactive again.
+
 When the saved profile is public, `ProfilePage` shows a **Share profile** section with the absolute `/u/{handle}` link, a copy button, and a **View** action. A private profile shows only the hint to make it public. `nginx.conf.template` already falls back to `index.html`, so opening a shared link directly resolves to the SPA.
 
 ## Lesson internals
