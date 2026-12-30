@@ -79,12 +79,13 @@ on average per operation over five minutes, summed across scraped replicas.
 sum by (operation) (rate(rugo_user_learning_phase_seconds_sum{phase="hold"}[5m]))
 ```
 
-League totals and pages also report an `admission` phase. Each process
-allows at most `max(1, LEARNING_MAX_CONNS - 1)` simultaneous league leases
+League score pages also report an `admission` phase. Each process
+allows at most `max(1, LEARNING_MAX_CONNS - 1)` simultaneous page leases
 or acquisition attempts, with 16 waiting places per slot. The process
-spends up to 200 ms across admission and pool acquisition per checkout.
+spends up to two seconds across admission and pool acquisition per checkout.
 The query still uses its own deadline. The shared pool remains available
-to saves and probes, though they can still queue behind other work.
+to saves, personal totals and probes, though they can still queue behind
+other work. A single indexed totals lookup bypasses the page queue.
 One-connection deployments have no spare slot.
 
 Check for `full` or `timeout` in admission and `timeout` in acquisition.

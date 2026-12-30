@@ -9,7 +9,7 @@ import (
 	"typefast/services/user/internal/apperr"
 )
 
-// League reads compete with each other before joining the learning pool.
+// Score pages compete with each other before joining the learning pool.
 // A one-connection core can bound its queue but cannot reserve capacity.
 type leagueGate struct {
 	active  chan struct{}
@@ -47,8 +47,9 @@ func (g leagueGate) leave() { <-g.active }
 
 // The wait budget covers both queues. The query runs on the caller's
 // context. A timed-out checkout cannot turn a known score into a zero.
-func (s *Store) leagueCheckout(ctx context.Context, operation string) (*pgxpool.Conn, func(), error) {
-	wait, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+func (s *Store) leaguePageCheckout(ctx context.Context) (*pgxpool.Conn, func(), error) {
+	const operation = "league_page"
+	wait, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	finish := s.measure(operation, "admission")
 	if err := s.league.enter(wait); err != nil {

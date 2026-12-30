@@ -101,7 +101,10 @@ func TestLeagueSaturationLeavesRoomForProbeAndSave(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if _, err := store.ProgressOnDay(ctx, id, day); apperr.Code(err) != "league_busy" {
+	if _, err := store.ProgressOnDay(ctx, id, day); err != nil {
+		t.Fatalf("point lookup queued behind a page: %v", err)
+	}
+	if _, err := store.DailyLeaderboard(ctx, day, 1, nil); apperr.Code(err) != "league_busy" {
 		t.Fatalf("expected busy, got %v", err)
 	}
 	if err := store.Ping(ctx); err != nil {
