@@ -1,0 +1,22 @@
+# Pass a published application image, browser origin and the dedicated pod subnet.
+image: ""
+appOrigin: ""
+proxyCIDR: ""
+mode: monolith
+redisSecret: rugo-redis
+edition: typing-v4
+# Usable connections after reserving capacity for administration and other jobs.
+budgets:
+  postgres: 12
+  learning: 12
+api:
+  secret: rugo-core
+  maxReplicas: 2
+  cpuRequest: 250m
+  postgresConnections: 2
+  learningConnections: 2
+courses:
+  secret: rugo-courses
+  maxReplicas: 2
+  cpuRequest: 150m
+  learningConnections: 1
