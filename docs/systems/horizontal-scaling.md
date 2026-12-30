@@ -108,3 +108,17 @@ SELECT on course_editions, chapters, levels and level_examples. Do not pass
 it the identity database, signing keys, SMTP or outbox credentials. Both
 roles keep the same CORS, rate limits, proxy trust, health and metrics
 contract. Change routing and roles together.
+
+## How a save uses one connection
+
+A completion attempt sends two batches over one CockroachDB connection.
+The first starts a serializable transaction and checks the edition,
+previous clear and completion ID. If validation fails the API rolls back
+before releasing the connection. The second batch updates the level, UTC
+rollup and activity day and commits. A replay reads the existing level
+and commits without any increments.
+
+The level row can arrive before the daily update fails. The API waits
+for the final batch result before reporting XP. A serialization conflict
+restarts both batches after releasing the connection. If the commit
+response is lost, the browser retries the original ID on any API.
