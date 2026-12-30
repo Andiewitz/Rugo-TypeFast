@@ -5,6 +5,8 @@ saves their progress and fetches their standing in the daily competition.
 Showing that one number became one of the most expensive operations in
 the application.
 
+[What happens after a lesson](what-happens-after-a-lesson.md) follows one clear through a lost response, a ranking decision and the database connection budget.
+
 In a local test, the median wait for the standings was **5.6 seconds in
 first place** and **1.8 seconds in 100,001st place**. Both measurements
 used the same scores and the same single active learner.
