@@ -8,10 +8,12 @@ import yaml
 CHART = Path(__file__).resolve().parents[2] / "deploy/rugo"
 
 
-def render(*overrides, split=False, invalid=False):
+def render(*overrides, split=False, ha=False, invalid=False):
     args = ["helm", "template", "trial", str(CHART), "--namespace", "stage"]
     if split:
         args.extend(["-f", str(CHART / "split.yaml")])
+    if ha:
+        args.extend(["-f", str(CHART / "high-availability.yaml")])
     for entry in ("image=registry.example/rugo:test", "appOrigin=https://rugo.example",
                   "proxyCIDR=10.10.0.0/20", *overrides):
         args.extend(["--set", entry])

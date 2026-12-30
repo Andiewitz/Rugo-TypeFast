@@ -52,8 +52,8 @@ kind: Deployment
 metadata:
   name: {{ $id }}
 spec:
-  {{- if eq (int $settings.maxReplicas) 1 }}
-  replicas: 1
+  {{- if eq (int $settings.maxReplicas) (int $settings.minReplicas) }}
+  replicas: {{ $settings.minReplicas }}
   {{- end }}
   minReadySeconds: 5
   strategy:
@@ -66,12 +66,7 @@ spec:
     spec:
       {{- include "rugo.podSecurity" . | nindent 6 }}
       terminationGracePeriodSeconds: 75
-      topologySpreadConstraints:
-        - topologyKey: kubernetes.io/hostname
-          maxSkew: 1
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels: {{ include "rugo.labels" $ctx | nindent 14 }}
+      {{- include "rugo.spread" $ctx | nindent 6 }}
       containers:
         - name: {{ $name }}
           image: {{ required "set image to a published Rugo API build" $v.image | quote }}
@@ -94,7 +89,8 @@ spec:
           readinessProbe:
             httpGet: {path: /readyz, port: http}
             timeoutSeconds: 3
-            periodSeconds: 5
+            periodSeconds: 3
+            failureThreshold: 2
           livenessProbe:
             httpGet: {path: /healthz, port: http}
             timeoutSeconds: 3
@@ -132,5 +128,5 @@ spec:
               valueFrom:
                 secretKeyRef: {name: {{ $settings.secret | quote }}, key: LEARNING_DATABASE_URL}
             {{- end }}
-{{ include "rugo.autoscaler" $ctx }}
+{{ include "rugo.capacity" $ctx }}
 {{ end }}

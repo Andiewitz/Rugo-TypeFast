@@ -1,0 +1,67 @@
+# Surviving a pod failure
+
+Use the [high availability profile](../../deploy/rugo/high-availability.yaml)
+when keeping traffic flowing during a restart matters. The default chart
+can drop to one pod. At that floor, losing the pod leaves a gap until
+a healthy replacement starts. CPU scaling cannot close this gap.
+
+## Before taking traffic
+
+1. Provide at least two eligible worker nodes with spare CPU, memory and
+   pod IPs for a surge. The Terraform default is one node. Increase
+   `workers.count` in the [OKE configuration](oci-deployment.md) for this
+   deployment. Distribute workers across failure domains where available.
+   Check that one surviving replica can serve peak traffic during recovery.
+2. Verify SQL headroom after reserving administration and migration
+   connections. At three replicas, the chart budgets seven processes per
+   Go role including rollout overlap. Both bundled topologies need at least
+   14 usable connections per database. The profile never raises these
+   budgets on its own.
+3. Use the image, origin, proxy subnet and Secrets from the [OKE
+   runbook](oci-deployment.md). Add the following flags to a new install.
+   Use `-f deploy/rugo/split.yaml` before the profile for split mode.
+   Set the two variables from measured database allowances.
+
+```bash
+helm upgrade --install rugo deploy/rugo "${options[@]}" \
+  -f deploy/rugo/high-availability.yaml \
+  --set "budgets.postgres=${PG_USABLE:?},budgets.learning=${CR_USABLE:?}" \
+  --wait --timeout 8m
+kubectl -n rugo get pods -o wide
+kubectl -n rugo get hpa,pdb
+kubectl -n rugo get endpointslices
+```
+
+Wait for **two ready endpoints per active role on different nodes** before
+cutover. The HPA can take time to set the initial floor. Check placement
+again after scaling down, rescheduling or changing worker pools. The
+scheduler considers each rollout separately and requires two hostname
+domains for a multi-pod floor. A second pod can stay Pending if the
+cluster has only one eligible node. Restore worker capacity before a drain.
+
+For a fixed pair on the default SQL budgets, set
+`api.minReplicas=2,edge.minReplicas=2` on the base chart. Include
+`courses.minReplicas=2` when using the split overlay. Matching the default
+ceiling of two removes the HPA for that deployment.
+
+## Recovery responsibilities
+
+- The kubelet probes readiness every three seconds. Two consecutive
+  failures mark the pod unready. A failed readiness check removes a
+  backend from ready endpoints while a liveness failure can restart it.
+  A Deployment replaces a lost pod even if CPU demand is low.
+- A disruption budget permits one unavailable pod per protected workload
+  during voluntary evictions. Kubernetes can still evict an unhealthy pod.
+  Crashes and forced deletions bypass that budget. Deployment rollouts
+  use their own zero-unavailable, one-surge strategy.
+- For a planned shutdown, the API waits 12 seconds before SIGTERM and
+  has a 75-second total termination grace period. NGINX waits 10 seconds
+  and has 60 seconds total. Sudden process loss skips this drain.
+- If NGINX itself dies, the Service routes new connections to ready
+  gateways after endpoint updates. With an Oracle network load balancer
+  and local external traffic policy, a node without a ready local gateway
+  must also leave the healthy backend set. Confirm the real health-check
+  timing in staging. Established TCP connections cannot move between pods.
+- All replicas depend on shared stores. Database outages can make every
+  API unready. Check PostgreSQL and CockroachDB health before scaling out
+  further. Redis fallback and its tradeoffs are [documented separately](horizontal-scaling.md).

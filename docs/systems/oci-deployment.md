@@ -36,12 +36,16 @@ would also require a versioned publication and consistency procedure.
 
 ## Scaling policy
 
-Each HPA starts at one, targets **65% of the CPU request**, can add one
+By default each HPA starts at one, targets **65% of the CPU request**, can add one
 pod per 30 seconds, and considers five minutes of recommendations before
 removing at most one per 90 seconds. With a 250m request the API target
 is about 163 millicores per pod. Kubernetes samples metrics periodically,
-so a traffic burst can arrive before capacity. `maxReplicas: 1` omits the
-HPA for that workload. The example caps are two each.
+so a traffic burst can arrive before capacity. Equal `minReplicas` and
+`maxReplicas` set a fixed count without an HPA. Each default cap is two.
+
+For continuity through a single pod failure, see the [two-worker
+deployment and failover checks](pod-failover.md). The optional profile
+keeps at least two pods of each active role and can scale to three.
 
 Helm reserves a conservative peak of `2 × maxReplicas + 1` for each Go
 deployment, including one full generation draining and one surge pod.

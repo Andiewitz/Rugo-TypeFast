@@ -37,8 +37,8 @@ kind: Deployment
 metadata:
   name: {{ $id }}
 spec:
-  {{- if eq (int $edge.maxReplicas) 1 }}
-  replicas: 1
+  {{- if eq (int $edge.maxReplicas) (int $edge.minReplicas) }}
+  replicas: {{ $edge.minReplicas }}
   {{- end }}
   minReadySeconds: 5
   strategy:
@@ -53,12 +53,7 @@ spec:
     spec:
       {{- include "rugo.podSecurity" . | nindent 6 }}
       terminationGracePeriodSeconds: 60
-      topologySpreadConstraints:
-        - topologyKey: kubernetes.io/hostname
-          maxSkew: 1
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels: {{ include "rugo.labels" $ctx | nindent 14 }}
+      {{- include "rugo.spread" $ctx | nindent 6 }}
       containers:
         - name: nginx
           image: {{ $edge.image | quote }}
@@ -73,7 +68,8 @@ spec:
             limits: {memory: 128Mi}
           readinessProbe:
             httpGet: {path: /edge-health, port: https, scheme: HTTPS}
-            periodSeconds: 5
+            periodSeconds: 3
+            failureThreshold: 2
           livenessProbe:
             httpGet: {path: /edge-health, port: https, scheme: HTTPS}
             periodSeconds: 15
@@ -95,4 +91,4 @@ spec:
         - name: temp
           emptyDir:
             sizeLimit: 128Mi
-{{ include "rugo.autoscaler" $ctx }}
+{{ include "rugo.capacity" $ctx }}

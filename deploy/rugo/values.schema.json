@@ -21,10 +21,11 @@
     "courses": {"$ref": "#/definitions/service"},
     "edge": {
       "type": "object", "additionalProperties": false,
-      "required": ["image", "tlsSecret", "maxReplicas", "cpuRequest", "exposure", "subnetID"],
+      "required": ["image", "tlsSecret", "minReplicas", "maxReplicas", "cpuRequest", "exposure", "subnetID"],
       "properties": {
         "image": {"type": "string", "minLength": 1},
         "tlsSecret": {"$ref": "#/definitions/name"},
+        "minReplicas": {"$ref": "#/definitions/scale"},
         "maxReplicas": {"$ref": "#/definitions/scale"},
         "cpuRequest": {"$ref": "#/definitions/cpu"},
         "exposure": {"enum": ["cluster", "internal", "public"]},
@@ -39,9 +40,10 @@
     "cpu": {"type": "string", "pattern": "^[1-9][0-9]*m$"},
     "service": {
       "type": "object", "additionalProperties": false,
-      "required": ["secret", "maxReplicas", "cpuRequest", "learningConnections"],
+      "required": ["secret", "minReplicas", "maxReplicas", "cpuRequest", "learningConnections"],
       "properties": {
         "secret": {"$ref": "#/definitions/name"},
+        "minReplicas": {"$ref": "#/definitions/scale"},
         "maxReplicas": {"$ref": "#/definitions/scale"},
         "cpuRequest": {"$ref": "#/definitions/cpu"},
         "postgresConnections": {"$ref": "#/definitions/pool"},

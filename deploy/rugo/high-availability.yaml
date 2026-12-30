@@ -1,0 +1,12 @@
+# Supply verified usable SQL budgets separately. With the bundled pool sizes
+# the 2–3 pod profile needs at least 14 connections per database at peak.
+# Two schedulable workers are required. Use after split.yaml for split mode.
+api:
+  minReplicas: 2
+  maxReplicas: 3
+courses:
+  minReplicas: 2
+  maxReplicas: 3
+edge:
+  minReplicas: 2
+  maxReplicas: 3

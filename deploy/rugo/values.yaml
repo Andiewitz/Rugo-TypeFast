@@ -11,18 +11,21 @@ budgets:
   learning: 12
 api:
   secret: rugo-core
+  minReplicas: 1
   maxReplicas: 2
   cpuRequest: 250m
   postgresConnections: 2
   learningConnections: 2
 courses:
   secret: rugo-courses
+  minReplicas: 1
   maxReplicas: 2
   cpuRequest: 150m
   learningConnections: 1
 edge:
   image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
   tlsSecret: rugo-api-tls
+  minReplicas: 1
   maxReplicas: 2
   cpuRequest: 100m
   exposure: cluster
