@@ -85,3 +85,7 @@ add the course pool only to learning. The `api_pods` column is the ceiling.
 Each case rendered at its computed minimum and failed after reducing only
 the learning allowance by one. These checks exercised local rendering.
 They issued no SQL and provisioned no machines.
+
+---
+
+[Scaling Rugo](../README.md) · [← Next decisions](../06-next-decisions.md)

@@ -119,3 +119,7 @@ Only then extend the search. At the original cadence, 5,000 and 10,000
 active learners would offer about 167 and 333 saves per second respectively.
 Those are workload definitions. A capacity claim needs repeated passing
 measurements at the chosen latency, correctness, availability and cost.
+
+---
+
+[Scaling Rugo](README.md) · [← Where it breaks](05-where-it-breaks.md) · [Measurement record →](evidence/README.md)

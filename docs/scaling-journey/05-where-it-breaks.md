@@ -27,6 +27,8 @@ The last run lowered the load to 500 learners.
 | chart2 | 1,250 | 2 | 155.43 | 5,001 / 5,005 | 8.221% | 7/30 | 45.0% |
 | control | 500 | 2 | 71.53 | 141 / 264 | 0% | 0/30 | 33.4% |
 
+![Paired readiness samples showing 14 and 7 double failures in the smaller pools and none in the larger pools](readiness.svg)
+
 With smaller pools at 1,250 learners, both APIs returned 503 together
 in **21 of 60 paired samples**. The longest streak was nine consecutive
 pairs. The [actual readiness handler](../../services/user/internal/httpapi/server.go)
@@ -126,3 +128,7 @@ Sharing overlapping calls on a single API helps only when their page
 keys and timing match.
 
 [All 23 samples](evidence/ranking.csv) · [Page grouping](../../services/user/internal/league/pages.go) · [Eligibility queries](../../services/user/internal/storage/postgres/profiles.go)
+
+---
+
+[Scaling Rugo](README.md) · [← Deployment and recovery](04-deployment-and-recovery.md) · [Next decisions →](06-next-decisions.md)

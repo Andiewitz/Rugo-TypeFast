@@ -103,3 +103,7 @@ cannot verify, including ordering on ties and the effects of racing saves.
 The next change could now be tested against a concrete contract. Save on
 one process, replay on another, then withdraw from the board and check the
 first process again.
+
+---
+
+[Scaling Rugo](README.md) · [Interchangeable APIs →](02-interchangeable-apis.md)

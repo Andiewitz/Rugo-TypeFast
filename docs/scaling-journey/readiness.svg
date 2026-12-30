@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="432" viewBox="0 0 1000 432" role="img" aria-labelledby="title desc">
+  <title id="title">Readiness probes for two APIs under identical simulated learner counts</title>
+  <desc id="desc">Each row has 30 pairs of checks, three seconds apart. With two connections per store per process, both returned 503 in 14 and 7 pairs. With six connections, both APIs passed every readiness check.</desc>
+  <style>
+    text { font: 20px Arial, sans-serif; fill: #17323d }
+    .heading { font-size: 31px; font-weight: bold }
+    .label { font-size: 20px; font-weight: bold }
+    .caption { font-size: 18px; fill: #44616c }
+    .count { font-weight: bold; text-anchor: end }
+    .bad { fill: #aa392c }
+  </style>
+  <defs>
+    <g id="pass">
+      <rect width="20" height="28" rx="4" fill="#cde9e2"/>
+      <circle cx="10" cy="14" r="3" fill="#086c5e"/>
+    </g>
+    <g id="one">
+      <rect width="20" height="28" rx="4" fill="#f5d397"/>
+      <path d="M5 14H15" stroke="#77480a" stroke-width="3"/>
+    </g>
+    <g id="both">
+      <rect width="20" height="28" rx="4" fill="#aa392c"/>
+      <path d="M5 9L15 19M5 19L15 9" stroke="white" stroke-width="2.5"/>
+    </g>
+    <g id="five">
+      <use xlink:href="#pass"/><use xlink:href="#pass" x="24"/><use xlink:href="#pass" x="48"/>
+      <use xlink:href="#pass" x="72"/><use xlink:href="#pass" x="96"/>
+    </g>
+    <g id="baseline">
+      <use xlink:href="#five"/><use xlink:href="#five" x="120"/><use xlink:href="#five" x="240"/>
+      <use xlink:href="#five" x="360"/><use xlink:href="#five" x="480"/><use xlink:href="#five" x="600"/>
+    </g>
+  </defs>
+  <rect width="1000" height="432" rx="20" fill="#f3f7f8"/>
+  <text class="heading" x="32" y="47">When both APIs failed the same readiness check</text>
+  <text class="caption" x="32" y="80">1,250 learners in simulation · Pool size per database per API · One probe pair every three seconds</text>
+  <text class="caption" x="32" y="126">Pool size</text>
+  <text class="caption" x="150" y="126">Start</text>
+  <text class="caption" x="866" y="126" text-anchor="end">90 seconds</text>
+  <text class="caption" x="968" y="126" text-anchor="end">Both fail</text>
+  <g transform="translate(150,145)">
+    <use xlink:href="#baseline"/>
+    <use xlink:href="#both" x="24"/><use xlink:href="#both" x="48"/><use xlink:href="#both" x="72"/>
+    <use xlink:href="#both" x="96"/><use xlink:href="#both" x="120"/><use xlink:href="#both" x="144"/>
+    <use xlink:href="#both" x="168"/><use xlink:href="#both" x="192"/><use xlink:href="#both" x="216"/>
+    <use xlink:href="#one" x="240"/><use xlink:href="#one" x="480"/>
+    <use xlink:href="#both" x="504"/><use xlink:href="#both" x="528"/><use xlink:href="#both" x="552"/>
+    <use xlink:href="#both" x="576"/><use xlink:href="#both" x="600"/>
+    <use xlink:href="#one" x="624"/><use xlink:href="#one" x="648"/>
+  </g>
+  <use xlink:href="#baseline" x="150" y="199"/>
+  <use xlink:href="#baseline" x="150" y="253"/>
+  <g transform="translate(150,307)">
+    <use xlink:href="#baseline"/>
+    <use xlink:href="#both" x="72"/><use xlink:href="#one" x="120"/>
+    <use xlink:href="#both" x="144"/><use xlink:href="#both" x="168"/>
+    <use xlink:href="#one" x="192"/><use xlink:href="#both" x="216"/>
+    <use xlink:href="#one" x="264"/><use xlink:href="#both" x="288"/>
+    <use xlink:href="#one" x="552"/><use xlink:href="#both" x="576"/><use xlink:href="#both" x="600"/>
+  </g>
+  <text x="32" y="166" class="label">2 · chart1</text>
+  <text x="32" y="220" class="label">6 · wide1</text>
+  <text x="32" y="274" class="label">6 · wide2</text>
+  <text x="32" y="328" class="label">2 · chart2</text>
+  <text x="968" y="166" class="count bad">14/30</text>
+  <text x="968" y="220" class="count">0/30</text>
+  <text x="968" y="274" class="count">0/30</text>
+  <text x="968" y="328" class="count bad">7/30</text>
+  <path d="M32 360H968" stroke="#cbdadd"/>
+  <use xlink:href="#pass" x="32" y="382"/>
+  <text x="64" y="403">Both ready</text>
+  <use xlink:href="#one" x="255" y="382"/>
+  <text x="287" y="403">One returned 503</text>
+  <use xlink:href="#both" x="540" y="382"/>
+  <text x="572" y="403">Both returned 503</text>
+</svg>

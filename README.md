@@ -4,6 +4,8 @@ Rugo teaches typing: 13 chapters, 65 levels, ten short rounds per level, with sp
 
 This repository holds everything needed to run it: the course app, a small marketing site, the Go service that owns accounts and sessions, and the tooling that tests and ships all of it.
 
+[**Scaling Rugo**](docs/scaling-journey/README.md) follows a lesson save through two databases, the bottlenecks that appeared under load, and what happened when we removed a serving pod.
+
 ## The parts
 
 | Folder | What it is | Language |

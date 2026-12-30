@@ -58,7 +58,7 @@ and six mocked provider tests checked configuration without purchasing capacity.
 **Processes.** The [Helm chart](../../deploy/rugo/templates/_helpers.tpl)
 creates a Horizontal Pod Autoscaler for each active role whose floor and
 ceiling differ. The target is 65% of requested CPU. For a 250 millicore API
-request that is 162.5 millicores, not 65% of the worker. Scale-up adds at
+request that is 162.5 millicores per pod. Scale-up adds at
 most one pod per 30 seconds. Scale-down considers five minutes of recommendations
 and removes at most one per 90 seconds. Waiting on SQL can keep CPU low.
 
@@ -122,8 +122,8 @@ across independent failure domains still needs an operator to provide them.
 
 At a two-pod floor the gateway gives a read 250 ms to connect. Read
 timeouts are 800 ms for courses and four seconds for other reads. Retry
-windows are 1.1 and 4.5 seconds respectively. Those are separate timers,
-not an end-to-end latency guarantee.
+windows are 1.1 and 4.5 seconds respectively. Total latency can exceed
+these windows because the second attempt can start near the deadline.
 
 ## What the drills proved
 
@@ -175,3 +175,7 @@ Even row counts did not deliver even lease ownership. All containers shared
 a host. The [operator procedure](../tests-docs/cockroach-sharding.md) therefore
 keeps both directions outside startup and migrations. We still need evidence
 of a hot range, cross-host behavior and a benefit that justifies a rewrite.
+
+---
+
+[Scaling Rugo](README.md) · [← Throughput](03-throughput.md) · [Where it breaks →](05-where-it-breaks.md)

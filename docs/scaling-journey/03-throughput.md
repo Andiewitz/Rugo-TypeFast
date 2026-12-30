@@ -64,7 +64,7 @@ Each process could combine only its own overlapping reads. More processes
 meant fewer opportunities to share work and smaller local pools. A spare
 connection on API A could not serve a queue on API B. Summed peak API
 memory rose from about 30 to 101 MiB. The wait column adds time across
-callers, so its unit is seconds of waiting, not elapsed test time.
+callers and can exceed the elapsed test time.
 
 One API missed its longer confirmation at 1,750 learners with 6.62% errors,
 then at 1,500 with a 1.60 s p99. Two APIs passed at **1,125 learners for
@@ -174,3 +174,7 @@ Some higher loads ran faster than lower ones. We kept the low-cost monolith
 and pursued replicas for availability, with a separate test for that claim.
 
 [Optimized data](evidence/throughput.csv) · [Matched baseline and experiments](../tests-docs/scaling-throughput-results.md) · [Lab procedure](../tests-docs/horizontal-scaling.md)
+
+---
+
+[Scaling Rugo](README.md) · [← Interchangeable APIs](02-interchangeable-apis.md) · [Deployment and recovery →](04-deployment-and-recovery.md)

@@ -19,7 +19,7 @@ A valid signature alone cannot tell an API that an account was suspended
 on another machine. Each process keeps a revocation snapshot. Redis
 broadcasts changes quickly. PostgreSQL remains authoritative and the
 default five-second refresh repairs missed messages. A failed refresh keeps
-the prior snapshot, so five seconds is a polling interval, not a delivery guarantee.
+the prior snapshot. Propagation can therefore take longer than five seconds.
 
 The [handoff test](../../tests/int/user/replicas_test.go) uses separate
 HTTP listeners, pools, limiters and registries against the same stores.
@@ -119,3 +119,7 @@ The API also began checking **both** configured databases before declaring
 itself ready. That prevented sending learners to an instance unable to save.
 Later tests exposed the other edge of that decision when both instances
 queued behind the same database.
+
+---
+
+[Scaling Rugo](README.md) · [← Lesson to league](01-lesson-to-league.md) · [Throughput →](03-throughput.md)
