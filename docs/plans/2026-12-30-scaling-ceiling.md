@@ -1,10 +1,11 @@
 # Finding the next scaling limit
 
-- Status — audit before implementation
-- Baseline — PR #68, application at `8d5c5a5`
+- Status — measured locally, proposed for review
+- Created — 2026-12-30
+- Baseline — PR #68, application at `8d5c5a5`, merged as `3c229ac`
 - Test host — four-CPU quota, 32 GiB memory, single-node in-memory CockroachDB, PostgreSQL on tmpfs, Redis and k6 on the same host
 
-## Failure reproduced
+## Problem
 
 At 1,500 public learners in the existing two-monolith lab, the result
 screen missed every gameplay threshold. Over 90 measured seconds the
@@ -24,7 +25,7 @@ API counters include warmup. The page row excludes separate admission
 wait. The governor refused 1,147 league requests over the API lifetimes.
 Fewer completed reads during overload can make that workload look cheap.
 
-## Priorities
+## Proposal
 
 1. Replace the self-throttling feedback loop with an additional fixed-rate
    generator. Retain the historical test. Rotate real synthetic accounts,
@@ -67,3 +68,20 @@ traffic at Railway or customer accounts.
 - A 100,000-row ranking query and 100,000 simultaneously active learners
   measure different costs. A production estimate needs durable multi-node
   stores, a separate generator, sustained runs and failure drills.
+
+## Validation and rollback
+
+The [results](../scaling-journey/08-capacity-under-fixed-demand.md)
+include matched attempt checks, a fixed-rate search, connection demand
+and repeated deep ranks. See the [test procedure](../tests-docs/horizontal-scaling.md#fixed-arrivals-and-durable-results).
+The group reduced personal read leases. It did not establish a higher
+safe arrival rate. Wider continuations reduced page count while retaining
+exact rank in the sampled cases.
+
+No schema, API contract, infrastructure or replica settings change.
+Before rollout, repeat the highest passing load with a separate generator
+and a durable cluster. Measure save latency and busy responses while
+several users ask for deep ranks. Halt rollout on missing IDs, excess
+awards, newly visible opted-out accounts or deteriorating save latency.
+Restore the prior API binary to restore point reads and 768-ID pages.
+The performance tools have no deployed runtime dependency.
