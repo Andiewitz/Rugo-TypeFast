@@ -167,13 +167,11 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	// Progress is its own write path: one upsert per cleared level, limited so a
 	// stuck client retrying cannot flood the hottest table.
 	mux.Handle("GET /v1/progress", s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleGetProgress)))
-	mux.Handle("POST /v1/progress/completions", s.rateLimit(2*time.Second, 10, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleRecordProgress))))
+	mux.Handle("POST /v1/progress/completions", s.completionRoute(http.HandlerFunc(s.handleRecordProgress)))
 	mux.Handle("PUT /v1/progress", s.rateLimit(2*time.Second, 5, s.requirePermission(permissionProgressWrite, http.HandlerFunc(s.handleImportProgress))))
 
-	// The daily league is signed in, rate limited like public profiles, and
-	// uses the existing progress read permission so issued tokens keep
-	// working.
-	mux.Handle("GET /v1/leagues/daily", s.rateLimit(200*time.Millisecond, 20, s.requirePermission(permissionProgressRead, http.HandlerFunc(s.handleDailyLeague))))
+	// Standings and full boards share the same permission and buckets.
+	mux.Handle("GET /v1/leagues/daily", s.leagueRoute(http.HandlerFunc(s.handleDailyLeague)))
 
 	// A profile handle is public; the signed-in view and edits are not.
 	mux.Handle("GET /v1/profile", s.requirePermission(permissionProfileRead, http.HandlerFunc(s.handleGetProfile)))

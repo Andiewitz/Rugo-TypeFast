@@ -22,6 +22,11 @@ func TestSharedBudget(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { l.Close() })
+		// Compile the script before the burst. The local Lua emulator runs
+		// under the race detector and serializes concurrent script loads.
+		if _, err := consume.Load(t.Context(), l.client).Result(); err != nil {
+			t.Fatal(err)
+		}
 		replicas[i] = l
 	}
 	p := Policy{Every: time.Second, Burst: 10}

@@ -131,7 +131,7 @@ Users can also revoke one session from `/v1/account/sessions`, and signing out r
 
 ## API reference
 
-Each IP budget covers a registered route across all dynamic handles and keys. Password login also checks normalized email. Each authenticated route additionally checks its own account bucket. The table lists IP limits. Account reads allow five requests per second with a burst of 20. Writes allow one per second with a burst of five, except progress writes which mirror their IP limits and Cognito linking which allows one per six seconds with a burst of five. A 429 carries the actual wait rounded up to seconds in `Retry-After`. Local storage retains the 10,000 most recently used buckets.
+Each IP budget covers a registered route across all dynamic handles and keys. Password login also checks normalized email. Each authenticated route additionally checks its own account bucket. The table lists IP limits. Account reads allow five requests per second with a burst of 20. Writes allow one per second with a burst of five, except completions (one per two seconds, burst 10), progress imports (one per two seconds, burst five) and Cognito linking (one per six seconds, burst five). A 429 carries the actual wait rounded up to seconds in `Retry-After`. Local storage retains the 10,000 most recently used buckets.
 
 | Method | Path | Access | Limit |
 | --- | --- | --- | --- |
@@ -153,12 +153,12 @@ Each IP budget covers a registered route across all dynamic handles and keys. Pa
 | `DELETE` | `/v1/account/sessions/{id}` | `sessions.revoke` | none |
 | `GET` | `/v1/account/events` | `account.read` | none |
 | `GET` | `/v1/progress` | `progress.read` | none |
-| `POST` | `/v1/progress/completions` | `progress.write` | 1 per 2s, burst 10 |
+| `POST` | `/v1/progress/completions` | `progress.write` | Before auth 1 per 250ms, burst 80. Authorized writes 1 per 500ms, burst 40. |
 | `PUT` | `/v1/progress` | `progress.write` | 1 per 2s, burst 5 |
 | `GET` | `/v1/profile` | `profile.read` | none |
 | `PATCH` | `/v1/profile` | `profile.write` | none |
 | `GET` | `/v1/profiles/{handle}` | none | 1 per 200ms, burst 20 |
-| `GET` | `/v1/leagues/daily` | `progress.read` | 1 per 200ms, burst 20 |
+| `GET` | `/v1/leagues/daily` | `progress.read` | 1 per 200ms, burst 40 |
 | `GET` | `/v1/admin/users` | `users.read` | none |
 | `PATCH` | `/v1/admin/users/{id}/status` | `users.manage` | none |
 | `POST` | `/v1/admin/users/{id}/roles` | `roles.manage` | none |
@@ -282,7 +282,7 @@ lesson intact. The full Leagues page can fetch a fresh board later.
 - **Ranking.** `progress_daily` rows for the current UTC day are ordered by `lessons` desc, `best_wpm` desc, `xp` desc, then `user_id` asc. Lessons include replays; best WPM and XP break ties. Ranks are assigned after privacy filtering, so the visible top 20 has ranks 1..N with no gaps.
 - **Privacy.** The service reads 128 scores at a time until the top 20 are filled. Further pages use up to 768 scores and only request the set of visible IDs. The cursor carries all four ordering fields. Each replica groups requests with the same day, cursor and projection for 1 ms. The first page can wait 32 ms when another board read started in the previous 100 ms. Identical requests can also join during pool acquisition. The batch closes before either query starts. No completed page or personalized response is cached. Paging stops once the public top 20 and personal rank are resolved or scores run out. Only profiles with `visibility='public'` and `show_on_leaderboard=true` are kept; PostgreSQL applies the same filter to both projections. The profile service checks full profiles again. Email, seconds, privacy flags, and private profiles never appear in the response.
 - **Own status.** The personal score and the board use the same exact UTC date, including requests that cross midnight. The signed-in account gets `me` even when not listed. `opted_in` is true only for a public opted-in profile; `rank` is 0 when opted out or without a qualifying score, while `lessons`, `xp`, and `best_wpm` are the learner's own UTC-day totals. Viewing the page calls the profile ensure path, so a first-time account gets a private placeholder profile with participation off.
-- **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and is rate limited like public profiles.
+- **Composition.** `internal/league` joins two reads across the database split without a cross-database join: `progress.Service.DailyLeaderboard`/`DailyTotalsForUser` on CockroachDB and `profile.Service.Own`/`LeaderboardProfiles` on PostgreSQL. The learning store serves the board with a strong read so a just-recorded lesson counts. The route uses the existing `progress.read` permission, so issued tokens keep working, and shares its address budget between the two league views.
 - **Storage and docs.** CockroachDB migration `0003_leaderboard.sql` adds `progress_daily_day_board_idx` on `(day, lessons DESC, best_wpm DESC, xp DESC, user_id)`; the index is an additive read optimization and is harmless if a rollback leaves it in place.
 
 ## Learning progress

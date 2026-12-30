@@ -28,6 +28,26 @@ balancer or change Railway settings.
    current edition for a minute. Publish changed prompts under a new edition
    ID. Generated rounds use `no-store`. Edition metadata supports ETags.
 
+## Simultaneous classroom saves
+
+One shared school address can now submit a burst of 40 authorized completions
+and request 40 standings. Only the burst changes on league reads. A separate
+80-request address allowance before token verification includes rejected
+traffic. Both address buckets are independent of the existing verified
+account limit of 10 saves, replenished at one every two seconds. A browser
+retrying one ID still consumes tokens.
+
+These values allow a 30-learner class to finish together with room for ten
+additional saves. Sustained writes on one address are limited to two per
+second. An earlier guard can consume a token even when a later one denies
+the request. Login, public profiles and imports keep their existing limits.
+
+During a Redis outage each process keeps stricter local budgets. With a
+divisor of seven a cold local bucket admits five verified saves per address
+and one per account. The client should honor `Retry-After` and reuse the
+same completion ID. Confirm trusted proxy settings before deployment.
+An entire installation appearing as a single address can still be throttled.
+
 ## When most scores are private
 
 If a full first score page yields fewer than 20 eligible accounts,
