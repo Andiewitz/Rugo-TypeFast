@@ -35,11 +35,7 @@ func newClassroom(t *testing.T, replicas int) *classroom {
 	c := &classroom{tokens: tokens, db: miniredis.RunT(t), now: time.Now()}
 	c.db.SetTime(c.now)
 	for i := range c.routes {
-		l, err := NewSharedLimiter("redis://"+c.db.Addr(), replicas, discardLogger())
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { l.Close() })
+		l := emulatedLimiter(t, c.db, replicas)
 		l.now = func() time.Time { return c.now }
 		l.fallback.(*localLimiter).now = l.now
 		s := &Server{tokens: tokens, logger: discardLogger(), limiter: l}
@@ -122,7 +118,7 @@ func TestClassroomIngressStillBoundsInvalidRequests(t *testing.T) {
 
 func TestClassroomDegradedBudgetsArePerInstance(t *testing.T) {
 	c := newClassroom(t, 7)
-	c.db.Close()
+	c.db.SetError("ERR simulated outage")
 	// The rollout divisor of seven leaves one local account token and
 	// five verified saves per address on each process.
 	token := c.token(t, permissionProgressWrite)

@@ -29,6 +29,7 @@ return 0
 
 type SharedLimiter struct {
 	client   *redis.Client
+	timeout  time.Duration
 	fallback Limiter
 	replicas int
 	logger   *slog.Logger
@@ -39,16 +40,20 @@ type SharedLimiter struct {
 // NewSharedLimiter uses a separate connection pool from the revocation bus.
 // A lost response may already have consumed a token, so never retry writes.
 func NewSharedLimiter(rawURL string, replicas int, logger *slog.Logger) (*SharedLimiter, error) {
+	return newSharedLimiter(rawURL, replicas, logger, 100*time.Millisecond, 150*time.Millisecond)
+}
+
+func newSharedLimiter(rawURL string, replicas int, logger *slog.Logger, socketTimeout, operationTimeout time.Duration) (*SharedLimiter, error) {
 	opts, err := redis.ParseURL(rawURL)
 	if err != nil || replicas < 1 {
 		return nil, errors.New("invalid Redis rate limit configuration")
 	}
-	opts.DialTimeout = 100 * time.Millisecond
-	opts.ReadTimeout = 100 * time.Millisecond
-	opts.WriteTimeout = 100 * time.Millisecond
+	opts.DialTimeout = socketTimeout
+	opts.ReadTimeout = socketTimeout
+	opts.WriteTimeout = socketTimeout
 	opts.ContextTimeoutEnabled = true
 	opts.MaxRetries = -1
-	return &SharedLimiter{client: redis.NewClient(opts), fallback: newLimiter(true), replicas: replicas, logger: logger, now: time.Now}, nil
+	return &SharedLimiter{client: redis.NewClient(opts), timeout: operationTimeout, fallback: newLimiter(true), replicas: replicas, logger: logger, now: time.Now}, nil
 }
 
 func (l *SharedLimiter) Close() error { return l.client.Close() }
@@ -104,7 +109,7 @@ func (l *SharedLimiter) Take(ctx context.Context, key string, p Policy) Decision
 		// Keep raw email addresses, IPs and subjects out of Redis keys.
 		sum := sha256.Sum256([]byte(key))
 		bucketKey := "rugo:limit:v1:" + hex.EncodeToString(sum[:])
-		read, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+		read, cancel := context.WithTimeout(ctx, l.timeout)
 		wait, err := consume.Run(read, l.client, []string{bucketKey}, p.Every.Microseconds(), p.Burst).Int64()
 		cancel()
 		l.finishRedis(state, err, ctx.Err() != nil)
