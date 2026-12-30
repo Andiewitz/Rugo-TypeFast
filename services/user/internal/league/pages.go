@@ -88,18 +88,23 @@ func (s *Service) readPage(ctx context.Context, day time.Time, after *progress.D
 	}
 	if !joined {
 		q.schedule(delay, func() {
-			q.mu.Lock()
-			// The last reader may have left and a new batch may
-			// already own the same cursor.
-			if q.waiting[key] != batch {
-				q.mu.Unlock()
-				return
-			}
-			delete(q.waiting, key)
-			q.mu.Unlock()
 			defer close(batch.ready)
 			defer batch.cancel()
-			batch.err = s.fillPage(read, key, batch)
+			seal := func() {
+				q.mu.Lock()
+				if q.waiting[key] == batch {
+					delete(q.waiting, key)
+				}
+				q.mu.Unlock()
+			}
+			// Checkout may fail before the first query. Never retain
+			// an error, or remove a newer group for the same cursor.
+			defer seal()
+			if err := read.Err(); err != nil {
+				batch.err = err
+				return
+			}
+			batch.err = s.fillPage(read, key, batch, seal)
 		})
 	}
 	select {
@@ -119,7 +124,7 @@ func (s *Service) readPage(ctx context.Context, day time.Time, after *progress.D
 	}
 }
 
-func (s *Service) fillPage(ctx context.Context, key pageKey, batch *page) error {
+func (s *Service) fillPage(ctx context.Context, key pageKey, batch *page, seal func()) error {
 	var after *progress.DailyBoardEntry
 	if key.hasCursor {
 		after = &key.cursor
@@ -128,7 +133,7 @@ func (s *Service) fillPage(ctx context.Context, key pageKey, batch *page) error 
 	if key.rankOnly {
 		batch.limit = rankPageSize
 	}
-	rows, err := s.progress.DailyLeaderboard(ctx, key.day, batch.limit, after)
+	rows, err := s.progress.DailyLeaderboard(ctx, key.day, batch.limit, after, seal)
 	if err != nil || len(rows) == 0 {
 		return err
 	}

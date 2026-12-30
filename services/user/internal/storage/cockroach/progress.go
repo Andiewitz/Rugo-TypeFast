@@ -137,7 +137,7 @@ func readDaily(row pgx.Row) (progress.DailyTotals, error) {
 // leaderboard index covers day, lessons, best WPM, XP, and user id in this
 // exact order, so the query reads at most limit rows. It is a strong read:
 // the learner's own lesson must count as soon as it is recorded.
-func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
+func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error) {
 	if limit <= 0 {
 		return []progress.DailyBoardEntry{}, nil
 	}
@@ -155,7 +155,7 @@ func (s *Store) DailyLeaderboard(ctx context.Context, day time.Time, limit int, 
         )`
 		args = append(args, after.Lessons, after.BestWPM, after.XP, after.UserID)
 	}
-	return s.readScores(ctx, query+scoreOrder+" LIMIT $2", limit, args...)
+	return s.readScores(ctx, query+scoreOrder+" LIMIT $2", limit, beforeRead, args...)
 }
 
 const scoreOrder = ` ORDER BY lessons DESC, best_wpm DESC, xp DESC, user_id ASC`
@@ -172,16 +172,21 @@ func (s *Store) DailyForMembers(ctx context.Context, day time.Time, ids []uuid.U
 	}
 	return s.readScores(ctx, `
 		SELECT user_id, lessons, xp, best_wpm FROM progress_daily
-		WHERE day=$1::date AND user_id=ANY($2::uuid[])`+scoreOrder, len(ids), day.UTC().Format(time.DateOnly), keys)
+		WHERE day=$1::date AND user_id=ANY($2::uuid[])`+scoreOrder, len(ids), nil, day.UTC().Format(time.DateOnly), keys)
 }
 
-func (s *Store) readScores(ctx context.Context, query string, limit int, args ...any) ([]progress.DailyBoardEntry, error) {
+func (s *Store) readScores(ctx context.Context, query string, limit int, beforeRead func(), args ...any) ([]progress.DailyBoardEntry, error) {
 	entries := make([]progress.DailyBoardEntry, 0, min(limit, 1024))
 	conn, release, err := s.leaguePageCheckout(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
+	// No snapshot has been read while waiting for the lease. Seal the
+	// group before sending SQL so a later save always gets a new query.
+	if beforeRead != nil {
+		beforeRead()
+	}
 	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err

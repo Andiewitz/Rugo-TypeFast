@@ -74,7 +74,7 @@ type Profiles interface {
 // Progress is the learning seam the league reads.
 type Progress interface {
 	DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]progress.DailyBoardEntry, error)
-	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error)
+	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error)
 	DailyTotalsForUser(ctx context.Context, userID uuid.UUID, day time.Time) (progress.DailyTotals, error)
 }
 

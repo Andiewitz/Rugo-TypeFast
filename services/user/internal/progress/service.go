@@ -152,7 +152,7 @@ type Store interface {
 	ReadSnapshot(ctx context.Context, userID uuid.UUID, day time.Time) (SnapshotData, error)
 	ProgressOnDay(ctx context.Context, userID uuid.UUID, day time.Time) (DailyTotals, error)
 	DailyForMembers(ctx context.Context, day time.Time, ids []uuid.UUID) ([]DailyBoardEntry, error)
-	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error)
+	DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry, beforeRead func()) ([]DailyBoardEntry, error)
 	RecordProgress(ctx context.Context, userID uuid.UUID, completion Completion, at time.Time) (RecordResult, error)
 	ImportProgress(ctx context.Context, userID uuid.UUID, levels []ImportLevel, totals DeviceTotals, at time.Time) error
 }
@@ -189,15 +189,17 @@ func (s *Service) Snapshot(ctx context.Context, userID uuid.UUID) (Snapshot, err
 
 // DailyLeaderboard returns one UTC day's rollup in ranking order: lessons
 // completed desc, best WPM desc, XP desc, then user id. The caller applies
-// profile visibility and keeps the public top slice.
-func (s *Service) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry) ([]DailyBoardEntry, error) {
+// profile visibility and keeps the public top slice. The optional
+// beforeRead callback runs synchronously before the first score query.
+// A failed checkout may return without invoking it.
+func (s *Service) DailyLeaderboard(ctx context.Context, day time.Time, limit int, after *DailyBoardEntry, beforeRead func()) ([]DailyBoardEntry, error) {
 	if s.store == nil {
 		return nil, errUnavailable
 	}
 	if limit <= 0 {
 		return []DailyBoardEntry{}, nil
 	}
-	entries, err := s.store.DailyLeaderboard(ctx, utcDay(day), limit, after)
+	entries, err := s.store.DailyLeaderboard(ctx, utcDay(day), limit, after, beforeRead)
 	if err != nil {
 		return nil, err
 	}

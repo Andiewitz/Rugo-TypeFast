@@ -61,7 +61,10 @@ type fakeProgress struct {
 	gotTotalID  uuid.UUID
 }
 
-func (f *fakeProgress) DailyLeaderboard(_ context.Context, day time.Time, limit int, after *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
+func (f *fakeProgress) DailyLeaderboard(_ context.Context, day time.Time, limit int, after *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error) {
+	if beforeRead != nil {
+		beforeRead()
+	}
 	f.gotDay, f.gotLimit = day, limit
 	f.pageReads++
 	if f.rowsErr != nil {

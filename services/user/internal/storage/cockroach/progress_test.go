@@ -394,7 +394,7 @@ func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
 		}
 	}
 
-	entries, err := store.DailyLeaderboard(ctx, day, 10, nil)
+	entries, err := store.DailyLeaderboard(ctx, day, 10, nil, nil)
 	if err != nil {
 		t.Fatalf("DailyLeaderboard: %v", err)
 	}
@@ -411,7 +411,7 @@ func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
 		t.Fatalf("entries scores = %+v", entries)
 	}
 
-	limited, err := store.DailyLeaderboard(ctx, day, 2, nil)
+	limited, err := store.DailyLeaderboard(ctx, day, 2, nil, nil)
 	if err != nil {
 		t.Fatalf("limited DailyLeaderboard: %v", err)
 	}
@@ -420,7 +420,7 @@ func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
 	}
 
 	for i := range entries {
-		page, err := store.DailyLeaderboard(ctx, day, 1, &entries[i])
+		page, err := store.DailyLeaderboard(ctx, day, 1, &entries[i], nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -432,7 +432,7 @@ func TestDailyLeaderboardOrderingAndDay(t *testing.T) {
 			t.Fatalf("cursor after %d: %+v", i, page)
 		}
 	}
-	empty, err := store.DailyLeaderboard(ctx, day, 0, nil)
+	empty, err := store.DailyLeaderboard(ctx, day, 0, nil, nil)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("zero-limit entries = %+v, err = %v", empty, err)
 	}

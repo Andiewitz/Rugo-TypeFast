@@ -121,7 +121,10 @@ type blockingScores struct {
 	started chan context.Context
 }
 
-func (b blockingScores) DailyLeaderboard(ctx context.Context, _ time.Time, _ int, _ *progress.DailyBoardEntry) ([]progress.DailyBoardEntry, error) {
+func (b blockingScores) DailyLeaderboard(ctx context.Context, _ time.Time, _ int, _ *progress.DailyBoardEntry, beforeRead func()) ([]progress.DailyBoardEntry, error) {
+	if beforeRead != nil {
+		beforeRead()
+	}
 	b.started <- ctx
 	<-ctx.Done()
 	return nil, ctx.Err()

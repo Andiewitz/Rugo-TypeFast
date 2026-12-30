@@ -19,7 +19,9 @@ balancer or change Railway settings.
 3. CockroachDB commits progress. The next league request reads the current
    UTC-day totals and ordered scores. PostgreSQL filters public opt-ins.
    The API joins identical pending page requests for 1 ms (up to 32 ms on busy first pages),
-   closing the group before the first query. No completed score page or
+   then admits one page per group to the database queue. Callers can still
+   join while the group waits for a connection. The group closes before
+   the first score query. No completed score page or
    personalized board is retained. Separate pages and stores do not form
    a single point-in-time snapshot during simultaneous edits.
 4. Every API caches up to 128 published lesson inputs for an hour and the

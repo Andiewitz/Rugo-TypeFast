@@ -40,7 +40,7 @@ func TestLearningCheckoutLifecycle(t *testing.T) {
 	if _, err := store.ProgressOnDay(ctx, id, day); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.DailyLeaderboard(ctx, day, 5, nil); err != nil {
+	if _, err := store.DailyLeaderboard(ctx, day, 5, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	stopped, cancel := context.WithCancel(ctx)
@@ -91,7 +91,7 @@ func TestLeagueSaturationLeavesRoomForProbeAndSave(t *testing.T) {
 	id := uuid.New()
 	done := make(chan error, 1)
 	go func() {
-		_, err := store.DailyLeaderboard(ctx, day, 1, nil)
+		_, err := store.DailyLeaderboard(ctx, day, 1, nil, nil)
 		done <- err
 	}()
 	select {
@@ -104,7 +104,7 @@ func TestLeagueSaturationLeavesRoomForProbeAndSave(t *testing.T) {
 	if _, err := store.ProgressOnDay(ctx, id, day); err != nil {
 		t.Fatalf("point lookup queued behind a page: %v", err)
 	}
-	if _, err := store.DailyLeaderboard(ctx, day, 1, nil); apperr.Code(err) != "league_busy" {
+	if _, err := store.DailyLeaderboard(ctx, day, 1, nil, nil); apperr.Code(err) != "league_busy" {
 		t.Fatalf("expected busy, got %v", err)
 	}
 	if err := store.Ping(ctx); err != nil {
