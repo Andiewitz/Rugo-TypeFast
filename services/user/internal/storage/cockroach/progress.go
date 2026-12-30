@@ -165,7 +165,7 @@ func (s *Store) DailyForMembers(ctx context.Context, day time.Time, ids []uuid.U
 }
 
 func (s *Store) readScores(ctx context.Context, query string, limit int, beforeRead func(), args ...any) ([]progress.DailyBoardEntry, error) {
-	entries := make([]progress.DailyBoardEntry, 0, min(limit, 1024))
+	entries := make([]progress.DailyBoardEntry, 0, min(limit, 3072))
 	conn, release, err := s.leaguePageCheckout(ctx)
 	if err != nil {
 		return nil, err

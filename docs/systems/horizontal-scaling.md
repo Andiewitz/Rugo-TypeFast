@@ -62,6 +62,21 @@ and one per account. The client should honor `Retry-After` and reuse the
 same completion ID. Confirm trusted proxy settings before deployment.
 An entire installation appearing as a single address can still be throttled.
 
+## Reading a long public leaderboard
+
+A page that needs names or avatars asks for at most 128 scores. A personal
+standing starts with up to 768 scores and asks PostgreSQL only for eligible
+account IDs. Once there is a cursor, rank-only queries use up to 3,072 IDs
+per trip. The cursor remains the final raw score, including a hidden one.
+A fully hidden page can therefore advance without adding anyone to the rank.
+
+A daily score is unique per account. If the learner is absent from a
+page's eligible set, its size is the exact number of ranks to add. Only
+the page containing the viewer needs an ordered walk to find their
+position. The IDs come from a fresh visibility query for each page.
+The larger window trades more work in a single checkout for fewer trips
+at depth. Watch the lease histogram under simultaneous deep requests.
+
 ## When most scores are private
 
 If a full first score page yields fewer than 20 eligible accounts,
