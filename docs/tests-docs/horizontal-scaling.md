@@ -115,3 +115,28 @@ The separate Go integration test `TestReplicaHandoff` discards the response
 after API A completes a lesson. It retries the same ID on B and verifies
 attempt count, clears, XP, lesson count and seconds in CockroachDB. It
 requires the integration databases and Redis described in the test harness.
+
+## Fixed arrivals and durable results
+
+With the same prepared binaries, schedule 30 cycles per second across 900
+accounts. Use a fresh directory. Keep the entire stage within one UTC day.
+
+```bash
+LAB_LAYOUT=monolith WARMUP=10 SECONDS_RUN=30 CYCLES_PER_SECOND=30 \
+  tests/scale/lab.sh "$LAB/fixed-30" 2 900
+```
+
+Each cycle uses a pre-issued session to fetch a lesson, save a clear, fetch
+progress and read personal standing. Every third cycle adds the profile.
+Accounts rotate every 30 seconds. The virtual users issue requests without
+typing delays. The older gameplay test still covers refresh and think time.
+
+Each route and the aggregate must stay below 500 ms p95, 1 s p99 and 1%
+invalid responses. Any missed arrival fails the stage. The generator caps
+concurrency at 384 workers. If workers run out, examine dropped iterations
+and CPU before blaming the API. The lab checks every scheduled completion
+ID including warmup against its expected account, then compares the stored
+attempts with clears, time, daily awards and activity. Missing includes
+unsent arrivals. The summary in `ledger.json` contains only counts.
+Exit 99 means a threshold or reconciliation failed. Other failures invalidate
+the experiment. Never publish the session file or raw logs.
