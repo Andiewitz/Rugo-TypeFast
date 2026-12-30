@@ -20,3 +20,10 @@ courses:
   maxReplicas: 2
   cpuRequest: 150m
   learningConnections: 1
+edge:
+  image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+  tlsSecret: rugo-api-tls
+  maxReplicas: 2
+  cpuRequest: 100m
+  exposure: cluster
+  subnetID: ""
