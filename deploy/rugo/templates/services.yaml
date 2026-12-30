@@ -1,0 +1,132 @@
+{{- $v := .Values -}}
+{{- if not (has $v.mode (list "monolith" "split")) }}{{ fail "mode must be monolith or split" }}{{ end -}}
+{{- if not (regexMatch "^https://[a-zA-Z0-9.-]+(:[0-9]+)?$" $v.appOrigin) }}{{ fail "set appOrigin to the HTTPS browser origin without a path" }}{{ end -}}
+{{- if not (regexMatch "^[0-9.]+/(1[2-9]|2[0-9]|3[0-2])$" $v.proxyCIDR) }}{{ fail "set proxyCIDR to the dedicated IPv4 pod subnet" }}{{ end -}}
+{{- $peak := include "rugo.peak" $v.api | int -}}
+{{- $pg := mul $peak $v.api.postgresConnections -}}
+{{- $cr := mul $peak $v.api.learningConnections -}}
+{{- $roles := dict "api" $v.api -}}
+{{- if eq $v.mode "split" -}}
+  {{- if eq $v.api.secret $v.courses.secret }}{{ fail "courses must have a separate reader secret" }}{{ end -}}
+  {{- $_ := set $roles "courses" $v.courses -}}
+  {{- $cr = add $cr (mul (include "rugo.peak" $v.courses) $v.courses.learningConnections) -}}
+{{- end -}}
+{{- if or (gt $pg (int64 $v.budgets.postgres)) (gt $cr (int64 $v.budgets.learning)) -}}
+  {{- fail (printf "SQL connection budget exceeded including rollout overlap. Need PostgreSQL %d and learning %d" $pg $cr) -}}
+{{- end -}}
+{{- range $name, $settings := $roles }}
+{{- $ctx := dict "root" $ "name" $name "settings" $settings }}
+{{- $id := printf "%s-%s" $.Release.Name $name }}
+{{- $role := ternary "core" "monolith" (eq $v.mode "split") }}
+{{- if eq $name "courses" }}{{ $role = "courses" }}{{ end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $id }}
+spec:
+  clusterIP: None
+  selector: {{ include "rugo.labels" $ctx | nindent 4 }}
+  ports:
+    - {name: http, port: 3001, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $id }}
+spec:
+  podSelector:
+    matchLabels: {{ include "rugo.labels" $ctx | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+              app.kubernetes.io/component: edge
+      ports:
+        - {port: 3001, protocol: TCP}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $id }}
+spec:
+  {{- if eq (int $settings.maxReplicas) (int $settings.minReplicas) }}
+  replicas: {{ $settings.minReplicas }}
+  {{- end }}
+  minReadySeconds: 5
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {{ include "rugo.labels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels: {{ include "rugo.labels" $ctx | nindent 8 }}
+    spec:
+      {{- include "rugo.podSecurity" . | nindent 6 }}
+      terminationGracePeriodSeconds: 75
+      {{- include "rugo.spread" $ctx | nindent 6 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ required "set image to a published Rugo API build" $v.image | quote }}
+          securityContext:
+            runAsUser: 10001
+            {{- include "rugo.containerSecurity" . | nindent 12 }}
+          ports:
+            - {name: http, containerPort: 3001}
+          resources:
+            requests: {cpu: {{ $settings.cpuRequest | quote }}, memory: 96Mi}
+            limits: {memory: 384Mi}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sleep", "12"]
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            timeoutSeconds: 3
+            periodSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            timeoutSeconds: 3
+            periodSeconds: 15
+          {{- if eq $name "api" }}
+          envFrom:
+            - secretRef:
+                name: {{ $settings.secret | quote }}
+          {{- end }}
+          env:
+            - {name: APP_ENV, value: production}
+            - {name: APP_ROLE, value: {{ $role | quote }}}
+            - {name: PORT, value: "3001"}
+            - {name: APP_ORIGIN, value: {{ $v.appOrigin | quote }}}
+            - {name: PUBLIC_APP_URL, value: {{ $v.appOrigin | quote }}}
+            - {name: COOKIE_SECURE, value: "true"}
+            - {name: RATE_LIMIT_ENABLED, value: "true"}
+            - {name: RATE_LIMIT_BACKEND, value: redis}
+            - {name: AUTO_MIGRATE, value: "false"}
+            - {name: LEARNING_AUTO_MIGRATE, value: "false"}
+            - {name: LEARNING_EDITION_ID, value: {{ $v.edition | quote }}}
+            - {name: TRUST_PROXY, value: "true"}
+            - {name: TRUSTED_PROXIES, value: {{ $v.proxyCIDR | quote }}}
+            - {name: RAILWAY_REQUEST_IP, value: "false"}
+            - {name: REPLICA_COUNT, value: {{ include "rugo.peak" $settings | quote }}}
+            - {name: LEARNING_MAX_CONNS, value: {{ $settings.learningConnections | quote }}}
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef: {name: {{ $v.redisSecret | quote }}, key: REDIS_URL}
+            {{- if eq $name "api" }}
+            - {name: REVOCATION_BUS, value: redis}
+            - {name: POSTGRES_MAX_CONNS, value: {{ $settings.postgresConnections | quote }}}
+            {{- else }}
+            - name: LEARNING_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: {{ $settings.secret | quote }}, key: LEARNING_DATABASE_URL}
+            {{- end }}
+{{ include "rugo.capacity" $ctx }}
+{{ end }}

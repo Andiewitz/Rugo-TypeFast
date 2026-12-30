@@ -15,6 +15,7 @@ Find the task you are doing. Every page here answers one question.
 | Write or run tests | [`tests-docs/README.md`](tests-docs/README.md) |
 | Get my change merged | [`contributor-guides/README.md`](contributor-guides/README.md) |
 | Cut a release or deploy | [`contributor-guides/ci-cd.md`](contributor-guides/ci-cd.md) |
+| Plan an Oracle deployment | [OKE topology and rollback](systems/oci-deployment.md) |
 | Work on the Go service day to day | [`contributor-guides/go-services.md`](contributor-guides/go-services.md) |
 | Report a security problem | [`../SECURITY.md`](../SECURITY.md) |
 

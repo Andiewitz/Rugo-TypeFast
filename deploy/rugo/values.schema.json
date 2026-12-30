@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["edge", "api", "courses", "budgets", "mode", "redisSecret", "edition", "appOrigin", "proxyCIDR", "image"],
+  "properties": {
+    "image": {"type": "string", "minLength": 1, "pattern": "^[^ ]+(:[^ /:]+|@sha256:[0-9a-f]{64})$"},
+    "appOrigin": {"type": "string"},
+    "proxyCIDR": {"type": "string"},
+    "mode": {"enum": ["monolith", "split"]},
+    "edition": {"type": "string", "minLength": 1},
+    "redisSecret": {"$ref": "#/definitions/name"},
+    "budgets": {
+      "type": "object", "additionalProperties": false, "required": ["postgres", "learning"],
+      "properties": {
+        "postgres": {"type": "integer", "minimum": 1},
+        "learning": {"type": "integer", "minimum": 1}
+      }
+    },
+    "api": {"allOf": [{"$ref": "#/definitions/service"}, {"required": ["postgresConnections"]}]},
+    "courses": {"$ref": "#/definitions/service"},
+    "edge": {
+      "type": "object", "additionalProperties": false,
+      "required": ["image", "tlsSecret", "minReplicas", "maxReplicas", "cpuRequest", "exposure", "subnetID"],
+      "properties": {
+        "image": {"type": "string", "minLength": 1},
+        "tlsSecret": {"$ref": "#/definitions/name"},
+        "minReplicas": {"$ref": "#/definitions/scale"},
+        "maxReplicas": {"$ref": "#/definitions/scale"},
+        "cpuRequest": {"$ref": "#/definitions/cpu"},
+        "exposure": {"enum": ["cluster", "internal", "public"]},
+        "subnetID": {"type": "string"}
+      }
+    }
+  },
+  "definitions": {
+    "name": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"},
+    "pool": {"type": "integer", "minimum": 1, "maximum": 1000},
+    "scale": {"type": "integer", "minimum": 1, "maximum": 499},
+    "cpu": {"type": "string", "pattern": "^[1-9][0-9]*m$"},
+    "service": {
+      "type": "object", "additionalProperties": false,
+      "required": ["secret", "minReplicas", "maxReplicas", "cpuRequest", "learningConnections"],
+      "properties": {
+        "secret": {"$ref": "#/definitions/name"},
+        "minReplicas": {"$ref": "#/definitions/scale"},
+        "maxReplicas": {"$ref": "#/definitions/scale"},
+        "cpuRequest": {"$ref": "#/definitions/cpu"},
+        "postgresConnections": {"$ref": "#/definitions/pool"},
+        "learningConnections": {"$ref": "#/definitions/pool"}
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+name: Deployment checks
+
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+      - 'deploy/**'
+      - 'tests/deploy/**'
+      - 'services/user/cmd/api/**'
+      - 'services/user/internal/config/**'
+      - 'services/user/internal/httpapi/server.go'
+      - 'Dockerfile'
+      - '.github/workflows/deployment-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  infrastructure:
+    name: Infrastructure contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.13.5
+      - name: Validate OKE without Oracle credentials
+        working-directory: infra/oci
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -lockfile=readonly
+          terraform validate
+          terraform test
+      - name: Test Helm, NGINX and CockroachDB rewrites
+        run: |
+          python3 -m pip install PyYAML==6.0.3
+          helm lint deploy/rugo --strict --set image=rugo:test --set appOrigin=https://app.example --set proxyCIDR=10.244.0.0/16
+          RUGO_TEST_NGINX=1 python3 -B -m unittest discover -s tests/deploy -v
+          tests/deploy/sharding.sh
+
+  scaling:
+    name: Kubernetes ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [scaling, failover]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: services/user/go.sum
+      - name: Run Rugo on a disposable kind cluster
+        run: tests/deploy/kind.sh "${{ matrix.scenario }}"
