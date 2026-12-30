@@ -85,7 +85,11 @@ or acquisition attempts, with 16 waiting places per slot. The process
 spends up to two seconds across admission and pool acquisition per checkout.
 The query still uses its own deadline. The shared pool remains available
 to saves, personal totals and probes, though they can still queue behind
-other work. A single indexed totals lookup bypasses the page queue.
+other work. Personal totals bypass the page queue. Under contention,
+one `league_totals` lease can cover up to 64 waiting readers on a single
+UTC day. Compare leases to HTTP request counts to detect grouping. A shared
+lookup that runs out of its three-second budget reports a canceled phase
+and returns `league_busy` to remaining readers.
 One-connection deployments have no spare slot.
 
 Check for `full` or `timeout` in admission and `timeout` in acquisition.

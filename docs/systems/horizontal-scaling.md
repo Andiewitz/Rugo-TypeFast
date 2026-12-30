@@ -28,6 +28,20 @@ balancer or change Railway settings.
    current edition for a minute. Publish changed prompts under a new edition
    ID. Generated rounds use `no-store`. Edition metadata supports ETags.
 
+### Grouping personal totals under contention
+
+With an idle CockroachDB connection, the API reads one learner by primary
+key. If the pool is occupied, up to 64 waiting readers on the same UTC day
+can share a checkout. The first reader starts acquisition immediately.
+The group closes before SQL begins. A new request after a save cannot join
+a query that already took its snapshot. Each caller receives only the row
+for its verified user ID. Missing scores return zero and SQL failures
+propagate to the whole group.
+
+Canceling the first request leaves the others running. Canceling the final
+one cancels the lookup. A grouped lookup has a three-second deadline and
+reports `league_busy` on timeout. Replicas share no local result cache.
+
 ## Simultaneous classroom saves
 
 One shared school address can now submit a burst of 40 authorized completions
