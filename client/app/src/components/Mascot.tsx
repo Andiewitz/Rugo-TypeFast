@@ -1,13 +1,24 @@
 import { Body } from './mascot/Body'
 import { Head } from './mascot/Head'
-import type { RugoMood } from './mascot/expressions'
+import { Dai } from './mascot/Dai'
+import { Sauria } from './mascot/Sauria'
+import { Pachi } from './mascot/Pachi'
+import { Galileo } from './mascot/Galileo'
+import type { DinoProps } from './mascot/Parts'
 import './Mascot.css'
 
-type RugoMotion = 'idle' | 'walk'
+function Rugo({ small, mood }: DinoProps) {
+  return <>{!small && <Body mood={mood}/>}<Head mood={mood}/></>
+}
 
-export function Mascot({ small = false, mood = 'idle', motion = 'idle' }: { small?: boolean; mood?: RugoMood; motion?: RugoMotion }) {
-  return <svg className={`mascot ${small ? 'mascot-small' : 'mascot-character'} mood-${mood} motion-${motion}`} viewBox={small ? '24 0 152 142' : '0 0 200 200'} aria-hidden="true">
-    {!small && <Body mood={mood} />}
-    <Head mood={mood} />
+const cast = { Rugo, Dai, Sauria, Pachi, Galileo }
+export type Character = keyof typeof cast
+
+type MascotProps = Partial<DinoProps> & { character?: Character; motion?: 'idle' | 'walk' }
+
+export function Mascot({ character = 'Rugo', small = false, mood = 'idle', motion = 'idle' }: MascotProps) {
+  const Dinosaur = cast[character]
+  return <svg data-character={character} className={`mascot ${small ? 'mascot-small' : 'mascot-character'} mood-${mood} motion-${motion}`} viewBox={small ? '24 0 152 142' : '0 0 200 200'} aria-hidden="true">
+    <Dinosaur small={small} mood={mood}/>
   </svg>
 }
