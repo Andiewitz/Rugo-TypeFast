@@ -1,4 +1,4 @@
-import { Mascot } from './Mascot'
+import { Coach } from './coach/Coach'
 import type { RugoMood } from './mascot/expressions'
 import './LeagueScene.css'
 
@@ -17,6 +17,6 @@ export function LeagueScene({ mood }: { mood: RugoMood }) {
       </g>
       <path d="m77 24 3 6m-50 83-6 5m192-51 8-5" stroke="#c6bcff" strokeWidth="5" strokeLinecap="round"/>
     </svg>
-    <Mascot mood={mood}/>
+    <Coach mood={mood}/>
   </div>
 }

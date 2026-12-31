@@ -5,7 +5,7 @@ const local = 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: '.',
-  testMatch: remote ? ['guest.spec.ts', 'production.spec.ts'] : ['guest.spec.ts', 'lesson.spec.ts'],
+  testMatch: remote ? ['guest.spec.ts', 'production.spec.ts'] : ['guest.spec.ts', 'lesson.spec.ts', 'coach.spec.ts'],
   forbidOnly: true,
   workers: 1,
   reporter: 'list',

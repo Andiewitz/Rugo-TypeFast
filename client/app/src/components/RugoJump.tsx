@@ -1,4 +1,4 @@
-import { Mascot } from './Mascot'
+import { Coach } from './coach/Coach'
 import './RugoJump.css'
 
 // Mirrored accents leave the face clear through the entire arc.
@@ -11,6 +11,6 @@ export function RugoJump() {
       <i className="jump-ribbon"/><i className="jump-ribbon"/>
       <i className="jump-dust"/><i className="jump-dust"/>
     </div>)}
-    <Mascot mood="celebrate"/>
+    <Coach mood="celebrate"/>
   </div>
 }

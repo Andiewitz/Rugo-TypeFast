@@ -4,7 +4,7 @@ import { useSound } from '../sound/SoundProvider'
 import { SoundToggle } from '../components/SoundToggle'
 import { ActionDialog } from '../components/ActionDialog'
 import { RugoJump } from '../components/RugoJump'
-import { Mascot } from '../components/Mascot'
+import { Coach } from '../components/coach/Coach'
 import { TypingKeyboard } from '../components/lesson/TypingKeyboard'
 import { SprintTrack } from '../components/SprintTrack'
 import { legacySprintBest, sprintFinished, sprintRemainingMs, SPRINT_SECONDS } from '../sprint'
@@ -129,7 +129,7 @@ export function SprintPage({ userId, onBack, keyboardLayout }: { userId: string;
         transition={{ duration: reduced ? 0 : .22, ease: 'easeInOut' }}>
         <TypingKeyboard input={input} nextKey={nextKey} layout={keyboardLayout}/>
       </motion.div>}</AnimatePresence>
-      {!running && <div className="pace-note"><Mascot small mood="encourage"/><span>Five matching characters make one word. Fixes improve your final match.<br/>Free practice · No course XP or lesson minutes.</span></div>}
+      {!running && <div className="pace-note"><Coach small mood="encourage"/><span>Five matching characters make one word. Fixes improve your final match.<br/>Free practice · No course XP or lesson minutes.</span></div>}
     </> : <section className="pace-panel pace-result">
       <RugoJump/>
       <h2 ref={title} tabIndex={-1}>{retry ? 'Repeat complete' : history.last === null ? 'Your sprint baseline' : best ? 'New sprint best!' : 'Sprint complete'}</h2>

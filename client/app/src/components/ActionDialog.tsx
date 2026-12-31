@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useSound } from '../sound/SoundProvider'
-import { Mascot } from './Mascot'
+import { Coach } from './coach/Coach'
 import './ActionDialog.css'
 
 type Props = {
@@ -42,7 +42,7 @@ export function ActionDialog({ open, title, context, message, warning, cancelLab
     onCancel={event => { event.preventDefault(); onCancel() }}>
     <div className="dialog-story" key={title} data-warning={warning}>
       <div className="dialog-rugo" aria-hidden="true">
-        <Mascot mood={warning ? 'curious' : 'encourage'}/>
+        <Coach mood={warning ? 'curious' : 'encourage'}/>
         <span>{warning ? '?' : <svg viewBox="0 0 24 24" width="23" height="23">
           <path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="5" strokeLinecap="round"/>
         </svg>}</span>
