@@ -1,0 +1,36 @@
+.sauria-head { transform-origin: 97px 89px; }
+.mood-thinking .sauria-head { transform: rotate(9deg); }
+.mood-curious .sauria-head { transform: translateX(-6px) rotate(-8deg); }
+.mood-encourage .sauria-head { transform: rotate(-6deg); }
+.mood-proud .sauria-head { transform: rotate(7deg); }
+.sauria-eye { transform-box: fill-box; transform-origin: center; }
+.sauria-tail { transform-origin: 133px 139px; }
+.sauria-step { transform-origin: 114px 151px; }
+.sauria-arm { transform-origin: 82px 114px; }
+@media (prefers-reduced-motion: no-preference) {
+  .sauria-head { transition: transform .25s ease-out; }
+  .mascot-character .sauria-eye { animation: sauria-blink 6.1s infinite; }
+  .mascot-character .sauria-tail { animation: sauria-sway 2.2s ease-in-out infinite alternate; }
+  .mascot-character:is(.mood-happy, .mood-celebrate) .sauria-bow {
+    animation: bow-flick .64s .12s ease-in-out;
+  }
+  .mood-happy .sauria-arm { animation: sauria-flourish .75s ease-in-out; }
+  .mascot-character:is(.mood-happy, .mood-celebrate) .sauria-step {
+    animation: sauria-kick .68s ease-out;
+  }
+}
+@keyframes sauria-blink { 0%, 71%, 76%, 100% { transform: scaleY(1); } 74% { transform: scaleY(.05); } }
+@keyframes sauria-sway { to { transform: rotate(7deg); } }
+@keyframes sauria-kick {
+  0% { transform: rotate(38deg); }
+  50% { transform: rotate(-12deg); }
+}
+@keyframes sauria-flourish {
+  0% { transform: rotate(-30deg); }
+  45% { transform: rotate(10deg); }
+  76% { transform: rotate(-6deg); }
+}
+@keyframes bow-flick {
+  28% { transform: rotate(-10deg) scale(1.15); }
+  68% { transform: rotate(8deg); }
+}
