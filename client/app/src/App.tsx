@@ -2,6 +2,7 @@ import { usePressFeedback } from './motion/usePressFeedback'
 import { useState } from 'react'
 import { BackGuard, createBackGuard } from './pages/useBackGuard'
 import { MotionConfig } from 'motion/react'
+import { CoachProvider } from './components/coach/Coach'
 import { LearnPage } from './pages/LearnPage'
 import { PublicProfilePage } from './pages/PublicProfilePage'
 import { SoundProvider } from './sound/SoundProvider'
@@ -21,7 +22,7 @@ function App() {
         ? <PublicProfilePage handle={publicHandle}/>
         : <AuthProvider>
             <SoundProvider>
-              <BackGuard value={guard}><LearnPage /></BackGuard>
+              <BackGuard value={guard}><CoachProvider><LearnPage /></CoachProvider></BackGuard>
               <AuthDialogHost />
             </SoundProvider>
           </AuthProvider>}
