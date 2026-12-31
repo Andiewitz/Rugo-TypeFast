@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { Mascot, type Character } from '../Mascot'
-import type { DinoProps } from '../mascot/expressions'
+import type { DinoProps } from '../mascot/Parts'
 import { readCoach } from './cast'
 import { CoachSelection } from './selection'
 

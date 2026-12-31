@@ -101,7 +101,7 @@ test('a saved coach follows the learner through a round without changing the bra
   await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
   await expect(page.locator('.lesson-wait .rugo-jump .mascot')).toHaveAttribute('data-character', 'Sauria')
   await expect(page.locator('.home-row-coach .mascot')).toHaveAttribute('data-character', 'Sauria')
-  await expect(page.locator('.home-row-coach .mascot')).toHaveCSS('scale', '-1 1')
+  await expect(page.locator('.home-row-coach .sauria-bow')).toBeVisible()
   await page.getByRole('button', { name: 'Let’s practice' }).click()
   await expect(page.locator('.lesson-coach .mascot')).toHaveAttribute('data-character', 'Sauria')
   await page.keyboard.type(prompts[0], { delay: 45 })

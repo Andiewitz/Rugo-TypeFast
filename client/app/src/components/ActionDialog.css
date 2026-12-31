@@ -105,7 +105,7 @@ dialog.run-card:not([open]) { pointer-events: none; }
 @media (max-height: 540px) { .dialog-rugo { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .run-card[open] .dialog-rugo > span { animation: thought-pop .48s .13s ease-in-out backwards; }
-  .run-card[open] .dialog-rugo :is(.rugo-head, .sauria-head) { animation: listen-in .62s ease-in-out; }
+  .run-card[open] .dialog-rugo .rugo-head { animation: listen-in .62s ease-in-out; }
   .run-card[open] .dialog-story h1 { animation: action-rise .34s .05s backwards; }
   .run-card[open] .dialog-story p { animation: action-rise .32s .11s backwards; }
   .run-card[open] .run-save, .run-card[open] .run-discard { animation: action-rise .32s .16s backwards; }

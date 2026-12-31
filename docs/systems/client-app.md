@@ -83,18 +83,18 @@ the map. Only account lessons earn XP and advance course progress.
 
 ## Choosing a coach
 
-Open **Learn → Coaches** to preview Rugo or Sauria. Both share one scene. Tap either dinosaur or use the arrow keys to read their side of the story. Rugo waves and looks up at Sauria. She glances back, then winks and kicks up a heel when selected. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
+Open **Learn → Coaches** to preview Rugo or Sauria. Both share one scene. Tap either dinosaur or use the arrow keys to read their side of the story. Rugo and Sauria share a round face, large eyes and a raised-arm wave. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
 
 | Coach | Dinosaur | Outfit and movement |
 | --- | --- | --- |
-| Rugo | Rugops | Broad, low stance, round eyes, a raised brow and a lopsided grin as he waves. |
-| Sauria | Saurophaganax | She glances sideways under a swept brow, winks and lifts one foot to dance. |
+| Rugo | Rugops | He wears his teal scarf and waves on the path. |
+| Sauria | Saurophaganax | She wears a violet dress with a heart bow that bobs when she cheers. |
 
 `CoachProvider` reads the active account's device preference and falls back to Rugo for missing or unknown names. If browser storage fails, the choice lasts in memory until reload. Changing the coach leaves lesson checkpoints, XP, public profiles and the API untouched.
 
 `Coach` renders that choice on the path, in lesson feedback, pause dialogs, celebrations, sprints, quests and leagues. The navigation mark and welcome screen use `Mascot` directly so they always show Rugo. The standalone public page has no provider and defaults to Rugo.
 
-`components/mascot/` keeps the two SVG drawings independent. The characters share mood names, with separate faces, body proportions, gestures and blink timing. Each coach supports a head-only portrait and full-body poses. `components/coach/cast.ts` supplies the picker order, species, dialogue and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
+`components/mascot/` contains the two SVG drawings. Rugo and Sauria share eyes, smiles and timing. Each coach supports a head-only portrait and full-body poses. `components/coach/cast.ts` supplies the picker order, species, dialogue and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
 
 ## Daily league and quests
 

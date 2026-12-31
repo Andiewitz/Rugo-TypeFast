@@ -1,7 +1,4 @@
 .mascot { overflow: visible; }
-/* Turn toward the adjacent text without overriding the jump animation. */
-:is(.home-row-coach, .lesson-coach, .pace-note, .dialog-rugo) [data-character="Sauria"],
-.trail-coach [data-character="Rugo"] { scale: -1 1; }
 .rugo-head { transform-origin: 100px 130px; }
 .mood-curious .rugo-head { transform: rotate(6deg); }
 .mood-thinking .rugo-head, .mood-encourage .rugo-head { transform: rotate(-7deg); }
@@ -32,4 +29,15 @@
   18% { transform: scale(1.08,.89); }
   54% { transform: translateY(-14%) rotate(-6deg); }
   82% { transform: scale(1.05,.94); }
+}
+
+/* Settle after a wave, then stay still while the learner types. */
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-character:is(.mood-happy, .mood-celebrate) .sauria-bow {
+    animation: bow-flick .64s .12s ease-in-out;
+  }
+}
+@keyframes bow-flick {
+  28% { transform: rotate(-10deg) scale(1.15); }
+  68% { transform: rotate(8deg); }
 }
