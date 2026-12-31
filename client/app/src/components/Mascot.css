@@ -1,3 +1,5 @@
+@import './mascot/Friends.css';
+
 .mascot { overflow: visible; }
 .rugo-head { transform-origin: 100px 130px; }
 .mood-curious .rugo-head { transform: rotate(6deg); }

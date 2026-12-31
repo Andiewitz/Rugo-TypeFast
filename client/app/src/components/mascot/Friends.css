@@ -1,0 +1,60 @@
+/* Keep pivots in each drawing's local coordinates. */
+.dai-head { transform-origin: 99px 87px; }
+.dai-palm { transform-origin: -13px 15px; }
+.pachi-head { transform-origin: 96px 143px; }
+.pachi-specs { transform-origin: 113px 106px; }
+.pachi-hand { transform-origin: 53px 156px; }
+.galileo-head { transform-origin: 82px 71px; }
+.galileo-front-leg, .galileo-back-leg { transform-origin: 108px 121px; }
+.galileo-elbow { transform-origin: 104px 95px; }
+.galileo-fist { transform-origin: 78px 97px; }
+.galileo-ribbon { transform-origin: 87px 82px; }
+
+.mood-curious .dai-head, .mood-thinking .pachi-head { transform: rotate(-6deg); }
+.mood-thinking .dai-head, .mood-curious .pachi-head { transform: rotate(4deg); }
+.mood-thinking .galileo-head { transform: rotate(7deg); }
+.mood-encourage .galileo-head { transform: rotate(-5deg); }
+.mood-proud .dai-head { transform: translateY(-4px); }
+.mood-proud .pachi-head { transform: rotate(-4deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-character :is(.dai-head, .pachi-head, .galileo-head) { transition: transform .25s ease; }
+  .mascot-character :is(.dai-eye, .pachi-eye, .galileo-eye) {
+    transform-box: fill-box; transform-origin: center;
+    animation: rugo-blink 4.6s infinite;
+  }
+  .mascot-character .pachi-eye { animation-duration: 5.8s; }
+  .mascot-character .galileo-eye { animation-duration: 3.9s; }
+  .mascot-character:is(.mood-happy, .mood-celebrate) {
+    & .dai-palm { animation: dai-wave .44s ease-in-out 2; }
+    & .dai-flower { animation: dai-flower .8s ease-in-out; }
+    & .dai-head { animation: dai-tilt .85s ease-in-out; }
+    & .pachi-specs { animation: pachi-adjust .68s ease-in-out; }
+    & .pachi-hand { animation: pachi-push .68s ease-in-out; }
+    & .galileo-front-leg { animation: galileo-stride .7s ease-out; }
+    & .galileo-back-leg { animation: galileo-stride .7s ease-out; --stride: -13deg; }
+    & .galileo-fist { animation: galileo-stride .7s ease-out; --stride: 17deg; }
+    & .galileo-elbow { animation: galileo-stride .7s ease-out; --stride: -12deg; }
+    & .galileo-ribbon { animation: galileo-flutter .5s ease-in-out 2; }
+  }
+}
+@keyframes dai-wave { 50% { transform: rotate(-16deg); } }
+@keyframes dai-flower { 35% { transform: rotate(40deg); } 70% { transform: rotate(-12deg); } }
+@keyframes dai-tilt { 40% { transform: rotate(-6deg) translateY(-2px); } }
+@keyframes pachi-adjust {
+  0%, 16% { transform: translateY(5px) rotate(-5deg); }
+  50% { transform: translateY(-3px) rotate(2deg); }
+  76% { transform: translateY(1px); }
+}
+@keyframes pachi-push {
+  0%, 16% { transform: translateY(8px) rotate(-9deg); }
+  50% { transform: translateY(-4px) rotate(3deg); }
+}
+@keyframes galileo-stride {
+  22% { transform: rotate(calc(var(--stride, 12deg) * -.35)); }
+  54% { transform: rotate(var(--stride, 12deg)); }
+}
+@keyframes galileo-flutter {
+  30% { transform: rotate(-12deg); }
+  70% { transform: rotate(9deg); }
+}
