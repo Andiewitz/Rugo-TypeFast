@@ -14,7 +14,7 @@ To use an existing browser, skip the browser installation and set `SMOKE_CHROMIU
 
 Playwright starts Vite preview on 127.0.0.1 port 4173 and shuts it down at the end. The guest journey completes the F/J warm-up, selects a goal, explores the path and finishes custom practice. A separate local test uses a simulated session and course to exercise passing a round, pausing, saving and resuming after refresh. It rejects any partial completion submission.
 
-The coach checks share the local lesson fixture. They cover keyboard previews and focus restoration, selecting either dinosaur in the shared scene, their different poses, both characters at 320 × 568 with reduced motion, a saved choice across a lesson and pause, and session-only selection when storage fails. To run just those checks against a fresh build, use `npm run test:smoke -- coach.spec.ts`.
+The coach checks share the local lesson fixture. They cover keyboard previews and focus restoration, the wave, glasses adjustment and running animations, all five portraits at 320 × 568 with reduced motion, a saved choice across a lesson and pause, and session-only selection when storage fails. To run just those checks against a fresh build, use `npm run test:smoke -- coach.spec.ts`.
 
 ## Deployed checks
 

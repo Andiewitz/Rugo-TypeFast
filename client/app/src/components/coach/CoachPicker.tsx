@@ -40,7 +40,7 @@ export function CoachPicker() {
         setPreview(current)
       }}>
       <span aria-hidden="true">
-        <Mascot character="Rugo" mood="happy" small/><Mascot character="Sauria" small/>
+        <Mascot character="Dai" small/><Mascot character="Sauria" small/><Mascot character="Galileo" small/>
       </span>
       Coaches
     </button>
@@ -60,30 +60,30 @@ export function CoachPicker() {
               </svg>
             </button>
           </header>
-          <div className="crew-stage" role="radiogroup" aria-label="Preview a coach">
+          <div className="crew-stage" data-coach={preview}>
             <Valley/>
-            {names.map(name => {
-              const selected = preview === name
-              const watching = name === 'Rugo' ? 'curious' : 'idle'
-              return <label key={name} data-coach={name}>
-                <input type="radio" name="coach" value={name} checked={selected}
-                  aria-label={name} aria-describedby={title + name}
-                  onChange={() => { setPreview(name); play('select') }}/>
-                <span className="crew-figure">
-                  <Mascot character={name} mood={selected ? 'happy' : watching}/>
-                </span>
-                <span className="crew-name">
-                  <b>{name}</b>
-                  <small id={title + name}>{cast[name].species}</small>
-                  <i aria-hidden="true">{selected && <Icon name="check" size={16}/>}</i>
-                </span>
-              </label>
-            })}
+            <div className="crew-spotlight" key={preview}>
+              <Mascot character={preview} mood="happy"/>
+            </div>
+            <div className="crew-story" aria-live="polite" aria-atomic="true">
+              <h3>{preview}</h3>
+              <strong>{cast[preview].species}</strong>
+              <p>“{cast[preview].bio}”</p>
+            </div>
           </div>
-          <p className="crew-story" aria-live="polite" aria-atomic="true">
-            <span className="screen-reader-only">{preview} says </span>
-            “{cast[preview].bio}”
-          </p>
+          <div className="crew-lineup" role="radiogroup" aria-label="Preview a coach">
+            {names.map(name => <label key={name} data-coach={name}>
+              <input type="radio" name="coach" value={name} checked={preview === name}
+                aria-label={name} aria-describedby={title + name}
+                onChange={() => { setPreview(name); play('select') }}/>
+              <span className="crew-portrait">
+                <Mascot character={name} small/>
+                {preview === name && <i aria-hidden="true"><Icon name="check" size={16}/></i>}
+              </span>
+              {name}
+              <span id={title + name} className="screen-reader-only">{cast[name].species}</span>
+            </label>)}
+          </div>
           <button type="submit" className="crew-choose">
             {preview === current ? 'Keep ' + current : 'Learn with ' + preview}
           </button>

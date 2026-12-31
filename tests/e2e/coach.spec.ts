@@ -11,8 +11,8 @@ test('keyboard preview is reversible and returns focus to Coaches', async ({ pag
   await page.keyboard.press('ArrowRight')
   await expect(picker.getByRole('radio', { name: 'Sauria' })).toBeChecked()
   await expect(picker.locator('.crew-story')).toContainText('Rugo says he can’t dance')
-  await expect(picker.locator('[data-character="Sauria"]')).toHaveClass(/mood-happy/)
-  await expect(picker.locator('[data-character="Rugo"]')).toHaveClass(/mood-curious/)
+  await expect(picker.locator('.crew-spotlight [data-character="Sauria"]')).toHaveClass(/mood-happy/)
+  await expect(picker.locator('.crew-spotlight .sauria-bow')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
   await expect(trigger).toBeFocused()
@@ -25,54 +25,50 @@ test('keyboard preview is reversible and returns focus to Coaches', async ({ pag
   await expect(page.locator('.trail-coach .mascot')).toHaveAttribute('data-character', 'Rugo')
 })
 
-test('both coaches stay in the scene and change their poses as you switch', async ({ page }) => {
+test('each new coach previews its own gesture and the backdrop discards the choice', async ({ page }) => {
   await setupLesson(page)
   await page.getByRole('button', { name: /Choose your coach/ }).click()
   const scene = page.getByRole('radiogroup', { name: 'Preview a coach' })
-  const rugo = scene.locator('[data-character="Rugo"]')
-  const sauria = scene.locator('[data-character="Sauria"]')
-  await expect(rugo).toHaveClass(/mood-happy/)
-  await expect(sauria).toHaveClass(/mood-idle/)
-  const first = await rugo.boundingBox()
-  const second = await sauria.boundingBox()
-  expect(first!.height).toBeLessThan(second!.height)
-  // Click the artwork itself, above the labels.
-  await page.mouse.click(second!.x + second!.width / 2, second!.y + second!.height / 3)
-  await expect(scene.getByRole('radio', { name: 'Sauria' })).toBeChecked()
-  await expect(sauria).toHaveClass(/mood-happy/)
-  await expect(rugo).toHaveClass(/mood-curious/)
-  await page.keyboard.press('ArrowLeft')
-  await expect(scene.getByRole('radio', { name: 'Rugo' })).toBeChecked()
-  await expect(sauria).toHaveClass(/mood-idle/)
-  await expect(rugo).toHaveClass(/mood-happy/)
+  const poses = [
+    ['Dai', '.dai-palm', 'dai-wave'],
+    ['Pachi', '.pachi-specs', 'pachi-adjust'],
+    ['Galileo', '.galileo-front-leg', 'galileo-stride'],
+  ]
+  for (const [name, part, animation] of poses) {
+    await scene.getByRole('radio', { name, exact: true }).check()
+    const pose = page.locator('.crew-spotlight').locator(part)
+    await expect(pose).toHaveCSS('animation-name', animation)
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  }
   await page.mouse.click(1, 1)
   await expect(scene).toBeHidden()
   await expect(page.getByRole('button', { name: /currently Rugo/ })).toBeFocused()
 })
 
-test('both characters and the confirm button fit a small phone with motion disabled', async ({ page }) => {
+test('all five portraits and the confirm button fit a small phone with motion disabled', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await setupLesson(page)
   await page.getByRole('button', { name: /Choose your coach/ }).click()
   const picker = page.getByRole('dialog', { name: 'Choose your coach' })
-  const species = { Rugo: 'Rugops', Sauria: 'Saurophaganax' }
-  await expect(picker.getByRole('radio')).toHaveCount(2)
+  const species = {
+    Rugo: 'Rugops', Sauria: 'Saurophaganax', Dai: 'Deinocheirus',
+    Pachi: 'Pachycephalosaurus', Galileo: 'Gallimimus',
+  }
+  await expect(picker.getByRole('radio')).toHaveCount(5)
   for (const [name, dinosaur] of Object.entries(species)) {
     const radio = picker.getByRole('radio', { name, exact: true })
     await expect(radio).toBeInViewport({ ratio: 1 })
     await radio.check()
-    await expect(picker.getByText(dinosaur, { exact: true })).toBeVisible()
     await expect(radio).toHaveAccessibleDescription(dinosaur)
-    await expect(picker.locator('.crew-figure .mood-happy')).toHaveAttribute('data-character', name)
-    for (const coach of await picker.locator('.crew-figure .mascot').all()) {
-      await expect(coach).toBeInViewport({ ratio: 1 })
-    }
+    const coach = picker.locator('.crew-spotlight .mascot')
+    await expect(coach).toHaveAttribute('data-character', name)
+    await expect(coach).toBeInViewport({ ratio: 1 })
     await expect(picker.getByRole('button', { name: /Keep |Learn with / })).toBeInViewport({ ratio: 1 })
     expect(await picker.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
   }
-  await picker.getByRole('button', { name: 'Learn with Sauria' }).click()
-  await expect(page.getByRole('button', { name: 'Show next Sauria expression' })).toBeVisible()
+  await picker.getByRole('button', { name: 'Learn with Galileo' }).click()
+  await expect(page.getByRole('button', { name: 'Show next Galileo expression' })).toBeVisible()
   await page.getByLabel('Browse chapters').selectOption('1')
   await expect(page.getByRole('button', { name: 'Back to my lesson' })).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
@@ -128,12 +124,12 @@ test('unavailable coach storage still allows a session choice and a return to Ru
   await setupLesson(page)
   const trigger = page.getByRole('button', { name: /Choose your coach/ })
   await trigger.click()
-  await page.getByRole('radio', { name: 'Sauria' }).check()
-  await page.getByRole('button', { name: 'Learn with Sauria' }).click()
+  await page.getByRole('radio', { name: 'Pachi' }).check()
+  await page.getByRole('button', { name: 'Learn with Pachi' }).click()
   await page.getByRole('button', { name: 'Quests', exact: true }).click()
-  await expect(page.locator('.quest-focus .mascot')).toHaveAttribute('data-character', 'Sauria')
+  await expect(page.locator('.quest-focus .mascot')).toHaveAttribute('data-character', 'Pachi')
   await page.getByRole('button', { name: 'Learn', exact: true }).click()
-  await expect(trigger).toHaveAccessibleName(/currently Sauria/)
+  await expect(trigger).toHaveAccessibleName(/currently Pachi/)
   await trigger.click()
   await page.getByRole('radio', { name: 'Rugo' }).check()
   await page.getByRole('button', { name: 'Learn with Rugo' }).click()

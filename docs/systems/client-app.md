@@ -83,18 +83,21 @@ the map. Only account lessons earn XP and advance course progress.
 
 ## Choosing a coach
 
-Open **Learn → Coaches** to preview Rugo or Sauria. Both share one scene. Tap either dinosaur or use the arrow keys to read their side of the story. Rugo and Sauria share a round face, large eyes and a raised-arm wave. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
+Open **Learn → Coaches** to preview a coach. Tapping a portrait or using the arrow keys changes the preview. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
 
 | Coach | Dinosaur | Outfit and movement |
 | --- | --- | --- |
 | Rugo | Rugops | He wears his teal scarf and waves on the path. |
 | Sauria | Saurophaganax | She wears a violet dress with a heart bow that bobs when she cheers. |
+| Dai | Deinocheirus | She wears coral overalls and a daisy. She tilts her broad bill and waves a long claw. |
+| Pachi | Pachycephalosaurus | Seated in a striped polo, Pachi nudges square glasses up beneath a rounded dome. |
+| Galileo | Gallimimus | A sprinter in orange trainers and goggles, Galileo pumps his arms in mid-stride. |
 
 `CoachProvider` reads the active account's device preference and falls back to Rugo for missing or unknown names. If browser storage fails, the choice lasts in memory until reload. Changing the coach leaves lesson checkpoints, XP, public profiles and the API untouched.
 
 `Coach` renders that choice on the path, in lesson feedback, pause dialogs, celebrations, sprints, quests and leagues. The navigation mark and welcome screen use `Mascot` directly so they always show Rugo. The standalone public page has no provider and defaults to Rugo.
 
-`components/mascot/` contains the two SVG drawings. Rugo and Sauria share eyes, smiles and timing. Each coach supports a head-only portrait and full-body poses. `components/coach/cast.ts` supplies the picker order, species, dialogue and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
+`components/mascot/` contains the SVG drawings. Rugo and Sauria share eyes, smiles and timing. Dai, Pachi and Galileo have their own faces, poses and animation pivots in their components and `Friends.css`. The portrait view boxes in `Mascot.tsx` frame each head independently of its full-body proportions. `components/coach/cast.ts` supplies the picker order, species, dialogue and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
 
 ## Daily league and quests
 
