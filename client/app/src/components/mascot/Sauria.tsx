@@ -1,5 +1,4 @@
-import type { DinoProps } from './Parts'
-import type { RugoMood } from './expressions'
+import type { DinoProps, RugoMood } from './expressions'
 import './Sauria.css'
 
 const blush = '#ff7190'

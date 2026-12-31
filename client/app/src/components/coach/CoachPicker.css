@@ -11,17 +11,13 @@
 @container (max-width: 530px) {
   .chapter-picker > button:not(.crew-trigger) { flex-basis: 100%; }
   .chapter-picker .crew-trigger { padding-inline: 9px; }
-  .crew-trigger .mascot-small:nth-child(3) { display: none; }
 }
 @container (max-width: 344px) {
   .crew-trigger > span { display: none; }
 }
 
 [data-coach="Rugo"] { --sky: #ffedc1; --ridge: #ffdb97; --hill: #ffbe7b; --field: #ffad68; --leaf: #fa8e50; --species: #9d4719; }
-[data-coach="Dai"] { --sky: #c7f9eb; --ridge: #a1eedc; --hill: #78ddb5; --field: #5bcba8; --leaf: #26b69c; --species: #057464; }
 [data-coach="Sauria"] { --sky: #ffe1ed; --ridge: #ffcede; --hill: #ffaccb; --field: #ff9ebf; --leaf: #ef78a8; --species: #a42b64; }
-[data-coach="Pachi"] { --sky: #e7f8bf; --ridge: #cee998; --hill: #bcd87e; --field: #a2cd68; --leaf: #7ebb55; --species: #426a21; }
-[data-coach="Galileo"] { --sky: #d4efff; --ridge: #b6e3ff; --hill: #8bd1fb; --field: #77c1f9; --leaf: #4ca3f0; --species: #195ca4; }
 
 body:has(.crew-picker[open]) { overflow: hidden; }
 .crew-picker {
@@ -56,7 +52,7 @@ body:has(.crew-picker[open]) { overflow: hidden; }
 .crew-story h3 { font: 660 44px/1 var(--display); margin: 0 0 4px; }
 .crew-story strong { color: var(--species); font: 900 17px/1.25 Nunito, sans-serif; }
 .crew-story p { margin: 12px 0 0; font: 750 16px/1.4 Nunito, sans-serif; }
-.crew-lineup { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 10px; }
+.crew-lineup { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: min(100%, 320px); justify-self: center; gap: 10px; }
 .crew-lineup label {
   display: flex; align-items: center; flex-direction: column;
   gap: 10px; padding: 6px 0; position: relative; cursor: pointer;

@@ -40,7 +40,7 @@ export function CoachPicker() {
         setPreview(current)
       }}>
       <span aria-hidden="true">
-        <Mascot character="Dai" small/><Mascot character="Sauria" small/><Mascot character="Galileo" small/>
+        <Mascot character="Rugo" mood="happy" small/><Mascot character="Sauria" small/>
       </span>
       Coaches
     </button>

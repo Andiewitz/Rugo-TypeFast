@@ -83,21 +83,18 @@ the map. Only account lessons earn XP and advance course progress.
 
 ## Choosing a coach
 
-Open **Learn → Coaches** to preview any of the five coaches. Tapping a portrait or using the arrow keys changes the preview. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
+Open **Learn → Coaches** to preview Rugo or Sauria. Tapping a portrait or using the arrow keys changes the preview. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
 
 | Coach | Dinosaur | Outfit and movement |
 | --- | --- | --- |
-| Rugo | Rugops | He keeps his signature scarf and waves on the path. |
-| Dai | Deinocheirus | She wears coral overalls. Her daisy turns as she waves her long claws. |
-| Sauria | Saurophaganax | She wears a violet dress with a heart bow that bobs when she cheers. |
-| Pachi | Pachycephalosaurus | Round glasses bounce above a blue and yellow striped shirt. |
-| Galileo | Gallimimus | The goggles tip forward over an orange running outfit and sneakers. |
+| Rugo | Rugops | Broad, low stance, round eyes, a raised brow and a lopsided grin as he waves. |
+| Sauria | Saurophaganax | She glances sideways under a swept brow, winks and lifts one foot to dance. |
 
 `CoachProvider` reads the active account's device preference and falls back to Rugo for missing or unknown names. If browser storage fails, the choice lasts in memory until reload. Changing the coach leaves lesson checkpoints, XP, public profiles and the API untouched.
 
 `Coach` renders that choice on the path, in lesson feedback, pause dialogs, celebrations, sprints, quests and leagues. The navigation mark and welcome screen use `Mascot` directly so they always show Rugo. The standalone public page has no provider and defaults to Rugo.
 
-`components/mascot/` contains the SVGs and shared face and limb parts. Each coach supports a head-only portrait and full-body poses. `components/coach/cast.ts` supplies the picker order, species, bio and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
+`components/mascot/` keeps the two SVG drawings independent. The characters share mood names, with separate faces, body proportions, gestures and blink timing. Each coach supports a head-only portrait and full-body poses. `components/coach/cast.ts` supplies the picker order, species, bio and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
 
 ## Daily league and quests
 

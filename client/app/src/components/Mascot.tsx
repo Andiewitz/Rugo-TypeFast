@@ -1,18 +1,15 @@
 import { memo } from 'react'
 import { Body } from './mascot/Body'
 import { Head } from './mascot/Head'
-import { Dai } from './mascot/Dai'
 import { Sauria } from './mascot/Sauria'
-import { Pachi } from './mascot/Pachi'
-import { Galileo } from './mascot/Galileo'
-import type { DinoProps } from './mascot/Parts'
+import type { DinoProps } from './mascot/expressions'
 import './Mascot.css'
 
 function Rugo({ small, mood }: DinoProps) {
   return <>{!small && <Body mood={mood}/>}<Head mood={mood}/></>
 }
 
-const cast = { Rugo, Dai, Sauria, Pachi, Galileo }
+const cast = { Rugo, Sauria }
 export type Character = keyof typeof cast
 
 type MascotProps = Partial<DinoProps> & { character?: Character; motion?: 'idle' | 'walk' }
