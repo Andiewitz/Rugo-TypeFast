@@ -10,7 +10,9 @@ test('keyboard preview is reversible and returns focus to Coaches', async ({ pag
   await expect(picker.getByRole('radio', { name: 'Rugo' })).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(picker.getByRole('radio', { name: 'Sauria' })).toBeChecked()
-  await expect(picker.getByRole('heading', { name: 'Sauria' })).toBeVisible()
+  await expect(picker.locator('.crew-story')).toContainText('Rugo says he can’t dance')
+  await expect(picker.locator('[data-character="Sauria"]')).toHaveClass(/mood-happy/)
+  await expect(picker.locator('[data-character="Rugo"]')).toHaveClass(/mood-curious/)
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
   await expect(trigger).toBeFocused()
@@ -23,7 +25,32 @@ test('keyboard preview is reversible and returns focus to Coaches', async ({ pag
   await expect(page.locator('.trail-coach .mascot')).toHaveAttribute('data-character', 'Rugo')
 })
 
-test('both portraits and the confirm button fit a small phone with motion disabled', async ({ page }) => {
+test('both coaches stay in the scene and change their poses as you switch', async ({ page }) => {
+  await setupLesson(page)
+  await page.getByRole('button', { name: /Choose your coach/ }).click()
+  const scene = page.getByRole('radiogroup', { name: 'Preview a coach' })
+  const rugo = scene.locator('[data-character="Rugo"]')
+  const sauria = scene.locator('[data-character="Sauria"]')
+  await expect(rugo).toHaveClass(/mood-happy/)
+  await expect(sauria).toHaveClass(/mood-idle/)
+  const first = await rugo.boundingBox()
+  const second = await sauria.boundingBox()
+  expect(first!.height).toBeLessThan(second!.height)
+  // Click the artwork itself, above the labels.
+  await page.mouse.click(second!.x + second!.width / 2, second!.y + second!.height / 3)
+  await expect(scene.getByRole('radio', { name: 'Sauria' })).toBeChecked()
+  await expect(sauria).toHaveClass(/mood-happy/)
+  await expect(rugo).toHaveClass(/mood-curious/)
+  await page.keyboard.press('ArrowLeft')
+  await expect(scene.getByRole('radio', { name: 'Rugo' })).toBeChecked()
+  await expect(sauria).toHaveClass(/mood-idle/)
+  await expect(rugo).toHaveClass(/mood-happy/)
+  await page.mouse.click(1, 1)
+  await expect(scene).toBeHidden()
+  await expect(page.getByRole('button', { name: /currently Rugo/ })).toBeFocused()
+})
+
+test('both characters and the confirm button fit a small phone with motion disabled', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await setupLesson(page)
@@ -36,7 +63,11 @@ test('both portraits and the confirm button fit a small phone with motion disabl
     await expect(radio).toBeInViewport({ ratio: 1 })
     await radio.check()
     await expect(picker.getByText(dinosaur, { exact: true })).toBeVisible()
-    await expect(picker.locator('.crew-spotlight .mascot')).toHaveAttribute('data-character', name)
+    await expect(radio).toHaveAccessibleDescription(dinosaur)
+    await expect(picker.locator('.crew-figure .mood-happy')).toHaveAttribute('data-character', name)
+    for (const coach of await picker.locator('.crew-figure .mascot').all()) {
+      await expect(coach).toBeInViewport({ ratio: 1 })
+    }
     await expect(picker.getByRole('button', { name: /Keep |Learn with / })).toBeInViewport({ ratio: 1 })
     expect(await picker.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
   }
@@ -70,6 +101,7 @@ test('a saved coach follows the learner through a round without changing the bra
   await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
   await expect(page.locator('.lesson-wait .rugo-jump .mascot')).toHaveAttribute('data-character', 'Sauria')
   await expect(page.locator('.home-row-coach .mascot')).toHaveAttribute('data-character', 'Sauria')
+  await expect(page.locator('.home-row-coach .mascot')).toHaveCSS('scale', '-1 1')
   await page.getByRole('button', { name: 'Let’s practice' }).click()
   await expect(page.locator('.lesson-coach .mascot')).toHaveAttribute('data-character', 'Sauria')
   await page.keyboard.type(prompts[0], { delay: 45 })

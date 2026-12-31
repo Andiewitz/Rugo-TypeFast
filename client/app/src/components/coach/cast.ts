@@ -3,12 +3,12 @@ import type { Character } from '../Mascot'
 export const cast = {
   Rugo: {
     species: 'Rugops',
-    bio: 'He ties his lucky scarf, cracks his knuckles and never looks down at the keys.',
+    bio: 'I taught Sauria to type. She’s still teaching me to dance.',
     greeting: 'Scarf on. Let’s roll!',
   },
   Sauria: {
     species: 'Saurophaganax',
-    bio: 'She choreographs a victory dance for every new word. Even the two-letter ones.',
+    bio: 'Rugo says he can’t dance. Wait till you see his victory move.',
     greeting: 'You type. I’ll do the dancing!',
   },
 } satisfies Record<Character, { species: string; bio: string; greeting: string }>

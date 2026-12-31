@@ -1,7 +1,7 @@
 import type { RugoMood } from './expressions'
 
 function Eye({ x, mood, turned = false }: { x: number; mood: RugoMood; turned?: boolean }) {
-  const look = turned ? 5 : mood === 'curious' ? 5 : mood === 'thinking' ? -3 : x < 100 ? 2 : -2
+  const look = turned ? 5 : mood === 'thinking' ? -3 : x < 100 ? 2 : -2
   if (mood === 'celebrate' || mood === 'proud') {
     return <>
       {mood === 'celebrate' && <g className="rugo-cheer-look"><Eye x={x} mood="happy"/></g>}

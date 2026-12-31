@@ -26,10 +26,11 @@ function Eyes({ mood }: { mood: RugoMood }) {
         <circle cx={54+dx} cy={50+dy} r={surprised ? 1.2 : 1.9} fill="white"/>
         <path d="M43 55Q40 41 35 39Q42 41 45 44Q56 31 64 49Q51 40 43 55" fill={plum}/>
       </g>}
-    {closed || wink ? <g stroke={plum} fill="none" strokeWidth="5" strokeLinecap="round">
+    {(closed || wink) && <g className={wink ? 'sauria-wink' : undefined} stroke={plum} fill="none" strokeWidth="5" strokeLinecap="round">
       <path d={wink ? 'M83 55Q95 59 108 49L113 44' : 'M83 54Q95 39 109 52L115 49'}/>
       <path d="M105 51l10 1" strokeWidth="3"/>
-    </g> : <g className="sauria-eye">
+    </g>}
+    {!closed && <g className={wink ? 'sauria-eye sauria-open' : 'sauria-eye'}>
       <path d={surprised || soft ? 'M81 52C81 29 112 31 111 51C110 75 80 74 81 52' :
         'M81 50Q91 40 110 46Q110 64 96 66Q81 67 81 50'} fill="white"/>
       <ellipse cx={90+dx} cy={54+dy} rx={surprised ? 6 : 8} ry={surprised ? 7 : mood === 'thinking' ? 8 : 11} fill={plum}/>

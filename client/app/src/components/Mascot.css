@@ -1,4 +1,7 @@
 .mascot { overflow: visible; }
+/* Turn toward the adjacent text without overriding the jump animation. */
+:is(.home-row-coach, .lesson-coach, .pace-note, .dialog-rugo) [data-character="Sauria"],
+.trail-coach [data-character="Rugo"] { scale: -1 1; }
 .rugo-head { transform-origin: 100px 130px; }
 .mood-curious .rugo-head { transform: rotate(6deg); }
 .mood-thinking .rugo-head, .mood-encourage .rugo-head { transform: rotate(-7deg); }

@@ -60,28 +60,30 @@ export function CoachPicker() {
               </svg>
             </button>
           </header>
-          <div className="crew-stage" data-coach={preview}>
+          <div className="crew-stage" role="radiogroup" aria-label="Preview a coach">
             <Valley/>
-            <div className="crew-spotlight" key={preview}>
-              <Mascot character={preview} mood="happy"/>
-            </div>
-            <div className="crew-story" aria-live="polite" aria-atomic="true">
-              <h3>{preview}</h3>
-              <strong>{cast[preview].species}</strong>
-              <p>{cast[preview].bio}</p>
-            </div>
+            {names.map(name => {
+              const selected = preview === name
+              const watching = name === 'Rugo' ? 'curious' : 'idle'
+              return <label key={name} data-coach={name}>
+                <input type="radio" name="coach" value={name} checked={selected}
+                  aria-label={name} aria-describedby={title + name}
+                  onChange={() => { setPreview(name); play('select') }}/>
+                <span className="crew-figure">
+                  <Mascot character={name} mood={selected ? 'happy' : watching}/>
+                </span>
+                <span className="crew-name">
+                  <b>{name}</b>
+                  <small id={title + name}>{cast[name].species}</small>
+                  <i aria-hidden="true">{selected && <Icon name="check" size={16}/>}</i>
+                </span>
+              </label>
+            })}
           </div>
-          <div className="crew-lineup" role="radiogroup" aria-label="Preview a coach">
-            {names.map(name => <label key={name} data-coach={name}>
-              <input type="radio" name="coach" value={name} checked={preview === name}
-                onChange={() => { setPreview(name); play('select') }}/>
-              <span className="crew-portrait">
-                <Mascot character={name} small/>
-                {preview === name && <i aria-hidden="true"><Icon name="check" size={16}/></i>}
-              </span>
-              {name}
-            </label>)}
-          </div>
+          <p className="crew-story" aria-live="polite" aria-atomic="true">
+            <span className="screen-reader-only">{preview} says </span>
+            “{cast[preview].bio}”
+          </p>
           <button type="submit" className="crew-choose">
             {preview === current ? 'Keep ' + current : 'Learn with ' + preview}
           </button>
