@@ -97,7 +97,7 @@ Open **Learn → Coaches** to preview a coach. Tapping a portrait or using the a
 
 `Coach` renders that choice on the path, in lesson feedback, pause dialogs, celebrations, sprints, quests and leagues. The navigation mark and welcome screen use `Mascot` directly so they always show Rugo. The standalone public page has no provider and defaults to Rugo.
 
-`components/mascot/` contains the SVG drawings. Rugo and Sauria share eyes, smiles and timing. Dai, Pachi and Galileo have their own faces, poses and animation pivots in their components and `Friends.css`. The portrait view boxes in `Mascot.tsx` frame each head independently of its full-body proportions. `components/coach/cast.ts` supplies the picker order, species, dialogue and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
+`components/mascot/` contains the SVG drawings. Rugo and Sauria share eyes, smiles and timing. Dai, Pachi and Galileo have their own faces, poses and animation pivots in their components and `Friends.css`. Galileo faces right beside lesson instructions. Dai and Pachi face left toward the titles on the path, quests and league pages. The portrait view boxes in `Mascot.tsx` frame each head independently of its full-body proportions. `components/coach/cast.ts` supplies the picker order, species, dialogue and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
 
 ## Daily league and quests
 

@@ -74,6 +74,19 @@ test('all five portraits and the confirm button fit a small phone with motion di
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
+test('Galileo turns from the path title toward the lesson instructions', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await setupLesson(page)
+  await page.getByRole('button', { name: /Choose your coach/ }).click()
+  await page.getByRole('radio', { name: 'Galileo' }).check()
+  await page.getByRole('button', { name: 'Learn with Galileo' }).click()
+  await expect(page.locator('.trail-coach [data-character="Galileo"]')).toHaveCSS('scale', 'none')
+  await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
+  await expect(page.locator('.home-row-coach [data-character="Galileo"]')).toHaveCSS('scale', '-1 1')
+  await page.getByRole('button', { name: 'Let’s practice' }).click()
+  await expect(page.locator('.lesson-coach [data-character="Galileo"]')).toHaveCSS('scale', '-1 1')
+})
+
 test('a saved coach follows the learner through a round without changing the brand or guest choice', async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem('rugo-coach-v1') === null) {
@@ -126,8 +139,9 @@ test('unavailable coach storage still allows a session choice and a return to Ru
   await trigger.click()
   await page.getByRole('radio', { name: 'Pachi' }).check()
   await page.getByRole('button', { name: 'Learn with Pachi' }).click()
+  await expect(page.locator('.trail-coach [data-character="Pachi"]')).toHaveCSS('scale', '-1 1')
   await page.getByRole('button', { name: 'Quests', exact: true }).click()
-  await expect(page.locator('.quest-focus .mascot')).toHaveAttribute('data-character', 'Pachi')
+  await expect(page.locator('.quest-focus [data-character="Pachi"]')).toHaveCSS('scale', '-1 1')
   await page.getByRole('button', { name: 'Learn', exact: true }).click()
   await expect(trigger).toHaveAccessibleName(/currently Pachi/)
   await trigger.click()
