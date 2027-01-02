@@ -338,14 +338,24 @@ test('sound starts on interaction, mute cuts scheduled notes and the setting per
       }
     }
   })
+  let downloads = 0
+  await page.route('**/*.flac', route => {
+    downloads++
+    return route.abort()
+  })
   await setupLesson(page)
   const root = page.locator('html')
   const mute = page.getByRole('button', { name: 'Mute sound effects' })
   await expect(mute).toBeVisible()
   await expect(root).not.toHaveAttribute('data-notes')
+  expect(downloads).toBe(0)
   await page.getByRole('button', { name: 'Show next Rugo expression' }).click()
   await expect(root).toHaveAttribute('data-audio', 'running')
-  expect(Number(await root.getAttribute('data-notes'))).toBeGreaterThan(6)
+  await expect.poll(() => downloads).toBe(1)
+  const first = Number(await root.getAttribute('data-notes'))
+  expect(first).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Show next Rugo expression' }).click()
+  expect(Number(await root.getAttribute('data-notes'))).toBeGreaterThan(first)
   await mute.click()
   await expect(root).toHaveAttribute('data-audio', 'closed')
   await page.reload()
@@ -353,6 +363,7 @@ test('sound starts on interaction, mute cuts scheduled notes and the setting per
   await expect(enable).toBeVisible()
   await page.getByRole('button', { name: 'Practice', exact: true }).click()
   await expect(root).not.toHaveAttribute('data-notes')
+  expect(downloads).toBe(1)
   await enable.click()
   await expect(root).toHaveAttribute('data-audio', 'running')
 })

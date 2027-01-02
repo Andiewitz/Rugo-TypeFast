@@ -154,3 +154,62 @@ test('unavailable coach storage still allows a session choice and a return to Ru
   await page.getByRole('button', { name: 'Learn with Rugo' }).click()
   await expect(trigger).toHaveAccessibleName(/currently Rugo/)
 })
+
+test('a slow instrument download does not replay old gestures and previews follow the highlighted coach', async ({ page }) => {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let downloads = 0
+  await page.route('**/*.flac', async route => {
+    downloads++
+    await pending
+    await route.continue()
+  })
+  await page.addInitScript(() => {
+    let bank: AudioBuffer | undefined
+    const decode = AudioContext.prototype.decodeAudioData
+    AudioContext.prototype.decodeAudioData = async function (bytes) {
+      const buffer = await decode.call(this, bytes)
+      bank = buffer
+      // Chromium can drop one frame resampling 24 kHz to the device rate.
+      document.documentElement.dataset.decoded = String(Math.round(buffer.duration * 1000))
+      return buffer
+    }
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+      if (bank && this.buffer === bank) {
+        const data = document.documentElement.dataset
+        data.slots = [data.slots, offset].filter(value => value !== undefined).join(',')
+      }
+      start.call(this, when, offset, duration)
+    }
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { prompts } = await setupLesson(page)
+  const root = page.locator('html')
+  await page.getByRole('button', { name: /Choose your coach/ }).click()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Sauria' })).toBeChecked()
+  await expect.poll(() => downloads).toBe(1)
+  release()
+  await expect(root).toHaveAttribute('data-decoded', '5000')
+  await expect(root).not.toHaveAttribute('data-slots')
+
+  // Replay, keyboard navigation, then pointer selection. Each action should
+  // schedule exactly one greeting, even though the active coach is still Rugo.
+  await page.getByRole('radio', { name: 'Sauria' }).click()
+  await expect(root).toHaveAttribute('data-slots', '0.5,0.5,0.5,1.5')
+  await page.keyboard.press('ArrowRight')
+  await expect(root).toHaveAttribute('data-slots', /,1,2,1,2$/)
+  await page.getByRole('radio', { name: 'Pachi' }).check()
+  await expect(root).toHaveAttribute('data-slots', /,2.5,3,2.5,3,2.5,1.5$/)
+  await page.getByRole('button', { name: 'Learn with Pachi' }).click()
+  await expect(root).toHaveAttribute('data-slots', /,2.5,2.5,1.5$/)
+  await page.getByRole('button', { name: /Start level 1: Home row/i }).click()
+  await page.getByRole('button', { name: 'Let’s practice' }).click()
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await root.evaluate(el => { delete el.dataset.slots })
+  await page.keyboard.type(prompts[0], { delay: 40 })
+  await expect(page.locator('.round-summary')).toBeVisible()
+  await expect(root).toHaveAttribute('data-slots', /2.5,3,2.5,3,2.5,1.5,0.5,1.5,4,0,1$/)
+  expect(downloads).toBe(1)
+})

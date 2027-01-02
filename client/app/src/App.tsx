@@ -21,10 +21,12 @@ function App() {
       {publicHandle
         ? <PublicProfilePage handle={publicHandle}/>
         : <AuthProvider>
-            <SoundProvider>
-              <BackGuard value={guard}><CoachProvider><LearnPage /></CoachProvider></BackGuard>
-              <AuthDialogHost />
-            </SoundProvider>
+            <CoachProvider>
+              <SoundProvider>
+                <BackGuard value={guard}><LearnPage /></BackGuard>
+                <AuthDialogHost />
+              </SoundProvider>
+            </CoachProvider>
           </AuthProvider>}
     </MotionConfig>
   )

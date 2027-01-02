@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useCoach } from '../components/coach/selection'
+import { loadInstruments } from './instruments'
 import { makeVoice, type SoundCue } from './score'
 
 type SoundSettings = { enabled: boolean; toggle: () => void; play: (cue: SoundCue) => void }
@@ -7,17 +9,24 @@ const SoundContext = createContext<SoundSettings | null>(null)
 
 function createInstrument() {
   const context = new AudioContext({ latencyHint: 'interactive' })
-  return { context, sound: makeVoice(context) }
+  const loading = new AbortController()
+  let bank: AudioBuffer | undefined
+  void loadInstruments(context, loading.signal)
+    .then(decoded => { bank = decoded })
+    .catch(() => { /* The score can also run entirely on oscillators. */ })
+  return { context, loading, sound: makeVoice(context, () => bank) }
 }
 
 function initialSound() { try { return localStorage.getItem('rugo-sound-enabled') !== 'false' } catch { return true } }
 export function SoundProvider({ children }: { children: ReactNode }) {
+  const { current } = useCoach()
   const [enabled, setEnabled] = useState(initialSound)
   const muted = useRef(!enabled)
   const instrument = useRef<ReturnType<typeof createInstrument> | null>(null)
   const stop = useCallback(() => {
     const active = instrument.current
     instrument.current = null
+    active?.loading.abort()
     if (active) void active.context.close().catch(() => {})
   }, [])
   useEffect(() => stop, [stop])
@@ -27,9 +36,9 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     try {
       const { context, sound } = instrument.current ??= createInstrument()
       if (context.state !== 'running') void context.resume().catch(() => {})
-      sound(cue)
+      sound(cue, current)
     } catch { /* Audio support or permission must never block a key. */ }
-  }, [])
+  }, [current])
   const play = useCallback((cue: SoundCue) => { if (enabled) playCue(cue) }, [enabled, playCue])
   const toggle = useCallback(() => {
     const next = !enabled

@@ -90,8 +90,9 @@ function TrailCoach({ celebrate }: { celebrate: boolean }) {
   const [pose, setPose] = useState(0)
   const expression = greetingExpressions[pose]
   return <button data-own-sound className="trail-coach" aria-label={`Show next ${current} expression`} onClick={() => {
-    play('cheer')
-    setPose((pose+1) % greetingExpressions.length)
+    const next = (pose + 1) % greetingExpressions.length
+    play({ kind: 'greet', coach: current, mood: greetingExpressions[next].mood })
+    setPose(next)
   }}>
     <Coach key={pose} mood={pose ? expression.mood : celebrate ? 'celebrate' : 'happy'}/>
     <span className="screen-reader-only" aria-live="polite">
