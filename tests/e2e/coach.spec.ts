@@ -85,6 +85,11 @@ test('Galileo turns from the path title toward the lesson instructions', async (
   await expect(page.locator('.home-row-coach [data-character="Galileo"]')).toHaveCSS('scale', '-1 1')
   await page.getByRole('button', { name: 'Let’s practice' }).click()
   await expect(page.locator('.lesson-coach [data-character="Galileo"]')).toHaveCSS('scale', '-1 1')
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const coachRight = await dialog.locator('.mascot').evaluate(el => el.getBoundingClientRect().right)
+  const badgeLeft = await dialog.locator('.dialog-rugo > span').evaluate(el => el.getBoundingClientRect().left)
+  expect(badgeLeft).toBeGreaterThan(coachRight)
 })
 
 test('a saved coach follows the learner through a round without changing the brand or guest choice', async ({ page }) => {
