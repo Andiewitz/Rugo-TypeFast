@@ -26,7 +26,7 @@ export function CoachPicker() {
   }, [open])
 
   function dismiss(saved?: Character) {
-    play(saved && saved !== current ? 'cheer' : 'close')
+    play(saved && saved !== current ? { kind: 'join', coach: saved } : 'close')
     if (saved) choose(saved)
     ref.current?.close()
     setPreview(null)
@@ -36,7 +36,7 @@ export function CoachPicker() {
   return <>
     <button ref={trigger} className="crew-trigger" type="button" data-own-sound aria-haspopup="dialog"
       aria-label={`Choose your coach, currently ${current}`} onClick={() => {
-        play('open')
+        play({ kind: 'greet', coach: current })
         setPreview(current)
       }}>
       <span aria-hidden="true">
@@ -75,7 +75,8 @@ export function CoachPicker() {
             {names.map(name => <label key={name} data-coach={name}>
               <input type="radio" name="coach" value={name} checked={preview === name}
                 aria-label={name} aria-describedby={title + name}
-                onChange={() => { setPreview(name); play('select') }}/>
+                onClick={() => { if (preview === name) play({ kind: 'greet', coach: name }) }}
+                onChange={() => { setPreview(name); play({ kind: 'greet', coach: name }) }}/>
               <span className="crew-portrait">
                 <Mascot character={name} small/>
                 {preview === name && <i aria-hidden="true"><Icon name="check" size={16}/></i>}

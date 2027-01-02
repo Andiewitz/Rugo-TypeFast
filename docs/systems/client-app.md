@@ -14,8 +14,8 @@
 App (MotionConfig)
 ├── /u/{handle} -> PublicProfilePage (read-only, no auth)
 └── AuthProvider
-    └── SoundProvider
-        ├── BackGuard → CoachProvider → LearnPage
+    └── CoachProvider → SoundProvider
+        ├── BackGuard → LearnPage
         ├── Sidebar            navigation, sound toggle, layout label
         ├── Onboarding         first visit and guided trial
         ├── LearningPath       the 65-level path (page = Learn)
@@ -83,7 +83,7 @@ the map. Only account lessons earn XP and advance course progress.
 
 ## Choosing a coach
 
-Open **Learn → Coaches** to preview a coach. Tapping a portrait or using the arrow keys changes the preview. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
+Open **Learn → Coaches** to preview a coach. Tapping a portrait or using the arrow keys changes the preview and plays the coach’s greeting. Tap the same portrait again to replay the greeting. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
 
 | Coach | Dinosaur | Outfit and movement |
 | --- | --- | --- |
@@ -166,13 +166,17 @@ The page body is a `motion.div.page-slot` keyed by page and swapped through `Ani
 
 Rugo is a front-facing Rugops with round cheeks, low brow scales, a freckled snout, short arms, three-toed feet and a striped tail. The navigation mark and public profile reuse the same SVG head as the full character. Walking alternates the feet on the same body. Keep the simplified browser icon in `src/favicon.svg` in sync with the face. Vite versions its URL when the artwork changes.
 
-Rugo waves on the welcome screen. The selected coach celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. A clear fills the next segment, plays Rugo's two-part call during a jump and reveals the scores in order. The learner chooses when to advance. Starting the next round mounts and focuses the typing field immediately behind a short takeoff scene. A keystroke dismisses it and goes straight into the field. A tap dismisses it as well. Reduced motion, resumes and retries skip the takeoff. The finish screen staggers earned stars, floats a small XP badge above the score and points toward the next lesson once. None of these animations start another round or advance the lesson. Feedback appears on individual keys, keeping the text still on mistakes. The on-screen keyboard depresses and rebounds the key actually typed, including repeats. A green key confirms a match and a coral key flags a mistake. Pause is beside the sound control. Closing a pause dialog restores typing focus and the stopwatch together, including when the browser silently restores native focus. Results keep the chart, daily progress and sharing in an optional disclosure.
+Rugo waves on the welcome screen. The selected coach celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. A clear fills the next segment, plays the selected coach’s tune during a jump and reveals the scores in order. The learner chooses when to advance. Starting the next round mounts and focuses the typing field immediately behind a short takeoff scene. A keystroke dismisses it and goes straight into the field. A tap dismisses it as well. Reduced motion, resumes and retries skip the takeoff. The finish screen staggers earned stars, floats a small XP badge above the score and points toward the next lesson once. None of these animations start another round or advance the lesson. Feedback appears on individual keys, keeping the text still on mistakes. The on-screen keyboard depresses and rebounds the key actually typed, including repeats. A green key confirms a match and a coral key flags a mistake. Pause is beside the sound control. Closing a pause dialog restores typing focus and the stopwatch together, including when the browser silently restores native focus. Results keep the chart, daily progress and sharing in an optional disclosure.
 
 `MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. The button release and keystroke effects use the Web Animations API with a motion preference check. Button release uses individual scale and translate properties so the page and menu transitions can own transform.
 
 ## Sound
 
-`SoundProvider` exposes `enabled`, `toggle`, and `play`. `sound/score.ts` synthesizes each cue with Web Audio. Short, varied wooden taps and a softer erase sound keep rapid typing distinct. Opening and closing menus invert a two-note phrase. Rugo calls out on a clear, with a longer cadence at the finish. The sound control also appears in sprint and custom practice. Muting closes the instrument immediately, including scheduled notes. Browsers without Web Audio retain visual feedback.
+`SoundProvider` reads the active coach and exposes `enabled`, `toggle` and `play`. On the first audible interaction, it opens Web Audio and requests one [local bank of CC0 recordings](coach-audio.md). The score uses synthesized notes while loading and if the bank fails. Decoding cannot trigger playback. Muting aborts an outstanding request and closes the audio context, including scheduled notes. Browsers without Web Audio retain the same controls and visual feedback.
+
+`sound/arrangement.ts` gives each coach a short greeting and variations for the expressions on the learning path. Rugo and Sauria play the same three pitches an octave apart on cello and harp. Dai’s ocarina rises with her wave. Pachi’s woodblock click follows the glasses adjustment. Galileo’s shaker and running steps lead into a recorder whistle.
+
+The picker uses the highlighted coach for its greeting and confirmation. Other screens use the saved coach. A round clear starts with that coach’s greeting, follows the 390 ms peak of the jump and lands at 635 ms. Finishing a level or a practice session adds an ensemble ending. A new action fades the preceding phrase. Keystrokes retain their short synthesized taps and can interrupt the launch tune immediately.
 
 ## Build version
 
