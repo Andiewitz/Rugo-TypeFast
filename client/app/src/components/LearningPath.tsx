@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { chapters, lessons, LEVELS_PER_CHAPTER } from '../curriculum'
-import { Mascot } from './Mascot'
+import { CoachPicker } from './coach/CoachPicker'
+import { Coach } from './coach/Coach'
+import { useCoach } from './coach/selection'
+import { cast } from './coach/cast'
 import { Meadow } from './Meadow'
 import { LevelNode } from './LevelNode'
 import { greetingExpressions } from './mascot/expressions'
@@ -21,8 +24,7 @@ type PathProps = {
 }
 
 export function LearningPath({ guest, recent, resume, active, completed, stars, unearnedLevels, justCleared, start, hasLegacy }: PathProps) {
-  const { play } = useSound()
-  const [pose, setPose] = useState(0)
+  const { current } = useCoach()
   const currentChapter = Math.floor(active / LEVELS_PER_CHAPTER)
   const [selected, select] = useState<number | null>(null)
   const chapterShown = selected ?? currentChapter
@@ -41,6 +43,7 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
           {i+1} · {chapter.title}{i === currentChapter ? ' · Current' : i * LEVELS_PER_CHAPTER > completed ? ' · Locked' : ''}
         </option>)}
       </select>
+      <CoachPicker/>
       {chapterShown === currentChapter && active % LEVELS_PER_CHAPTER >= 2 && !graduated && recent === null &&
         <button className="jump-current" onClick={() => document.querySelector<HTMLButtonElement>('.next-stop')?.focus()}>My lesson ↓</button>}
       {chapterShown !== currentChapter && <button onClick={() => select(null)}>Back to my lesson</button>}
@@ -51,7 +54,6 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
       const activeChapter = chapterIndex === currentChapter
       const locked = first > completed && !activeChapter
       const cleared = chapter.drills.filter((_,i) => first+i < completed && !unearnedLevels.includes(first+i)).length
-      const expression = greetingExpressions[pose]
       return <section className="trail" key={chapter.title} aria-labelledby={`chapter-${chapterIndex}`}>
         <header className={activeChapter ? 'trail-banner' : 'trail-divider'}>
           {activeChapter && <Meadow/>}
@@ -61,13 +63,7 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
             <strong>{locked ? 'Locked' : activeChapter && active > completed ? 'Recommended for you' :
               cleared === chapter.drills.length ? 'Complete' : `${cleared} of ${chapter.drills.length} levels complete`}</strong>
           </div>
-          {activeChapter && <button data-own-sound className="trail-coach" aria-label="Show next Rugo expression" onClick={() => {
-            play('cheer')
-            setPose((pose+1) % greetingExpressions.length)
-          }}>
-            <Mascot mood={pose ? expression.mood : justCleared !== null ? 'celebrate' : 'happy'}/>
-            <span className="screen-reader-only" aria-live="polite">{expression.message}</span>
-          </button>}
+          {activeChapter && <TrailCoach key={current} celebrate={justCleared !== null}/>}
         </header>
         {activeChapter && graduated && <section className="course-recap">
           <h2>You finished all {lessons.length} levels!</h2>
@@ -86,4 +82,20 @@ export function LearningPath({ guest, recent, resume, active, completed, stars, 
       </section>
     })}
   </div></main>
+}
+
+function TrailCoach({ celebrate }: { celebrate: boolean }) {
+  const { current } = useCoach()
+  const { play } = useSound()
+  const [pose, setPose] = useState(0)
+  const expression = greetingExpressions[pose]
+  return <button data-own-sound className="trail-coach" aria-label={`Show next ${current} expression`} onClick={() => {
+    play('cheer')
+    setPose((pose+1) % greetingExpressions.length)
+  }}>
+    <Coach key={pose} mood={pose ? expression.mood : celebrate ? 'celebrate' : 'happy'}/>
+    <span className="screen-reader-only" aria-live="polite">
+      {expression.mood === 'happy' ? cast[current].greeting : expression.message}
+    </span>
+  </button>
 }

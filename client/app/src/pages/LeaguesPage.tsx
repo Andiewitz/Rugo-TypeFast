@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Icon } from '../components/Icon'
 import { LeagueScene } from '../components/LeagueScene'
-import { Mascot } from '../components/Mascot'
+import { Coach } from '../components/coach/Coach'
 import { observeStanding, type Movement } from '../leagueMovement.ts'
 import { Standings } from '../components/Standings'
 import { EASE } from '../motion/tokens'
@@ -102,7 +102,7 @@ export function LeaguesPage({ userId, syncVersion, accessToken, signedIn, signIn
   if (!signedIn) {
     return <main className="activity league-page">
       <motion.section className="activity-card league-card league-state-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3, ease: EASE }}>
-        <Mascot mood="happy"/>
+        <Coach mood="happy"/>
         <h1>Join today&apos;s league</h1>
         <p>See how you rank against other typists. Every day starts fresh at midnight UTC, and the learner with the most lessons wins the day.</p>
         <button className="primary-button" type="button" onClick={signIn}>Log in or sign up</button>

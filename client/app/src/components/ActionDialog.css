@@ -97,6 +97,8 @@ dialog.run-card:not([open]) { pointer-events: none; }
   rotate: 9deg;
   transform-origin: bottom left;
 }
+/* Leave room for the long bills when the pause or question badge pops in. */
+.dialog-rugo > :is([data-character="Dai"], [data-character="Galileo"]) + span { right: -45px; }
 .dialog-story[data-warning=true] .dialog-rugo > span {
   color: #763d10;
   background: #ffce52;

@@ -1,7 +1,7 @@
 import { nextUtcMidnight } from '../dayBoundary'
 import type { SyncState } from '../dailyLoop.ts'
 import { motion } from 'motion/react'
-import { Mascot } from '../components/Mascot'
+import { Coach } from '../components/coach/Coach'
 import { Icon } from '../components/Icon'
 import { EASE, SPRING } from '../motion/tokens'
 import type { Progress } from '../progress'
@@ -42,7 +42,7 @@ export function QuestsPage({ syncState, progress, signedIn, signIn, startLesson,
             {!signedIn ? 'Log in or sign up' : next ? 'Start a lesson' : 'Practice more'}
           </button>
         </div>
-        <Mascot mood={next ? 'encourage' : 'celebrate'}/>
+        <Coach mood={next ? 'encourage' : 'celebrate'}/>
       </section>
       {syncState !== 'confirmed' && <p className="quest-saving" role="status">
         {syncState === 'rejected' ? 'A lesson was declined. Retry the save below.' :

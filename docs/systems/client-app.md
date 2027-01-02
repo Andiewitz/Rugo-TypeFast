@@ -8,14 +8,14 @@
 
 ## Rendering flow
 
-`App` sets the motion defaults and reads `window.location.pathname`. A `/u/{handle}` deep link renders the standalone read-only `PublicProfilePage`; every other path wraps `LearnPage` in the auth and sound providers. `LearnPage` owns all page state and renders one of the screens, with the sidebar, progress panel, and storage notice around it; `AuthDialogHost` sits beside it so any surface can open the shared sign-in form.
+`App` sets the motion defaults and reads `window.location.pathname`. A `/u/{handle}` deep link renders the standalone read-only `PublicProfilePage`; every other path wraps `LearnPage` in the auth, sound and coach providers. `LearnPage` owns all page state and renders one of the screens, with the sidebar, progress panel, and storage notice around it; `AuthDialogHost` sits beside it so any surface can open the shared sign-in form.
 
 ```
 App (MotionConfig)
 ├── /u/{handle} -> PublicProfilePage (read-only, no auth)
 └── AuthProvider
     └── SoundProvider
-        ├── LearnPage
+        ├── BackGuard → CoachProvider → LearnPage
         ├── Sidebar            navigation, sound toggle, layout label
         ├── Onboarding         first visit and guided trial
         ├── LearningPath       the 65-level path (page = Learn)
@@ -33,7 +33,7 @@ App (MotionConfig)
 
 | Page | Component | Contents |
 | --- | --- | --- |
-| `Learn` | `LearningPath` | Chapter and level nodes, unlock state, best stars |
+| `Learn` | `LearningPath` | Coach picker, chapter and level nodes, unlock state, best stars |
 | `Practice` | `PracticePage` | Replay unlocked lessons, 60-second sprint entry, custom-text entry |
 | `Sprint` | `SprintPage` | 60-second timed sprint with word-aligned match, speed and local records |
 | `Leagues` | `LeaguesPage` | Current UTC-day top 20, live reset countdown, own rank, opt-out notice, local friend watch list |
@@ -65,6 +65,7 @@ One-time import: if an old `rugo-progress` blob exists on sign-in, `progressServ
 
 These values stay on this device and tolerate blocked or broken storage:
 
+- `rugo-coach-v1:<user_id>` stores one character name per account. Guests use `rugo-coach-v1`.
 - `rugo-onboarding-v1`: goal, experience, placement WPM, recommended level, and completion time.
 - `rugo-sprint-best-<user_id|guest>`: read-only legacy sprint best.
 - `rugo-sprint-v2-<user_id|guest>` stores only the last and best fresh sprint speeds on this device.
@@ -80,11 +81,29 @@ The target can be changed for this device in Settings. The ten-minute quest rema
 lesson until the dialog closes successfully. Dismissing it leaves the learner on
 the map. Only account lessons earn XP and advance course progress.
 
+## Choosing a coach
+
+Open **Learn → Coaches** to preview a coach. Tapping a portrait or using the arrow keys changes the preview. Confirm with **Learn with …** to switch. Escape, the close button and a tap on the backdrop discard the preview. Focus returns to **Coaches**.
+
+| Coach | Dinosaur | Outfit and movement |
+| --- | --- | --- |
+| Rugo | Rugops | He wears his teal scarf and waves on the path. |
+| Sauria | Saurophaganax | She wears a violet dress with a heart bow that bobs when she cheers. |
+| Dai | Deinocheirus | She wears coral overalls and a daisy. She tilts her broad bill and waves a long claw. |
+| Pachi | Pachycephalosaurus | Seated in a striped polo, Pachi nudges square glasses up beneath a rounded dome. |
+| Galileo | Gallimimus | A sprinter in orange trainers and goggles, Galileo pumps his arms in mid-stride. |
+
+`CoachProvider` reads the active account's device preference and falls back to Rugo for missing or unknown names. If browser storage fails, the choice lasts in memory until reload. Changing the coach leaves lesson checkpoints, XP, public profiles and the API untouched.
+
+`Coach` renders that choice on the path, in lesson feedback, pause dialogs, celebrations, sprints, quests and leagues. The navigation mark and welcome screen use `Mascot` directly so they always show Rugo. The standalone public page has no provider and defaults to Rugo.
+
+`components/mascot/` contains the SVG drawings. Rugo and Sauria share eyes, smiles and timing. Dai, Pachi and Galileo have their own faces, poses and animation pivots in their components and `Friends.css`. Galileo faces right beside lesson instructions. Dai and Pachi face left toward the titles on the path, quests and league pages. The portrait view boxes in `Mascot.tsx` frame each head independently of its full-body proportions. `components/coach/cast.ts` supplies the picker order, species, dialogue and greeting. Reduced motion keeps the poses but removes the entrance, looping and accessory animations.
+
 ## Daily league and quests
 
 The authenticated daily board comes from `GET /v1/leagues/daily`. `LeaguesPage` shows the learner’s rank, UTC totals and next action above the standings. The target beats the next visible score by one lesson, using rank 20 for learners farther down the board. Replays count. Best WPM and XP break ties. The private state links directly to expanded Profile settings. Public names link to their existing `/u/<handle>` pages.
 
-The countdown uses the server’s `resets_at`. The board refreshes at rollover, on return to the tab and after progress sync. Movement compares the most recent observed rank for this user and UTC day in this tab. Reloading clears the comparison. Rugo reacts to the new position. Reduced motion disables reordering animations and mascot motion.
+The countdown uses the server’s `resets_at`. The board refreshes at rollover, on return to the tab and after progress sync. Movement compares the most recent observed rank for this user and UTC day in this tab. Reloading clears the comparison. The selected coach reacts to the new position. Reduced motion disables reordering animations and mascot motion.
 
 **Watching** saves up to eight handles for the current account on this device. Only matches in the public top 20 have scores. The app never sends the watchlist to the server. Older unscoped `rugo-friends-v1` data stays separate until explicit import. Import deduplicates handles and clears the old list after the scoped write succeeds. An over-capacity merge leaves both lists alone.
 
@@ -147,7 +166,7 @@ The page body is a `motion.div.page-slot` keyed by page and swapped through `Ani
 
 Rugo is a front-facing Rugops with round cheeks, low brow scales, a freckled snout, short arms, three-toed feet and a striped tail. The navigation mark and public profile reuse the same SVG head as the full character. Walking alternates the feet on the same body. Keep the simplified browser icon in `src/favicon.svg` in sync with the face. Vite versions its URL when the artwork changes.
 
-Rugo waves on the welcome screen and celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. A clear fills the next segment, plays Rugo's two-part call during a jump and reveals the scores in order. The learner chooses when to advance. Starting the next round mounts and focuses the typing field immediately behind a short takeoff scene. A keystroke dismisses it and goes straight into the field. A tap dismisses it as well. Reduced motion, resumes and retries skip the takeoff. The finish screen staggers earned stars, floats a small XP badge above the score and points toward the next lesson once. None of these animations start another round or advance the lesson. Feedback appears on individual keys, keeping the text still on mistakes. The on-screen keyboard depresses and rebounds the key actually typed, including repeats. A green key confirms a match and a coral key flags a mistake. Pause is beside the sound control. Closing a pause dialog restores typing focus and the stopwatch together, including when the browser silently restores native focus. Results keep the chart, daily progress and sharing in an optional disclosure.
+Rugo waves on the welcome screen. The selected coach celebrates a completed exercise once. The first round introduces the controls, exercise and keyboard together. A clear fills the next segment, plays Rugo's two-part call during a jump and reveals the scores in order. The learner chooses when to advance. Starting the next round mounts and focuses the typing field immediately behind a short takeoff scene. A keystroke dismisses it and goes straight into the field. A tap dismisses it as well. Reduced motion, resumes and retries skip the takeoff. The finish screen staggers earned stars, floats a small XP badge above the score and points toward the next lesson once. None of these animations start another round or advance the lesson. Feedback appears on individual keys, keeping the text still on mistakes. The on-screen keyboard depresses and rebounds the key actually typed, including repeats. A green key confirms a match and a coral key flags a mistake. Pause is beside the sound control. Closing a pause dialog restores typing focus and the stopwatch together, including when the browser silently restores native focus. Results keep the chart, daily progress and sharing in an optional disclosure.
 
 `MotionConfig reducedMotion="user"` removes transform animations for readers who ask for reduced motion; CSS-only effects carry their own `prefers-reduced-motion` block. The button release and keystroke effects use the Web Animations API with a motion preference check. Button release uses individual scale and translate properties so the page and menu transitions can own transform.
 

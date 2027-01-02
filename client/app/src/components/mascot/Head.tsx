@@ -1,6 +1,6 @@
 import type { RugoMood } from './expressions'
 
-function Eye({ x, mood }: { x: number; mood: RugoMood }) {
+export function Eye({ x, mood }: { x: number; mood: RugoMood }) {
   const look = mood === 'curious' ? 5 : mood === 'thinking' ? -3 : x < 100 ? 2 : -2
   if (mood === 'celebrate' || mood === 'proud') {
     return <>
@@ -19,7 +19,7 @@ function Eye({ x, mood }: { x: number; mood: RugoMood }) {
   </g>
 }
 
-function Smile({ mood }: { mood: RugoMood }) {
+export function Smile({ mood, teeth = true }: { mood: RugoMood; teeth?: boolean }) {
   if (mood === 'surprised') return <ellipse cx="100" cy="113" rx="7" ry="8" fill="#552037"/>
   if (['thinking', 'encourage', 'curious'].includes(mood)) {
     return <path d={mood === 'thinking' ? 'M89 114Q96 108 105 112' : 'M84 109Q100 122 117 108'} stroke="#582138" strokeWidth="4" strokeLinecap="round" fill="none"/>
@@ -27,7 +27,7 @@ function Smile({ mood }: { mood: RugoMood }) {
   return <g className="rugo-smile">
     <path d="M76 105Q100 111 124 105Q118 126 100 126T76 105" fill="#512136"/>
     <path d="M86 120Q100 111 114 120Q101 131 86 120Z" fill="#ff6371"/>
-    <path d="M80 106L85 114L90 107M111 107L116 114L120 106" fill="white"/>
+    {teeth && <path d="M80 106L85 114L90 107M111 107L116 114L120 106" fill="white"/>}
   </g>
 }
 
